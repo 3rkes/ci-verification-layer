@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16-bookworm
+    network_mode: none
+    environment:
+      POSTGRES_DB: verification
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "listen_addresses="]
+    volumes:
+      - metadata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "verification"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  metadata:

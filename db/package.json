@@ -1,0 +1,5 @@
+{
+  "name": "local-metadata-migrations",
+  "private": true,
+  "scripts": { "test": "bash test.sh" }
+}
