@@ -1,0 +1,17 @@
+[
+ {"name":"owner:dot-1","color":"5319e7","description":"Lead"},
+ {"name":"owner:dot-2","color":"1d76db","description":"Selection engine"},
+ {"name":"owner:dot-3","color":"0e8a16","description":"CI integration"},
+ {"name":"owner:dot-4","color":"d93f0b","description":"Shadow mode and safety net"},
+ {"name":"owner:dot-5","color":"fbca04","description":"Waste report, dashboard and infra"},
+ {"name":"design","color":"c5def5","description":"Cross-area design; Lead approves before code"},
+ {"name":"blocked","color":"b60205","description":"Waiting on something; say what in a comment"},
+ {"name":"cross-area-approved","color":"bfd4f2","description":"Lead approved touching another dot's folders"},
+ {"name":"needs-owner","color":"000000","description":"Needs the owner's decision (scope, rules, permissions, money, public)"},
+ {"name":"next-up","color":"0052cc","description":"Next issue for its owner; ready to start"},
+ {"name":"area:waste-report","color":"ededed","description":""},
+ {"name":"area:shadow","color":"ededed","description":""},
+ {"name":"area:selection","color":"ededed","description":""},
+ {"name":"area:safety-net","color":"ededed","description":""},
+ {"name":"area:platform","color":"ededed","description":""}
+]

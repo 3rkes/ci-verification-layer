@@ -1,0 +1,30 @@
+name: policy
+# Owner: dot-1 (Lead). Sets the required "policy" and "lead-approval" statuses.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
+  issue_comment:
+    types: [created, edited]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+  statuses: write
+jobs:
+  policy:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request &&
+       (contains(github.event.comment.body, 'LEAD-APPROVED') || contains(github.event.comment.body, 'CLAUDE-APPROVED')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: .github
+      - run: python3 .github/scripts/policy.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

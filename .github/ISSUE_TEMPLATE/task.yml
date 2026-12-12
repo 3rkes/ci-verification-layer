@@ -1,0 +1,46 @@
+name: Task
+description: One unit of work for one dot
+title: "[dot-N] "
+labels: []
+body:
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Owner
+      description: Also add the matching owner:dot-N label.
+      options: [dot-1 Lead, dot-2 Selection engine, dot-3 CI integration, dot-4 Shadow mode and safety net, dot-5 Waste report, dashboard and infra]
+    validations: {required: true}
+  - type: input
+    id: folders
+    attributes:
+      label: Folders
+      description: The only folders this task may change (must belong to the owner in CODEOWNERS)
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes:
+      label: What to build
+    validations: {required: true}
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Testable criteria. The PR must meet all of them.
+    validations: {required: true}
+  - type: input
+    id: deps
+    attributes:
+      label: Depends on
+      description: "Issue numbers, or 'none'"
+    validations: {required: true}
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Product rules this touches
+      options:
+        - label: Fail safe (full suite on any error, 3 s timeout or low confidence)
+        - label: Never execute customer code
+        - label: Minimal access (no new permission without a recorded decision)
+        - label: Honest miss accounting
+        - label: No CI lock-in (adapter interface)
+        - label: Every skip has a stored reason

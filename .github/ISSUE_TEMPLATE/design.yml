@@ -1,0 +1,27 @@
+name: Design (cross-area)
+description: Required before code that changes an API between two areas or files outside one dot's folders
+title: "[design] "
+labels: [design]
+body:
+  - type: input
+    id: areas
+    attributes:
+      label: Areas and dots affected
+    validations: {required: true}
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The interface, schema or change, with examples
+    validations: {required: true}
+  - type: textarea
+    id: rules
+    attributes:
+      label: Product rules check
+      description: How this keeps fail safe, minimal access, honest misses, no lock-in and stored skip reasons
+    validations: {required: true}
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+    validations: {required: true}
