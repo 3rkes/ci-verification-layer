@@ -7,6 +7,7 @@ import (
 	"flag"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -26,8 +28,9 @@ type request struct {
 	Runner string   `json:"runner"`
 }
 type decision struct {
-	Full  bool     `json:"full_suite"`
-	Tests []string `json:"tests,omitempty"`
+	Full    bool              `json:"full_suite"`
+	Tests   []string          `json:"tests,omitempty"`
+	Reasons map[string]string `json:"skip_reasons,omitempty"`
 }
 
 var sha = regexp.MustCompile(`^([[:xdigit:]]{40}|[[:xdigit:]]{64})$`)
@@ -68,6 +71,9 @@ func choose(args []string, in io.Reader) decision {
 	}
 	u, err := url.Parse(*endpoint)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return full
+	}
+	if u.Scheme == "http" && !net.ParseIP(u.Hostname()).IsLoopback() {
 		return full
 	}
 	if !repoName.MatchString(q.Repo) || !sha.MatchString(q.Base) || !sha.MatchString(q.Head) || len(q.Base) != len(q.Head) || strings.EqualFold(q.Base, q.Head) {
@@ -130,6 +136,7 @@ func parse(body []byte, threshold float64) decision {
 	if err != nil || tok != json.Delim('{') {
 		return full
 	}
+	var reasons map[string]string
 	var tests []string
 	var confidence *float64
 	var flag *bool
@@ -142,6 +149,11 @@ func parse(body []byte, threshold float64) decision {
 		}
 		seen[name] = true
 		switch name {
+		case "skip_reasons":
+			reasons = readReasons(d)
+			if reasons == nil {
+				return full
+			}
 		case "tests":
 			err = d.Decode(&tests)
 		case "full_suite":
@@ -159,16 +171,43 @@ func parse(body []byte, threshold float64) decision {
 	if err != nil || tok != json.Delim('}') {
 		return full
 	}
-	if _, err = d.Token(); err != io.EOF || flag == nil || *flag || confidence == nil || *confidence < threshold || *confidence > 1 || len(tests) == 0 {
+	if _, err = d.Token(); err != io.EOF || flag == nil || *flag || confidence == nil || *confidence < threshold || *confidence > 1 || len(tests) == 0 || len(reasons) == 0 {
 		return full
 	}
 	sort.Strings(tests)
 	for i, id := range tests {
-		if !literalID.MatchString(id) || strings.Contains(id, "..") || (i > 0 && tests[i-1] == id) {
+		if !validID(id) || reasons[id] != "" || (i > 0 && tests[i-1] == id) {
 			return full
 		}
 	}
-	return decision{Tests: tests}
+	return decision{Tests: tests, Reasons: reasons}
+}
+
+func validID(id string) bool { return literalID.MatchString(id) && !strings.Contains(id, "..") }
+
+func readReasons(d *json.Decoder) map[string]string {
+	tok, err := d.Token()
+	if err != nil || tok != json.Delim('{') {
+		return nil
+	}
+	reasons := make(map[string]string)
+	for d.More() {
+		key, err := d.Token()
+		id, ok := key.(string)
+		if err != nil || !ok || !validID(id) || reasons[id] != "" {
+			return nil
+		}
+		var reason string
+		if d.Decode(&reason) != nil || strings.TrimSpace(reason) == "" || strings.IndexFunc(reason, unicode.IsControl) >= 0 || strings.ContainsRune(reason, utf8.RuneError) {
+			return nil
+		}
+		reasons[id] = reason
+	}
+	end, err := d.Token()
+	if err != nil || end != json.Delim('}') {
+		return nil
+	}
+	return reasons
 }
 
 func main() {

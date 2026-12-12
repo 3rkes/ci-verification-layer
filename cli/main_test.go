@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,7 +26,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestCIHandoff(t *testing.T) {
-	const good = `{"tests":["z","a"],"confidence":0.9,"full_suite":false}`
+	const good = `{"tests":["z","a"],"confidence":0.9,"full_suite":false,"skip_reasons":{"middle":"unchanged"}}`
 	const full = `{"full_suite":true}` + "\n"
 	base, head := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	requests := make(chan request, 1)
@@ -43,34 +45,50 @@ func TestCIHandoff(t *testing.T) {
 		}
 		return string(b)
 	}
-	// The fake customer's runner has a fixed local inventory. Only a complete,
-	// recognized selected decision may restrict it.
+	inventory := []string{"a", "middle", "z"}
+	// The fake caller owns the inventory and records every omission before selecting.
+	run := func(output string) ([]string, map[string]string) {
+		var plan decision
+		if json.Unmarshal([]byte(output), &plan) != nil || plan.Full || len(plan.Tests) == 0 {
+			return inventory, nil
+		}
+		selected := map[string]bool{}
+		for _, id := range plan.Tests {
+			selected[id] = true
+		}
+		if len(selected)+len(plan.Reasons) != len(inventory) {
+			return inventory, nil
+		}
+		for _, id := range inventory {
+			_, skipped := plan.Reasons[id]
+			if selected[id] == skipped || (skipped && strings.TrimSpace(plan.Reasons[id]) == "") {
+				return inventory, nil
+			}
+		}
+		stored := map[string]string{}
+		for id, reason := range plan.Reasons {
+			stored[id] = reason
+		}
+		return plan.Tests, stored
+	}
 	runFull := func(t *testing.T, output string) {
 		t.Helper()
-		if output != full {
-			t.Fatalf("unexpected instruction %q", output)
-		}
-		var plan decision
-		if err := json.Unmarshal([]byte(output), &plan); err != nil {
-			t.Fatal(err)
-		}
-		var ran []string
-		inventory := []string{"a", "middle", "z"}
-		if plan.Full {
-			for _, id := range inventory {
-				ran = append(ran, id)
-			}
-		} else {
-			ran = append(ran, plan.Tests...)
-		}
-		if !reflect.DeepEqual(ran, inventory) {
-			t.Fatalf("runner executed %v", ran)
+		ran, stored := run(output)
+		if output != full || !reflect.DeepEqual(ran, inventory) || stored != nil {
+			t.Fatalf("unexpected fallback %q, ran %v, stored %v", output, ran, stored)
 		}
 	}
 	for _, tc := range []struct {
 		name, body string
 		status     int
 	}{
+		{"missing-reasons", strings.Replace(good, `,"skip_reasons":{"middle":"unchanged"}`, "", 1), 200},
+		{"null-reasons", strings.Replace(good, `{"middle":"unchanged"}`, "null", 1), 200},
+		{"blank-reason", strings.Replace(good, "unchanged", "  ", 1), 200},
+		{"invalid-reason", strings.Replace(good, `"unchanged"`, "42", 1), 200},
+		{"duplicate-reason", strings.Replace(good, `"unchanged"`, `"x","middle":"y"`, 1), 200},
+		{"unsafe-reason-key", strings.Replace(good, "middle", "-opt", 1), 200},
+		{"selected-and-skipped", strings.Replace(good, "middle", "z", 1), 200},
 		{"explicit", `{"full_suite":true}`, 200}, {"contradictory", strings.Replace(good, "false", "true", 1), 200},
 		{"server", good, 503}, {"client", good, 400}, {"no-content", "", 204}, {"malformed", "{", 200},
 		{"trailing", good + " {}", 200}, {"duplicate", strings.Replace(good, "0.9", `0.1,"confidence":1`, 1), 200},
@@ -100,9 +118,38 @@ func TestCIHandoff(t *testing.T) {
 	}))
 	defer s.Close()
 	got := call(t, s.URL, "0.9", "old name\x00new name\x00")
-	if got != `{"full_suite":false,"tests":["a","z"]}`+"\n" {
+	if got != `{"full_suite":false,"tests":["a","z"],"skip_reasons":{"middle":"unchanged"}}`+"\n" {
 		t.Fatal(got)
 	}
+	ran, stored := run(got)
+	if !reflect.DeepEqual(ran, []string{"a", "z"}) || !reflect.DeepEqual(stored, map[string]string{"middle": "unchanged"}) {
+		t.Fatal(ran, stored)
+	}
+	incomplete := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(strings.Replace(good, "middle", "unknown", 1)))
+	}))
+	defer incomplete.Close()
+	partial := call(t, incomplete.URL, "0.9", "x\x00")
+	ran, stored = run(partial)
+	if partial == full || !reflect.DeepEqual(ran, inventory) || stored != nil {
+		t.Fatal(partial, ran, stored)
+	}
+	t.Run("endpoint-policy", func(t *testing.T) {
+		tlsServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(good)) }))
+		defer tlsServer.Close()
+		cert := filepath.Join(t.TempDir(), "ca.pem")
+		if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw}), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("SSL_CERT_FILE", cert)
+		if secure := call(t, tlsServer.URL, "0.9", "x\x00"); secure != got {
+			t.Fatal(secure)
+		}
+		// A proxy would return a valid selection if cleartext metadata left the CLI.
+		t.Setenv("HTTP_PROXY", s.URL)
+		t.Setenv("NO_PROXY", "")
+		runFull(t, call(t, "http://selection.example.invalid", "0.9", "x\x00"))
+	})
 	want := request{"org/repo", base, head, []string{"old name", "new name"}, "pytest"}
 	if q := <-requests; !reflect.DeepEqual(q, want) {
 		t.Fatalf("sent %#v", q)
