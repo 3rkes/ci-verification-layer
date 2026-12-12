@@ -1,0 +1,1 @@
+{"argv":[["test","-run","^TestSuite$/^a\\+b$/^\\[1\\]$","./pkg"]],"full_suite":false,"tests":["pick"],"skip_reasons":{"omit":"unchanged"}}

@@ -1,0 +1,1 @@
+{"argv":[["run","--testNamePattern=^(?:suite \\(a\\+b\\)\\[1\\]\\.\\$)$","./a.test.js"]],"full_suite":false,"tests":["pick"],"skip_reasons":{"omit":"unchanged"}}
