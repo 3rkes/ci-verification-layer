@@ -1,0 +1,38 @@
+# Ownership map: one owner per folder.
+# All five dots act as the GitHub user @3rkes, so GitHub itself can't tell them apart.
+# The "policy" check reads the "# dot-N" tag on each line and fails a PR whose
+# owner:dot-N label doesn't own every file it changes (unless the Lead adds
+# the "cross-area-approved" label after approving a design issue).
+# The last matching line wins.
+
+*                                       @3rkes # dot-1
+/AGENTS.md                              @3rkes # dot-1
+/docs/                                  @3rkes # dot-1
+/api/                                   @3rkes # dot-1
+/.github/                               @3rkes # dot-1
+
+# Dot 2: selection engine
+/services/selection/                    @3rkes # dot-2
+/services/model/                        @3rkes # dot-2
+/.github/workflows/ci-selection.yml     @3rkes # dot-2
+
+# Dot 3: CI integration
+/cli/                                   @3rkes # dot-3
+/plugins/                               @3rkes # dot-3
+/githubapp/                             @3rkes # dot-3
+/adapters/                              @3rkes # dot-3
+/.github/workflows/ci-integration.yml   @3rkes # dot-3
+
+# Dot 4: shadow mode and safety net
+/services/shadow/                       @3rkes # dot-4
+/services/safetynet/                    @3rkes # dot-4
+/replay/                                @3rkes # dot-4
+/.github/workflows/ci-shadow.yml        @3rkes # dot-4
+
+# Dot 5: waste report, dashboard, infrastructure
+/services/wastereport/                  @3rkes # dot-5
+/services/ingest/                       @3rkes # dot-5
+/dashboard/                             @3rkes # dot-5
+/infra/                                 @3rkes # dot-5
+/db/                                    @3rkes # dot-5
+/.github/workflows/ci-platform.yml      @3rkes # dot-5
