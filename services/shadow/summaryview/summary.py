@@ -7,6 +7,7 @@ from dataclasses import dataclass
 class Miss:
     test: str
     attempt: int
+    flaky_classification: str = "unknown"
 
 
 @dataclass(frozen=True)
@@ -18,7 +19,7 @@ class JoinedEvidence:
 
 def render(head: str, evidence: JoinedEvidence | None = None) -> str:
     """Render a joined, delivery-deduplicated comparison for the requested head."""
-    if len(head) != 40 or any(c not in "0123456789abcdef" for c in head):
+    if len(head) not in (40, 64) or any(c not in "0123456789abcdef" for c in head):
         raise ValueError("expected a full lowercase commit SHA")
 
     lines = [f"Shadow summary for {head}"]
@@ -35,5 +36,6 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
             lines.append("Evidence incomplete. Total misses unknown.")
         for miss in evidence.misses:
             label = " (retry)" if miss.attempt > 1 else ""
-            lines.append(f"- {miss.test}, attempt {miss.attempt}{label}")
+            lines.append(f"- {miss.test}, attempt {miss.attempt}{label}, "
+                         f"classification: {miss.flaky_classification}")
     return "\n".join(lines)
