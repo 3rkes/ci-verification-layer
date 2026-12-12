@@ -1,0 +1,9 @@
+[
+  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-a"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:25Z","completed_at":"2026-12-08T01:01:55Z","state":"completed","runner_class":"linux"},
+  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-b"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:02:31Z","state":"completed","runner_class":"other"},
+  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-c"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:01:30Z","state":"completed","runner_class":"zero"},
+  {"key":{"run_id":"w-12","attempt":2,"job_id":"unit-a"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:22:00Z","completed_at":"2026-12-08T01:22:15Z","state":"completed","runner_class":"linux"},
+  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-d"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:00:30Z","state":"completed","runner_class":"linux"},
+  {"key":{"run_id":"w-12","attempt":1,"job_id":"not-run"},"run_created_at":"2026-12-08T01:00:00Z","completed_at":"2026-12-08T01:00:01Z","state":"not_run"},
+  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-b"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:02:31Z","state":"completed","runner_class":"other"}
+]
