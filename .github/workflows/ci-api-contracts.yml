@@ -28,6 +28,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install contract test dependencies
-        run: python3 -m pip install --require-hashes --only-binary=:all: -r .github/api-contract-requirements.txt
+        run: |
+          python3 -m pip install --require-hashes --only-binary=:all: -r .github/api-contract-requirements.txt
       - name: Test API contracts
         run: python3 api/test_contracts.py
