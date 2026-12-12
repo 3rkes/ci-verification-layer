@@ -1,0 +1,31 @@
+{
+  "captured_utc": "2026-12-12T23:28:16.748118+00:00",
+  "repository": "qnbs/WorldScript-Studio",
+  "pr": 1361,
+  "base": "4ca1f3aa9e35291a7c941378e19b90c2b5751fde",
+  "head": "fd44f40ae4583d5d06f0df39e56817c114e43880",
+  "merged": true,
+  "merge_commit": "ebd4b145b3d3720f5f945986aca4fedf3f822139",
+  "workflow_id": 242908652,
+  "run": 48265545054,
+  "attempt": 1,
+  "event": "pull_request",
+  "run_head": "fd44f40ae4583d5d06f0df39e56817c114e43880",
+  "run_associated_pr_numbers": [],
+  "matching_workflow_pr_run_count": 1,
+  "matching_runs": [
+    48265545054
+  ],
+  "artifact": {
+    "id": 16266280205,
+    "name": "vitest-junit-node22",
+    "digest": "sha256:7a163877eff89bfb18cdbdb43c039bbea682d53417c2a4f9c5541c5306444550",
+    "size_in_bytes": 322629,
+    "expired": false,
+    "expires_at": "2026-12-16T09:07:26Z"
+  },
+  "transport_limit_bytes": 262144,
+  "archive_bytes_received": 0,
+  "eligible_added": 0,
+  "disposition": "Published archive size exceeds the transport limit. No archive request. PR-event head metadata alone does not prove the checkout used for testing. Member digest, independent inventory, trial outcomes and retry completeness remain unverified."
+}
