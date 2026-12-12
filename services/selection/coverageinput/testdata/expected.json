@@ -1,0 +1,23 @@
+{
+  "repo": "example/widgets",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "runner": "pytest",
+  "run_id": "full",
+  "run_attempt_id": "1",
+  "inventory_id": "discovery-1",
+  "usable": true,
+  "reasons": [],
+  "tests": [
+    {
+      "test_id": "tests/test_a.py::test_empty",
+      "coverage": []
+    },
+    {
+      "test_id": "tests/test_b.py::test_case[x y]",
+      "coverage": [
+        "src/a.py",
+        "src/b.py"
+      ]
+    }
+  ]
+}
