@@ -6,35 +6,41 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"syscall"
+	"time"
+	"unicode/utf8"
 )
 
 type identity struct {
 	Repo    string `json:"repo"`
 	Head    string `json:"head_sha"`
 	Run     string `json:"run_id"`
-	Attempt string `json:"attempt_id"`
+	Attempt string `json:"run_attempt_id"`
 }
 type event struct {
 	identity
-	Version    string `json:"version"`
-	Runner     string `json:"runner"`
-	Test       string `json:"test_id"`
-	Occurrence int    `json:"occurrence"`
-	Outcome    string `json:"outcome"`
+	Version       string    `json:"version"`
+	Runner        string    `json:"runner"`
+	Test          string    `json:"test_id"`
+	AttemptNumber int       `json:"test_attempt"`
+	Result        string    `json:"result"`
+	ObservedAt    time.Time `json:"observed_at"`
+	Duration      int64     `json:"duration_ms"`
 }
 
-// Only buffer one bounded line. Discard oversized output lines whole.
+// Bound memory and withhold incomplete artifacts while forwarding all stdout.
 type observer struct {
 	identity
-	out       io.Writer
-	counts    map[string]int
-	line      []byte
-	oversized bool
-	err       error
+	out    io.Writer
+	counts map[string]int
+	line   []byte
+	err    error
 }
 
 func (o *observer) Write(p []byte) (int, error) {
@@ -46,44 +52,62 @@ func (o *observer) Write(p []byte) (int, error) {
 			end = len(p)
 		}
 		if len(o.line)+end > 1<<20 {
-			o.oversized = true
+			o.err = errors.New("oversized native event")
+			return n, nil
 		}
-		if !o.oversized {
-			o.line = append(o.line, p[:end]...)
-		}
+		o.line = append(o.line, p[:end]...)
 		if i < 0 {
 			break
 		}
-		if !o.oversized {
-			o.record()
-		}
+		o.record()
 		o.line = o.line[:0]
-		o.oversized = false
 		p = p[i+1:]
 	}
 	return n, nil
 }
 
 func (o *observer) record() {
-	var row struct{ Action, Package, Test string }
-	if json.Unmarshal(o.line, &row) != nil {
+	var row struct {
+		Action, Package, Test string
+		Time                  time.Time
+		Elapsed               *float64
+	}
+	if err := json.Unmarshal(o.line, &row); err != nil {
+		o.err = err
 		return
 	}
+	var result string
 	switch row.Action {
-	case "pass", "fail", "skip":
+	case "pass":
+		result = "passed"
+	case "fail":
+		result = "failed"
+	case "skip":
+		result = "skipped"
 	default:
 		return
 	}
-	if row.Package == "" || row.Test == "" {
+	if row.Test == "" {
 		return
 	}
 	// Go import paths cannot contain a colon.
 	id := row.Package + ":" + row.Test
+	if row.Package == "" || !validID(id) || row.Time.IsZero() || row.Elapsed == nil || *row.Elapsed < 0 || *row.Elapsed*1000 >= math.MaxInt64 {
+		o.err = errors.New("incomplete native event")
+		return
+	}
 	o.counts[id]++
 	o.err = json.NewEncoder(o.out).Encode(event{
 		identity: o.identity, Version: "test-events.v1", Runner: "go",
-		Test: id, Occurrence: o.counts[id], Outcome: row.Action,
+		Test: id, AttemptNumber: o.counts[id], Result: result,
+		ObservedAt: row.Time.UTC(), Duration: int64(math.Round(*row.Elapsed * 1000)),
 	})
+}
+
+var headSHA = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+
+func validID(s string) bool {
+	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= 1024 && strings.TrimSpace(s) != "" && strings.IndexFunc(s, func(r rune) bool { return r < 32 || r == 127 }) < 0
 }
 
 func run(args []string) int {
@@ -94,14 +118,14 @@ func run(args []string) int {
 		Repo: os.Getenv("GOTEST_REPO"), Head: os.Getenv("GOTEST_HEAD_SHA"),
 		Run: os.Getenv("GOTEST_RUN_ID"), Attempt: os.Getenv("GOTEST_ATTEMPT_ID"),
 	}
-	if path != "" && meta.Repo != "" && meta.Head != "" && meta.Run != "" && meta.Attempt != "" {
+	if path != "" && validID(meta.Repo) && headSHA.MatchString(meta.Head) && validID(meta.Run) && validID(meta.Attempt) {
 		if f, err := os.CreateTemp(filepath.Dir(path), ".gotest-*"); err == nil {
 			defer os.Remove(f.Name())
 			obs := &observer{identity: meta, out: f, counts: make(map[string]int)}
 			cmd.Stdout = io.MultiWriter(os.Stdout, obs)
 			defer func() {
 				err := f.Close()
-				if err == nil && obs.err == nil {
+				if err == nil && obs.err == nil && len(obs.line) == 0 && cmd.ProcessState != nil {
 					_ = os.Rename(f.Name(), path)
 				}
 			}()
