@@ -10,9 +10,14 @@ export default class VitestReporter {
           names.unshift(parent.name)
         }
         const result = test.result()
-        const outcomes = { passed: 'passed', failed: 'failed', skipped: test.options.mode === 'todo' ? 'todo' : 'skipped' }
+        const outcomes = { passed: 'passed', failed: 'failed', skipped: 'skipped' }
         const name = events.exactName(names, occurrences)
-        events.record('vitest', test.project.name, module.moduleId, name, outcomes[result.state])
+        const timing = test.diagnostic()
+        // Diagnostics for a retried/repeated case accumulate all attempts.
+        if (timing?.retryCount || timing?.repeatCount) continue
+        const unexecuted = ['skip', 'todo'].includes(test.options.mode) && !timing
+        events.record('vitest', test.project.name, module.moduleId, name, outcomes[result.state],
+          1, unexecuted ? 0 : timing?.duration, new Date().toISOString())
       }
     } catch {
       // Leave the runner's own result and exit status alone.

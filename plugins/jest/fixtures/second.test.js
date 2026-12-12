@@ -1,3 +1,3 @@
 describe('fixture', () => {
-  test('same name', () => expect(2 + 2).toBe(4))
+  test.concurrent('same name', () => expect(2 + 2).toBe(4))
 })

@@ -12,17 +12,29 @@ function exactName(names, occurrences) {
   return [names, ordinal]
 }
 
-function record(runner, project, file, names, outcome) {
-  const { CVL_ROOT: root, CVL_EVENTS_DIR: dir, CVL_REPO_ID: repo_id,
-    CVL_HEAD_SHA: head_sha, CVL_RUN_ID: run_id, CVL_ATTEMPT_ID: attempt_id } = process.env
-  if (!root || !dir || !repo_id || !run_id || !attempt_id ||
-      !/^[a-f0-9]{40}$/.test(head_sha) || !outcome) return
+function safeId(value) {
+  return typeof value === 'string' && value.trim().length > 0 &&
+    Array.from(value).length <= 1024 && !/[\x00-\x1f\x7f]/u.test(value)
+}
+
+function record(runner, project, file, names, result, test_attempt, duration, observed_at) {
+  const { CVL_ROOT: root, CVL_EVENTS_DIR: dir, CVL_REPO_ID: repo,
+    CVL_HEAD_SHA: head_sha, CVL_RUN_ID: run_id, CVL_ATTEMPT_ID: run_attempt_id } = process.env
+  if (!root || !dir || ![repo, run_id, run_attempt_id].every(safeId) ||
+      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head_sha) || !result ||
+      !Number.isSafeInteger(test_attempt) || test_attempt < 1 ||
+      !Number.isFinite(duration) || duration < 0) return
   const relative = path.relative(root, file)
   if (!relative || relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative)) return
   const test_id = digest([runner, project, relative.split(path.sep).join('/'), names])
-  const event = { version: 'test-events.v1', repo_id, head_sha, run_id, attempt_id, runner, test_id, outcome }
-  const key = digest([repo_id, head_sha, run_id, attempt_id, runner, test_id])
-  // A reader only consumes *.json. Concurrent deliveries publish whole records.
+  publish(dir, { version: 'test-events.v1', repo, head_sha, runner, run_id, run_attempt_id,
+    test_id, test_attempt, result, observed_at, duration_ms: Math.round(duration) })
+}
+
+function publish(dir, event) {
+  // Identical payloads share one file. Conflicting observations remain available
+  // for the consumer to detect under the schema's seven-field identity.
+  const key = digest(event)
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   const temporary = path.join(dir, key + '.' + randomUUID() + '.tmp')
   try {
@@ -33,4 +45,4 @@ function record(runner, project, file, names, outcome) {
   }
 }
 
-module.exports = { exactName, record }
+module.exports = { exactName, record, publish }

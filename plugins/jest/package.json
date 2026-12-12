@@ -8,6 +8,8 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "jest": "30.5.2",
     "vitest": "4.1.12"
   }

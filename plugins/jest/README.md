@@ -10,33 +10,43 @@ use only Node built-ins and write local files. Configure these job variables:
 | CVL_ROOT | Absolute checkout root used for repository-relative test identity |
 | CVL_EVENTS_DIR | Dedicated local output directory outside the test tree |
 | CVL_REPO_ID | Opaque repository ID |
-| CVL_HEAD_SHA | Tested commit, 40 lowercase hexadecimal characters |
+| CVL_HEAD_SHA | Tested commit, 40 or 64 lowercase hexadecimal characters |
 | CVL_RUN_ID | Opaque ID for this CI run |
 | CVL_ATTEMPT_ID | Opaque ID for this execution attempt, reused only for redelivery |
 
 Supply non-secret identifiers. Use distinct project names when multiple runner
-projects execute the same file. Each JSON file contains one final case result.
-Its key binds repo, commit, run, attempt, runner and test ID. An atomic rename
-publishes the record. Replaying the same result replaces the same file.
-The test ID hashes runner, project, relative file, nested names and the
-occurrence index for identical names within the file. For those identical
-cases identity depends on their order in the module result. Runner-internal
-retries contribute their final case status. Suite errors without case results
-remain visible in the native runner. Reporting errors are best effort.
+projects execute the same file. Each JSON artifact is one observed case
+attempt. The consumer keys it by repo, commit, runner, run ID, run attempt
+ID, test ID and one-based test attempt. Files are named by payload digest
+and published atomically. Identical deliveries share one file. Conflicting
+payloads survive as separate files for the consumer to flag.
 
-## Provisional local contract
+The test ID hashes runner, project, repository-relative file, nested names
+and occurrence within the module result for identically named cases. Jest
+uses native case callbacks for intermediate retries and the module result
+for the final invocation. Intermediate retries for indistinguishable titles
+in one file cannot be joined safely. Vitest 4 module diagnostics combine
+all retries or repeats into one elapsed time. Those cases are omitted.
+Missing case evidence makes the observation incomplete for miss accounting.
+Suite errors without case results remain visible in the native runner.
 
-From this folder run `npm ci && npm test` on Node 22. The tests compare
-native JSON results and exit codes from repository fixtures with reporting
-disabled, enabled and pointed at a failing sink. They check the field
-allowlist, context, outcomes, opaque IDs, redelivery and separate attempts.
+The reporter records a UTC observation time and native elapsed milliseconds,
+rounded to the nearest integer. A declared skip or todo has result
+`skipped` and zero execution time. Missing required execution metadata or
+invalid job identity suppresses the observation. Per-test coverage is
+unavailable through these reporter hooks, including on full runs. The
+coverage field is absent. An empty array requires an isolated measurement.
 
-The chosen reporter hooks expose case results and lack isolated per-case
-coverage. Coverage is omitted on all runs, including full runs. An absent
-field means unknown. A measured empty set would require a successful isolated
-measurement. Per-test coverage on selected full runs remains outstanding.
+## Contract verification
 
-Once issue #1 publishes the schema, validate the fixture events against
-`api/`, reconcile the envelope, field names, identifier and outcome constraints,
-coverage representation and idempotency key with ingest, then run the same
-fixture matrix. The local contract is provisional.
+On Node 22, run `npm ci && npm test` from this folder. The fixture tests use
+Ajv with date-time format assertions to validate every emitted record against
+`api/test-events.v1.schema.json` from the repository checkout. When testing
+a feature branch that predates the schema, set `CVL_TEST_SCHEMA` to the
+absolute path of that file in a checkout of the approved main revision.
+
+The matrix compares native results and exit codes for both runners with
+reporting disabled, enabled and pointed at a failing sink. It exercises
+passing, failing, skipped, todo and retrying cases, distinct CI attempts
+and identical redelivery. The validator and runner packages are development
+dependencies. Customer reporter code uses only Node built-ins.
