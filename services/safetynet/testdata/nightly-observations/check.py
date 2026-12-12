@@ -7,20 +7,24 @@ def observe(case, minute, config):
     deadline = config["timeout_minutes"]
     seen_partial = False
     selected = set(config["selected"])
+    failures = set()
     for arrival, results in case["events"]:
         if arrival > minute:
             break
+        failures.update(test for test, outcome in results.items() if outcome == "fail")
         if set(results) != set(config["suite"]):
             seen_partial = True
             continue
-        failures = {test for test, outcome in results.items() if outcome == "fail"}
+        hits = len(failures & selected)
+        misses = len(failures - selected)
         late = arrival > deadline
         return ["complete-late" if late else "complete", deadline if late else None,
-                len(failures & selected), len(failures - selected)]
+                hits, misses, hits, misses]
 
     due = minute >= deadline
     state = "incomplete" if seen_partial else ("missing" if due else "pending")
-    return [state, deadline if due else None, None, None]
+    return [state, deadline if due else None, None, None,
+            len(failures & selected), len(failures - selected)]
 
 
 def main():
