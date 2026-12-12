@@ -30,22 +30,49 @@ exit "$status"
 """)
     shim.chmod(0o700)
     head = "a" * 40
-    ids = ["example.invalid/fixture:" + name for name in
-           ("TestOutcome", "TestOutcome/nested", "TestSkipped")]
+    canary = "FAKE_PRIVATE+param=@42"
+    names = ["example.invalid/fixture:" + name for name in
+             ("TestOutcome", "TestOutcome/nested/" + canary, "TestSkipped")]
+    ids = ["civ_" + suffix * 32 for suffix in ("a", "3", "b")]
+    lookup = dict(zip(names, ids))
+    entries = [dict(native_id=n, test_id=t) for n, t in lookup.items()]
+    mapping = dict(version="civ-local-test-id-map.v1", repo="repo",
+                   head_sha=head, runner="go", entries=entries)
+    private_map = tmp_path / "private-map.json"
+    reports = tmp_path / "reports"
+    reports.mkdir()
     decision = dict(decision_id="decision", repo="repo", head_sha=head, runner="go",
                     full_suite=False, selected=[], skipped=[dict(test_id=x) for x in ids])
-    trusted = {("repo", "run", a): ("decision", 1, head, "go") for a in ("first", "second")}
+    trusted = {("repo", "run", a): ("decision", 1, head, "go") for a in ("first", "second", "partial")}
     consumer = MissComparison(trusted)
     cases = [("first", True, False), ("second", False, False),
              ("unwritable-pass", False, True), ("unwritable-fail", True, True),
              ("missing-attempt", True, False), ("decode-error", False, False)]
+    invalid = {
+        "absent": None, "malformed": "{", "oversized": " " * (4 * 1024**2 + 1),
+        "duplicate-key": json.dumps(mapping).replace('"repo":', '"repo":"other","repo":'), "wrong-repo": dict(mapping, repo="other"),
+        "wrong-head": dict(mapping, head_sha="b"*40), "wrong-runner": dict(mapping, runner="jest"),
+        "duplicate-native": dict(mapping, entries=entries+[dict(entries[0], test_id="civ_"+"f"*32)]),
+        "duplicate-wire": dict(mapping, entries=entries+[dict(entries[0], native_id="other")]),
+        "bad-token": dict(mapping, entries=[dict(entries[0], test_id=names[0])]),
+        "unknown": dict(mapping, entries=[dict(entries[0], native_id="never-ran")]),
+    }
+    cases.extend((name, True, False) for name in invalid)
+    cases.append(("partial", True, False))
     for index, (attempt, failure, broken) in enumerate(cases, start=1):
-        artifact = tmp_path / attempt
+        artifact = reports / attempt
+        config = invalid.get(attempt, mapping)
+        if attempt == "partial":
+            config = dict(mapping, entries=[entries[0], entries[2]])
+        if config is None:
+            private_map.unlink(missing_ok=True)
+        else:
+            private_map.write_text(config if isinstance(config, str) else json.dumps(config))
         if broken:
             artifact = tmp_path / "missing" / attempt
         env = dict(os.environ, INJECT_BAD_LINE=str(int(attempt == "decode-error")), CAPTURE=str(tmp_path), REAL_GO=real_go,
                    PATH=str(tmp_path) + os.pathsep + os.environ["PATH"],
-                   GOTEST_EVENTS=str(artifact), GOTEST_REPO="repo",
+                   CIV_TEST_ID_MAP=str(private_map), GOTEST_EVENTS=str(artifact), GOTEST_REPO="repo",
                    GOTEST_HEAD_SHA=head, GOTEST_RUN_ID="run", GOTEST_ATTEMPT_ID="" if attempt == "missing-attempt" else attempt,
                    GOTEST_FIXTURE_FAIL=str(int(failure)))
         cmd = subprocess.run([wrapper, "-count=2", "-coverprofile=" + str(tmp_path / "pkg.cover"), "."],
@@ -55,16 +82,24 @@ exit "$status"
         assert cmd.stderr == (tmp_path / "stderr").read_bytes()
         assert (tmp_path / "calls").read_text().splitlines() == ["call"] * index
         assert "fixture/value.go:" in (tmp_path / "pkg.cover").read_text()
-        if broken or attempt in ("missing-attempt", "decode-error"):
+        assert canary.encode() in cmd.stdout
+        if broken or attempt in invalid or attempt in ("missing-attempt", "decode-error"):
             assert not artifact.exists()
             continue
         native = [json.loads(line) for line in cmd.stdout.splitlines()]
         native = [r for r in native if r.get("Test") and r["Action"] in ("pass", "fail", "skip")]
         records = [json.loads(line) for line in artifact.read_bytes().splitlines()]
-        assert len(records) == len(native) == 6
+        assert len(native) == 6
+        expected_ids = ids
+        if attempt == "partial":
+            native = [r for r in native if canary not in r["Test"]]
+            expected_ids = [ids[0], ids[2]]
+        assert len(records) == len(native)
+        assert all(n.encode() not in artifact.read_bytes() for n in names)
+        assert canary.encode() not in artifact.read_bytes()
         for row, event in zip(native, records):
             EVENT.validate(event)
-            assert event["test_id"] == row["Package"] + ":" + row["Test"]
+            assert event["test_id"] == lookup[row["Package"] + ":" + row["Test"]]
             assert event["observed_at"].endswith("Z")
             assert datetime.fromisoformat(event["observed_at"].replace("Z", "+00:00")) == datetime.fromisoformat(row["Time"].replace("Z", "+00:00"))
             assert event["duration_ms"] == round(row["Elapsed"] * 1000)
@@ -76,9 +111,12 @@ exit "$status"
         for line in artifact.read_bytes().splitlines():
             consumer.observe(decision, 1, json.loads(line))
         assert {(e["test_id"], e["test_attempt"]) for e in records} == {
-            (test, n) for test in ids for n in (1, 2)}
-    assert len(consumer.observations) == 12
-    assert consumer.count() == 4
+            (test, n) for test in expected_ids for n in (1, 2)}
+    assert len(consumer.observations) == 16
+    partial_ids = {e["test_id"] for e in consumer.observations.values() if e["run_attempt_id"] == "partial"}
+    assert set(ids) - partial_ids == {ids[1]}
+    assert len(consumer.misses) == 6  # Observed occurrences; the partial inventory is incomplete.
+    assert {p.name for p in reports.iterdir()} == {"first", "second", "partial"}
     # Measured-empty is valid but conflicts with the original unmeasured event.
     event = records[0]
     EVENT.validate(dict(event, coverage=[]))

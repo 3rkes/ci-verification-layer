@@ -6,7 +6,7 @@ import (
 )
 
 func TestOutcome(t *testing.T) {
-	t.Run("nested", func(t *testing.T) {
+	t.Run("nested/FAKE_PRIVATE+param=@42", func(t *testing.T) {
 		t.Log("private fixture output")
 		if Double(3) != 6 {
 			t.Fatal("wrong result")

@@ -38,6 +38,7 @@ type event struct {
 type observer struct {
 	identity
 	out    io.Writer
+	ids    map[string]string
 	counts map[string]int
 	line   []byte
 	err    error
@@ -91,8 +92,11 @@ func (o *observer) record() {
 		return
 	}
 	// Go import paths cannot contain a colon.
-	id := row.Package + ":" + row.Test
-	if row.Package == "" || !validID(id) || row.Time.IsZero() || row.Elapsed == nil || *row.Elapsed < 0 || *row.Elapsed*1000 >= math.MaxInt64 {
+	id, approved := o.ids[row.Package+":"+row.Test]
+	if !approved {
+		return
+	}
+	if row.Package == "" || row.Time.IsZero() || row.Elapsed == nil || *row.Elapsed < 0 || *row.Elapsed*1000 >= math.MaxInt64 {
 		o.err = errors.New("incomplete native event")
 		return
 	}
@@ -119,16 +123,19 @@ func run(args []string) int {
 		Run: os.Getenv("GOTEST_RUN_ID"), Attempt: os.Getenv("GOTEST_ATTEMPT_ID"),
 	}
 	if path != "" && validID(meta.Repo) && headSHA.MatchString(meta.Head) && validID(meta.Run) && validID(meta.Attempt) {
-		if f, err := os.CreateTemp(filepath.Dir(path), ".gotest-*"); err == nil {
-			defer os.Remove(f.Name())
-			obs := &observer{identity: meta, out: f, counts: make(map[string]int)}
-			cmd.Stdout = io.MultiWriter(os.Stdout, obs)
-			defer func() {
-				err := f.Close()
-				if err == nil && obs.err == nil && len(obs.line) == 0 && cmd.ProcessState != nil {
-					_ = os.Rename(f.Name(), path)
-				}
-			}()
+		ids := loadIDs(os.Getenv("CIV_TEST_ID_MAP"), meta)
+		if len(ids) > 0 {
+			if f, err := os.CreateTemp(filepath.Dir(path), ".gotest-*"); err == nil {
+				defer os.Remove(f.Name())
+				obs := &observer{identity: meta, ids: ids, out: f, counts: make(map[string]int)}
+				cmd.Stdout = io.MultiWriter(os.Stdout, obs)
+				defer func() {
+					err := f.Close()
+					if err == nil && obs.err == nil && len(obs.line) == 0 && len(obs.counts) > 0 && cmd.ProcessState != nil {
+						_ = os.Rename(f.Name(), path)
+					}
+				}()
+			}
 		}
 	}
 	err := cmd.Run()
