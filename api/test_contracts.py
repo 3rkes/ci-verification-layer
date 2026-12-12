@@ -106,28 +106,119 @@ class Contracts(unittest.TestCase):
         EVENT.validate({**event, "coverage": []})
         self.assertFalse(EVENT.is_valid({**event, "coverage": None}))
 
-    def test_miss_accounting(self):
-        decision = example("selection")
-        failed = example("event")
-        observations = {}
-        misses = {}
+class IncompleteEvidence(ValueError):
+    """The comparison cannot support a miss total."""
+
+
+class MissComparison:
+    """In-memory consumer example. Trusted links come from full-run metadata."""
+
+    def __init__(self, trusted_runs):
+        self.trusted_runs = trusted_runs
+        self.observations = {}
+        self.misses = {}
+        self.incomplete = False
+
+    def observe(self, decision, pr, event):
+        EVENT.validate(event)
+        run = (event["repo"], event["run_id"], event["run_attempt_id"])
+        expected = (decision["decision_id"], pr, decision["head_sha"], decision["runner"])
+        ids = {item["test_id"] for item in decision["selected"] + decision["skipped"]}
+        if (self.trusted_runs.get(run) != expected
+                or any(event[k] != decision[k] for k in ("repo", "head_sha", "runner"))
+                or (not decision["full_suite"] and event["test_id"] not in ids)):
+            self.incomplete = True
+            raise IncompleteEvidence("unverified decision, PR, run or test binding")
+        identity = tuple(event[k] for k in IDENTITY)
+        if self.observations.setdefault(identity, deepcopy(event)) != event:
+            self.incomplete = True
+            raise IncompleteEvidence("conflicting observation")
         skipped = {item["test_id"] for item in decision["skipped"]}
-        later_fail = {**failed, "test_attempt": 3}
-        for event in (failed, deepcopy(failed), {**failed, "test_attempt": 2, "result": "passed"},
-                      later_fail, {**failed, "run_attempt_id": "attempt-2"},
-                      {**failed, "test_id": decision["selected"][0]["test_id"]}):
-            EVENT.validate(event)
-            key = tuple(event[k] for k in IDENTITY)
-            self.assertEqual(observations.setdefault(key, event), event)
-            if event["result"] in ("failed", "error") and event["test_id"] in skipped:
-                record = {**example("miss-pending"), **{k: event[k] for k in IDENTITY}}
-                MISS.validate(record)
-                misses.setdefault((decision["decision_id"], key), record)
-        self.assertEqual(len(misses), 3)
-        self.assertEqual(len({(m["repo"], m["pr"]) for m in misses.values()}), 1)
-        attributed = example("miss-attributed")
-        original = misses[(decision["decision_id"], tuple(failed[k] for k in IDENTITY))]
-        self.assertEqual({**original, "attribution": attributed["attribution"]}, attributed)
+        if event["result"] in ("failed", "error") and event["test_id"] in skipped:
+            record = {k: event[k] for k in IDENTITY}
+            record.update(version="miss.v1", observed_at=event["observed_at"], pr=pr,
+                          decision_id=decision["decision_id"], attribution={"status": "pending"},
+                          flaky_classification="unknown")
+            MISS.validate(record)
+            self.misses.setdefault((decision["decision_id"], identity), record)
+
+    def count(self):
+        if self.incomplete:
+            raise IncompleteEvidence("incomplete comparison")
+        return len(self.misses)
+
+
+class MissContracts(unittest.TestCase):
+    def setUp(self):
+        self.event = example("event")
+        self.decision = example("selection")
+        # Independently supplied by the full-run scheduler.
+        binding = ("decision-7", 17, "b" * 40, "pytest")
+        self.runs = {("example/widgets", "run-11", attempt): binding
+                     for attempt in ("attempt-1", "attempt-2")}
+        self.comparison = MissComparison(self.runs)
+
+    def observe(self, **changes):
+        self.comparison.observe(self.decision, 17, {**self.event, **changes})
+
+    def test_trusted_binding_required(self):
+        for changes in ({"repo": "other/repo"}, {"head_sha": "c" * 40}, {"runner": "jest"},
+                        {"run_id": "other"}, {"run_attempt_id": "unregistered"},
+                        {"test_id": "undiscovered"}, {"decision_id": "other"}, {"pr": 18}):
+            with self.subTest(changes=changes):
+                comparison = MissComparison(self.runs)
+                decision = {**self.decision, "decision_id": changes.get("decision_id", "decision-7")}
+                event = {**self.event, **{k: v for k, v in changes.items() if k in IDENTITY}}
+                with self.assertRaises(IncompleteEvidence):
+                    comparison.observe(decision, changes.get("pr", 17), event)
+                with self.assertRaises(IncompleteEvidence):
+                    comparison.count()
+                self.assertFalse(comparison.observations)
+
+    def test_conflicting_duplicate_preserves_original(self):
+        self.observe()
+        with self.assertRaises(IncompleteEvidence):
+            self.observe(result="passed")
+        self.assertEqual(list(self.comparison.observations.values()), [self.event])
+        self.assertEqual(list(self.comparison.misses.values()), [example("miss-pending")])
+        with self.assertRaises(IncompleteEvidence):
+            self.comparison.count()
+
+    def test_omitted_error_counts(self):
+        self.observe(result="error")
+        self.assertEqual(self.comparison.count(), 1)
+
+    def test_distinct_attempts_count_after_pass(self):
+        self.observe()
+        self.observe()
+        self.observe(result="passed", test_attempt=2)
+        self.observe(test_attempt=3)
+        self.observe(run_attempt_id="attempt-2")
+        self.observe(test_id=self.decision["selected"][0]["test_id"])
+        self.assertEqual(self.comparison.count(), 3)
+        self.assertEqual({(m["repo"], m["pr"]) for m in self.comparison.misses.values()},
+                         {("example/widgets", 17)})
+
+    def test_classification_and_attribution_preserve_occurrence(self):
+        self.observe()
+        key, record = next(iter(self.comparison.misses.items()))
+        self.assertEqual(record, example("miss-pending"))
+        self.assertFalse(MISS.is_valid({k: v for k, v in record.items() if k != "flaky_classification"}))
+        self.assertFalse(MISS.is_valid({**record, "flaky_classification": "unspecified"}))
+        for classification in ("unknown", "flaky", "non_flaky"):
+            record["flaky_classification"] = classification
+            MISS.validate(record)
+            self.observe()
+            self.assertEqual(self.comparison.count(), 1)
+            self.assertEqual(self.comparison.misses[key], {**example("miss-pending"),
+                                                           "flaky_classification": classification})
+        record["attribution"] = example("miss-attributed")["attribution"]
+        MISS.validate(record)
+        self.observe()
+        self.assertEqual(self.comparison.count(), 1)
+        self.assertEqual(self.comparison.misses[key], {**example("miss-attributed"),
+                                                       "flaky_classification": "non_flaky"})
+        self.assertEqual(list(self.comparison.observations.values()), [self.event])
 
 
 if __name__ == "__main__":

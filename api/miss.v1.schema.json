@@ -95,6 +95,13 @@
           "additionalProperties": false
         }
       ]
+    },
+    "flaky_classification": {
+      "enum": [
+        "unknown",
+        "flaky",
+        "non_flaky"
+      ]
     }
   },
   "required": [
@@ -109,7 +116,8 @@
     "decision_id",
     "pr",
     "observed_at",
-    "attribution"
+    "attribution",
+    "flaky_classification"
   ],
   "additionalProperties": false
 }

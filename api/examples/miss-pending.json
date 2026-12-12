@@ -12,5 +12,6 @@
   "pr": 17,
   "attribution": {
     "status": "pending"
-  }
+  },
+  "flaky_classification": "unknown"
 }
