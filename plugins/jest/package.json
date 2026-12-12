@@ -1,0 +1,14 @@
+{
+  "name": "ci-verification-jest-vitest",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "jest": "30.5.2",
+    "vitest": "4.1.12"
+  }
+}
