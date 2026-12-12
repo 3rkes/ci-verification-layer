@@ -1,0 +1,163 @@
+{
+  "Events": [
+    {
+      "Repo": "demo/a",
+      "ID": "a-base-1",
+      "Run": "a-base",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Kind": "full",
+      "Millis": 120000
+    },
+    {
+      "Repo": "demo/a",
+      "ID": "a-candidate-1",
+      "Run": "a-candidate",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Kind": "selected",
+      "Millis": 30000
+    },
+    {
+      "Repo": "demo/a",
+      "ID": "a-candidate-2",
+      "Run": "a-candidate",
+      "Attempt": 2,
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Kind": "selected",
+      "Millis": 10000
+    },
+    {
+      "Repo": "demo/a",
+      "ID": "b-base-1",
+      "Run": "b-base",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-b/suite-1/runner-1",
+      "Kind": "full",
+      "Millis": 120000
+    },
+    {
+      "Repo": "demo/a",
+      "ID": "b-candidate-1",
+      "Run": "b-candidate",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-b/suite-1/runner-1",
+      "Kind": "modeled",
+      "Millis": 30000
+    },
+    {
+      "Repo": "demo/a",
+      "ID": "b-candidate-2",
+      "Run": "b-candidate",
+      "Attempt": 2,
+      "Comparison": "synthetic-revision-b/suite-1/runner-1",
+      "Kind": "modeled",
+      "Millis": 10000
+    },
+    {
+      "Repo": "demo/b",
+      "ID": "a-base-1",
+      "Run": "a-base",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Kind": "full",
+      "Millis": 120000
+    },
+    {
+      "Repo": "demo/b",
+      "ID": "a-candidate-1",
+      "Run": "a-candidate",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Kind": "selected",
+      "Millis": 50000
+    },
+    {
+      "Repo": "demo/b",
+      "ID": "b-base-1",
+      "Run": "b-base",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-b/suite-1/runner-1",
+      "Kind": "full",
+      "Millis": 120000
+    },
+    {
+      "Repo": "demo/b",
+      "ID": "b-candidate-1",
+      "Run": "b-candidate",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-b/suite-1/runner-1",
+      "Kind": "modeled",
+      "Millis": 50000
+    },
+    {
+      "Repo": "demo/a",
+      "ID": "a-candidate-1",
+      "Run": "a-candidate",
+      "Attempt": 1,
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Kind": "selected",
+      "Millis": 30000
+    }
+  ],
+  "Decisions": [
+    {
+      "Repo": "demo/a",
+      "ID": "a",
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Reason": "Selection fixture excludes unrelated suite",
+      "Baseline": [
+        "a-base-1"
+      ],
+      "Candidate": [
+        "a-candidate-1",
+        "a-candidate-2"
+      ],
+      "ExpectedBaselineAttempts": 1,
+      "ExpectedCandidateAttempts": 2
+    },
+    {
+      "Repo": "demo/a",
+      "ID": "b",
+      "Comparison": "synthetic-revision-b/suite-1/runner-1",
+      "Reason": "Selection fixture excludes unrelated suite",
+      "Baseline": [
+        "b-base-1"
+      ],
+      "Candidate": [
+        "b-candidate-1",
+        "b-candidate-2"
+      ],
+      "ExpectedBaselineAttempts": 1,
+      "ExpectedCandidateAttempts": 2
+    },
+    {
+      "Repo": "demo/b",
+      "ID": "a",
+      "Comparison": "synthetic-revision-a/suite-1/runner-1",
+      "Reason": "Selection fixture excludes unrelated suite",
+      "Baseline": [
+        "a-base-1"
+      ],
+      "Candidate": [
+        "a-candidate-1"
+      ],
+      "ExpectedBaselineAttempts": 1,
+      "ExpectedCandidateAttempts": 1
+    },
+    {
+      "Repo": "demo/b",
+      "ID": "b",
+      "Comparison": "synthetic-revision-b/suite-1/runner-1",
+      "Reason": "Selection fixture excludes unrelated suite",
+      "Baseline": [
+        "b-base-1"
+      ],
+      "Candidate": [
+        "b-candidate-1"
+      ],
+      "ExpectedBaselineAttempts": 1,
+      "ExpectedCandidateAttempts": 1
+    }
+  ]
+}
