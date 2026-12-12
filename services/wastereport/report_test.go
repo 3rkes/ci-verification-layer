@@ -158,3 +158,29 @@ func TestContextAndCostOverflow(t *testing.T) {
 		t.Fatal("accepted cost overflow")
 	}
 }
+
+func TestNotRunConfirmationAtSnapshot(t *testing.T) {
+	w := reportWindow()
+	rates := &RateTable{Currency: "USD", Version: "fixture"}
+	for _, tc := range []struct {
+		name string
+		at   time.Time
+		want Disposition
+	}{
+		{"before creation", w.Start.Add(-time.Second), InsufficientTimes},
+		{"at cutoff", w.End, ConfirmedNotRun},
+		{"after cutoff", w.End.Add(time.Second), Unfinished},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			job := Job{Key: JobKey{"run", 2, "job"}, RunCreatedAt: w.Start, State: NotRun, CompletedAt: tc.at}
+			r, err := Build(context.Background(), rows(job), w, rates)
+			if err != nil {
+				t.Fatal(err)
+			}
+			complete := tc.want == ConfirmedNotRun
+			if len(r.Lines) != 1 || r.Lines[0].Disposition != tc.want || r.TotalsComplete != complete || (r.Cost.TotalMicros != nil) != complete {
+				t.Fatalf("unexpected snapshot: %+v, cost %+v", r, r.Cost)
+			}
+		})
+	}
+}

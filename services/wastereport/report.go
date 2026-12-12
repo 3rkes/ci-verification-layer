@@ -202,14 +202,15 @@ func addJob(ctx context.Context, out *Report, seen map[JobKey]Job, job Job, rate
 	}
 	seen[job.Key] = job
 	line := AuditLine{Job: job}
+	unrun := job.State == NotRun && job.StartedAt.IsZero()
 	switch {
-	case job.State == NotRun && job.StartedAt.IsZero():
-		line.Disposition = ConfirmedNotRun
-		out.NotRunJobs++
 	case (job.State == InProgress && job.CompletedAt.IsZero()) ||
-		(job.State == Completed && job.CompletedAt.After(out.Window.End)):
+		((job.State == Completed || unrun) && job.CompletedAt.After(out.Window.End)):
 		line.Disposition = Unfinished
 		out.UnfinishedJobs++
+	case unrun && (job.CompletedAt.IsZero() || !job.CompletedAt.Before(job.RunCreatedAt)):
+		line.Disposition = ConfirmedNotRun
+		out.NotRunJobs++
 	case job.State != Completed || job.StartedAt.IsZero() || job.CompletedAt.IsZero() ||
 		job.StartedAt.Before(job.RunCreatedAt) || job.CompletedAt.Before(job.StartedAt):
 		line.Disposition = InsufficientTimes
