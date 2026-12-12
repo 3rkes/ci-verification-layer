@@ -10,21 +10,11 @@ import (
 	"time"
 )
 
-type testReader func(context.Context, Window, func(Job) error) error
+type testReader func(context.Context, Request) (Page, error)
 
-func (f testReader) ReadJobs(c context.Context, w Window, yield func(Job) error) error {
-	return f(c, w, yield)
-}
-
+func (f testReader) ListJobAttempts(c context.Context, q Request) (Page, error) { return f(c, q) }
 func rows(jobs ...Job) testReader {
-	return func(_ context.Context, _ Window, yield func(Job) error) error {
-		for _, job := range jobs {
-			if err := yield(job); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
+	return func(context.Context, Request) (Page, error) { return Page{Records: jobs, State: "complete"}, nil }
 }
 
 func reportWindow() Window {
@@ -33,12 +23,12 @@ func reportWindow() Window {
 
 func jobAt(id string, run time.Time, elapsed time.Duration) Job {
 	return Job{
-		Key:          JobKey{RunID: id, Attempt: 1, JobID: "test"},
-		RunCreatedAt: run,
-		StartedAt:    run,
-		CompletedAt:  run.Add(elapsed),
-		State:        Completed,
-		RunnerClass:  "fake",
+		JobKey:      JobKey{RepoID: "fixture", RunID: id, Attempt: "1", JobID: "test"},
+		WorkflowID:  "workflow",
+		StartedAt:   run,
+		CompletedAt: run.Add(elapsed),
+		State:       Completed,
+		RunnerClass: "linux",
 	}
 }
 
@@ -51,14 +41,9 @@ func TestHandCheckedHistory(t *testing.T) {
 	if err := json.Unmarshal(b, &jobs); err != nil {
 		t.Fatal(err)
 	}
-	rates := &RateTable{Currency: "USD", Version: "fixture-v1", MicrosPerMinute: map[string]int64{"linux": 6000, "other": 12000, "zero": 0}}
+	rates := &RateTable{Currency: "USD", Version: "fixture-v1", MicrosPerMinute: map[string]int64{"linux": 6000, "windows": 12000, "macos": 0}}
 	w := reportWindow()
-	r, err := Build(context.Background(), testReader(func(c context.Context, got Window, yield func(Job) error) error {
-		if got != w {
-			t.Fatalf("reader got window %+v; want %+v", got, w)
-		}
-		return rows(jobs...).ReadJobs(c, got, yield)
-	}), w, rates)
+	r, err := Build(context.Background(), rows(jobs...), "fixture", w, rates)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,18 +51,18 @@ func TestHandCheckedHistory(t *testing.T) {
 	// Per-job minute ceilings: 2 + 3 + 1 + 1 + 0 = 7.
 	// Microdollars: 2*6000 + 3*12000 + 1*0 + 1*6000 = 54000.
 	if !r.TotalsComplete || r.ElapsedNanoseconds != int64(286*time.Second) || r.RoundedJobMinutes != 7 ||
-		r.MeteredJobs != 5 || r.NotRunJobs != 1 || r.DuplicateRows != 1 || len(r.Lines) != 6 ||
+		r.MeteredJobs != 5 || r.NotRunJobs != 0 || r.DuplicateRows != 1 || len(r.Lines) != 5 ||
 		r.Cost == nil || r.Cost.TotalMicros == nil || *r.Cost.TotalMicros != 54000 ||
 		r.Cost.KnownSubtotalMicros != 54000 || r.Cost.UnpricedMeteredJobs != 0 {
 		t.Fatalf("unexpected report: %+v, cost %+v", r, r.Cost)
 	}
-	if unbilled := r.Lines[3]; unbilled.Job.Key.JobID != "unit-c" || unbilled.RateMicrosPerMinute == nil ||
+	if unbilled := r.Lines[2]; unbilled.Job.JobID != "unit-c" || unbilled.RateMicrosPerMinute == nil ||
 		*unbilled.RateMicrosPerMinute != 0 || unbilled.EstimatedCostMicros == nil {
 		t.Fatalf("explicit zero rate was not retained: %+v", unbilled)
 	}
 }
 
-func TestWindowAndSnapshot(t *testing.T) {
+func TestJobStartWindow(t *testing.T) {
 	w := reportWindow()
 	r, err := Build(context.Background(), rows(
 		jobAt("before", w.Start.Add(-time.Nanosecond), time.Minute),
@@ -85,15 +70,15 @@ func TestWindowAndSnapshot(t *testing.T) {
 		jobAt("crosses", w.End.Add(-time.Second), time.Minute),
 		jobAt("at_end", w.End, time.Minute),
 		jobAt("finishes_at_end", w.End.Add(-time.Minute), time.Minute),
-	), w, nil)
+	), "fixture", w, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Lines) != 3 || r.RoundedJobMinutes != 2 || r.UnfinishedJobs != 1 ||
-		r.ElapsedNanoseconds != int64(time.Minute)+1 || r.TotalsComplete || r.Cost != nil {
+	if len(r.Lines) != 3 || r.RoundedJobMinutes != 3 || r.UnfinishedJobs != 0 ||
+		r.ElapsedNanoseconds != int64(2*time.Minute)+1 || !r.TotalsComplete || r.Cost != nil {
 		t.Fatalf("unexpected report: %+v", r)
 	}
-	if _, err := Build(context.Background(), rows(), Window{w.Start.Add(time.Nanosecond), w.End}, nil); err == nil {
+	if _, err := Build(context.Background(), rows(), "fixture", Window{w.Start.Add(time.Nanosecond), w.End}, nil); err == nil {
 		t.Fatal("accepted a window shorter than 30 days")
 	}
 }
@@ -102,14 +87,14 @@ func TestMissingTimingAndUnknownRate(t *testing.T) {
 	w := reportWindow()
 	known := jobAt("known", w.Start, time.Minute)
 	unpriced := jobAt("unpriced", w.Start, time.Minute)
-	unpriced.RunnerClass = "unknown-class"
+	unpriced.RunnerClass = "unknown"
 	missing := jobAt("missing", w.Start, time.Minute)
 	missing.CompletedAt = time.Time{}
 	negative := jobAt("negative", w.Start.Add(time.Second), -time.Second)
 	wasStarted := jobAt("claimed_not_run", w.Start, time.Second)
 	wasStarted.State = NotRun
-	rates := &RateTable{Currency: "USD", Version: "fixture-v1", MicrosPerMinute: map[string]int64{"fake": 3000}}
-	r, err := Build(context.Background(), rows(known, unpriced, missing, negative, wasStarted), w, rates)
+	rates := &RateTable{Currency: "USD", Version: "fixture-v1", MicrosPerMinute: map[string]int64{"linux": 3000}}
+	r, err := Build(context.Background(), rows(known, unpriced, missing, negative, wasStarted), "fixture", w, rates)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,27 +107,28 @@ func TestMissingTimingAndUnknownRate(t *testing.T) {
 func TestReadFailureDoesNotReturnPartialReport(t *testing.T) {
 	w := reportWindow()
 	readErr := errors.New("page could not be fetched")
-	read := testReader(func(_ context.Context, _ Window, yield func(Job) error) error {
-		if err := yield(jobAt("some", w.Start, time.Minute)); err != nil {
-			return err
+	read := testReader(func(_ context.Context, q Request) (Page, error) {
+		if q.Cursor != nil {
+			return Page{}, readErr
 		}
-		return readErr
+		next := "next"
+		return Page{State: "more", Cursor: &next, Records: []Job{jobAt("some", w.Start, time.Minute)}}, nil
 	})
-	r, err := Build(context.Background(), read, w, nil)
+	r, err := Build(context.Background(), read, "fixture", w, nil)
 	if !errors.Is(err, readErr) || r.Model != "" || len(r.Lines) != 0 {
 		t.Fatalf("got %+v, %v", r, err)
 	}
 }
 
-func TestConflictingIdentityRejectedEvenIfReaderSwallowsError(t *testing.T) {
+func TestConflictingIdentityQuarantined(t *testing.T) {
 	w := reportWindow()
-	read := testReader(func(_ context.Context, _ Window, yield func(Job) error) error {
-		_ = yield(jobAt("same", w.Start, time.Minute))
-		_ = yield(jobAt("same", w.Start, 2*time.Minute))
-		return nil
-	})
-	if r, err := Build(context.Background(), read, w, nil); err == nil || len(r.Lines) != 0 {
-		t.Fatalf("got %+v, %v", r, err)
+	a := jobAt("same", w.Start, time.Minute)
+	b := jobAt("same", w.Start, 2*time.Minute)
+	for _, page := range []testReader{rows(a, b), rows(b, a)} {
+		r, err := Build(context.Background(), page, "fixture", w, nil)
+		if err != nil || r.ConflictingJobs != 1 || r.MeteredJobs != 0 || r.TotalsComplete {
+			t.Fatalf("%+v %v", r, err)
+		}
 	}
 }
 
@@ -150,37 +136,69 @@ func TestContextAndCostOverflow(t *testing.T) {
 	w := reportWindow()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Build(ctx, rows(), w, nil); !errors.Is(err, context.Canceled) {
+	if _, err := Build(ctx, rows(), "fixture", w, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
-	rates := &RateTable{Currency: "USD", Version: "fixture-v1", MicrosPerMinute: map[string]int64{"fake": math.MaxInt64}}
-	if _, err := Build(context.Background(), rows(jobAt("large", w.Start, 2*time.Minute)), w, rates); err == nil {
+	rates := &RateTable{Currency: "USD", Version: "fixture-v1", MicrosPerMinute: map[string]int64{"linux": math.MaxInt64}}
+	if _, err := Build(context.Background(), rows(jobAt("large", w.Start, 2*time.Minute)), "fixture", w, rates); err == nil {
 		t.Fatal("accepted cost overflow")
 	}
 }
 
-func TestNotRunConfirmationAtSnapshot(t *testing.T) {
+func TestUnattributableStarts(t *testing.T) {
 	w := reportWindow()
-	rates := &RateTable{Currency: "USD", Version: "fixture"}
-	for _, tc := range []struct {
-		name string
-		at   time.Time
-		want Disposition
-	}{
-		{"before creation", w.Start.Add(-time.Second), InsufficientTimes},
-		{"at cutoff", w.End, ConfirmedNotRun},
-		{"after cutoff", w.End.Add(time.Second), Unfinished},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			job := Job{Key: JobKey{"run", 2, "job"}, RunCreatedAt: w.Start, State: NotRun, CompletedAt: tc.at}
-			r, err := Build(context.Background(), rows(job), w, rates)
-			if err != nil {
-				t.Fatal(err)
+	for _, state := range []State{Completed, NotRun} {
+		j := jobAt("missing-start", w.Start, time.Minute)
+		j.StartedAt = time.Time{}
+		j.State = state
+		r, err := Build(context.Background(), rows(j), "fixture", w, nil)
+		if err != nil || len(r.Lines) != 0 || r.ListingComplete != (state == NotRun) {
+			t.Fatalf("%+v %v", r, err)
+		}
+	}
+}
+
+func TestTerminalEnrichmentInEitherOrder(t *testing.T) {
+	w := reportWindow()
+	initial := jobAt("run", w.Start, time.Minute)
+	initial.State = InProgress
+	initial.CompletedAt = time.Time{}
+	initial.RunnerClass = "unknown"
+	final := jobAt("run", w.Start, time.Minute)
+	for _, read := range []testReader{rows(initial, final, initial), rows(final, initial, initial)} {
+		r, err := Build(context.Background(), read, "fixture", w, nil)
+		if err != nil || !r.TotalsComplete || r.MeteredJobs != 1 || r.DuplicateRows != 1 || r.Lines[0].Job != final {
+			t.Fatalf("%+v %v", r, err)
+		}
+	}
+}
+
+func TestAdjacentWindowsAndCursorCycle(t *testing.T) {
+	w := reportWindow()
+	w.Start = w.Start.Add(-2 * 24 * time.Hour)
+	boundary := w.Start.Add(31 * 24 * time.Hour)
+	calls := 0
+	read := testReader(func(_ context.Context, q Request) (Page, error) {
+		calls++
+		switch calls {
+		case 1, 2:
+			if q.From != w.Start || q.To != boundary {
+				t.Fatalf("first window %+v", q)
 			}
-			complete := tc.want == ConfirmedNotRun
-			if len(r.Lines) != 1 || r.Lines[0].Disposition != tc.want || r.TotalsComplete != complete || (r.Cost.TotalMicros != nil) != complete {
-				t.Fatalf("unexpected snapshot: %+v, cost %+v", r, r.Cost)
+			token := "cycle"
+			return Page{State: "more", Cursor: &token}, nil
+		case 3:
+			if q.From != boundary || q.To != w.End || q.Cursor != nil {
+				t.Fatalf("next window %+v", q)
 			}
-		})
+			return Page{State: "complete", Records: []Job{jobAt("retry", boundary, time.Minute)}}, nil
+		default:
+			t.Fatal("unexpected page")
+			return Page{}, nil
+		}
+	})
+	r, err := Build(context.Background(), read, "fixture", w, nil)
+	if err != nil || calls != 3 || r.ListingComplete || r.Coverage[0].Reason != "unstable_listing" || r.MeteredJobs != 1 {
+		t.Fatalf("%+v %v", r, err)
 	}
 }

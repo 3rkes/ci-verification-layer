@@ -1,26 +1,27 @@
-# Waste report accounting core
+# Waste report accounting
 
-The report consumes normalized CI job metadata through a read-only
-`HistoryReader`. It does not fetch provider-specific endpoints, run jobs, or
-need credentials. The caller supplies an explicit evaluation time and can
-request any window of at least 30 days. The cohort is based on workflow creation
-time, including the start and excluding the end in UTC; execution completed
-after the cutoff is shown as unfinished, not counted as zero.
+Call `Build(ctx, reader, repoID, window, rates)` with a provider-neutral
+ListJobAttempts v1 reader. RecentWindow selects thirty days. Longer reports
+chain adjacent requests of up to 31 days. A job belongs to the UTC window
+containing its observed start, including the lower endpoint and excluding the
+upper endpoint. Its entire duration counts, including execution after the
+upper endpoint and retries of older workflows.
 
-For each completed job with valid timestamps, the report records the exact
-observed execution duration and rounds that job's duration up to a whole
-minute. It includes distinct attempts and counts duplicate identical rows only
-once. Concurrent jobs contribute their own durations rather than one wall-clock
-span. Queue time does not count. Explicitly unrun jobs are distinct from
-unfinished jobs and rows with insufficient evidence. Failed reads return an
-error, not a misleading partial estimate.
+The report records each traversal's state, reason and last successful
+checkpoint. When listing_complete is false, **all subtotals are partial**.
+Candidates without starts stay outside window counts. Unknown starts reduce
+coverage; explicit unrun jobs have no observed execution. Exact redelivery
+counts once. Consistent later observations can complete missing facts.
+Conflicting identities are quarantined and counted. Only completed attempts
+with ordered timestamps contribute elapsed time and per-job ceiling minutes.
 
-The optional rate table supplies a currency, version and rate for each normalized
-runner class, in millionths of a currency unit per rounded job minute. The
-report keeps each rate and result traceable and excludes unknown classes from
-the known subtotal. It makes no invoice claim: rates, included quotas, provider
-multipliers, timestamp resolution and provider-specific rules can differ.
+Each known rate is a versioned price per modeled minute in millionths of the
+stated currency. The known subtotal includes only priced, measured jobs. A
+total estimate requires complete coverage, timings and prices. Actual billed
+cost is always unknown from this interface.
 
-The fake fixture in `testdata/hand_checked.json` uses overlapping jobs,
-an exact-minute job, one repeat, and one rerun. Its arithmetic is recorded in
-`TestHandCheckedHistory`. Run `go test ./...` without credentials or network APIs.
+Run `go test ./...` in this module. Both fixtures are synthetic. The
+30-day hand-checked fixture measures 286 seconds, 7 modeled minutes and
+USD 0.054. The transcript copied from design PR #56 at
+6ed294853abd2ba519f12916c77171f0c1d19a6f measures 63 seconds and 3 modeled
+minutes, with USD 0.024 priced and two timings insufficient.

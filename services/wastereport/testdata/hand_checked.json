@@ -1,9 +1,9 @@
 [
-  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-a"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:25Z","completed_at":"2026-12-08T01:01:55Z","state":"completed","runner_class":"linux"},
-  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-b"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:02:31Z","state":"completed","runner_class":"other"},
-  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-c"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:01:30Z","state":"completed","runner_class":"zero"},
-  {"key":{"run_id":"w-12","attempt":2,"job_id":"unit-a"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:22:00Z","completed_at":"2026-12-08T01:22:15Z","state":"completed","runner_class":"linux"},
-  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-d"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:00:30Z","state":"completed","runner_class":"linux"},
-  {"key":{"run_id":"w-12","attempt":1,"job_id":"not-run"},"run_created_at":"2026-12-08T01:00:00Z","completed_at":"2026-12-08T01:00:01Z","state":"not_run"},
-  {"key":{"run_id":"w-12","attempt":1,"job_id":"unit-b"},"run_created_at":"2026-12-08T01:00:00Z","started_at":"2026-12-08T01:00:30Z","completed_at":"2026-12-08T01:02:31Z","state":"completed","runner_class":"other"}
+  {"repo_id":"fixture","workflow_id":"workflow","run_id":"w-12","run_attempt_id":"1","job_id":"unit-a","status":"completed","started_at":"2026-12-08T01:00:25Z","ended_at":"2026-12-08T01:01:55Z","runner_category":"linux"},
+  {"repo_id":"fixture","workflow_id":"workflow","run_id":"w-12","run_attempt_id":"1","job_id":"unit-b","status":"completed","started_at":"2026-12-08T01:00:30Z","ended_at":"2026-12-08T01:02:31Z","runner_category":"windows"},
+  {"repo_id":"fixture","workflow_id":"workflow","run_id":"w-12","run_attempt_id":"1","job_id":"unit-c","status":"completed","started_at":"2026-12-08T01:00:30Z","ended_at":"2026-12-08T01:01:30Z","runner_category":"macos"},
+  {"repo_id":"fixture","workflow_id":"workflow","run_id":"w-12","run_attempt_id":"2","job_id":"unit-a","status":"completed","started_at":"2026-12-08T01:22:00Z","ended_at":"2026-12-08T01:22:15Z","runner_category":"linux"},
+  {"repo_id":"fixture","workflow_id":"workflow","run_id":"w-12","run_attempt_id":"1","job_id":"unit-d","status":"completed","started_at":"2026-12-08T01:00:30Z","ended_at":"2026-12-08T01:00:30Z","runner_category":"linux"},
+  {"repo_id":"fixture","workflow_id":"workflow","run_id":"w-12","run_attempt_id":"1","job_id":"not-run","status":"not_run","started_at":null,"ended_at":"2026-12-08T01:00:01Z","runner_category":"unknown"},
+  {"repo_id":"fixture","workflow_id":"workflow","run_id":"w-12","run_attempt_id":"1","job_id":"unit-b","status":"completed","started_at":"2026-12-08T01:00:30Z","ended_at":"2026-12-08T01:02:31Z","runner_category":"windows"}
 ]

@@ -4,7 +4,6 @@ package wastereport
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -17,8 +16,7 @@ const (
 	MeteringModel = "elapsed-ceiling-per-job-v1"
 )
 
-// Window selects runs by creation time, inclusive at Start and exclusive at End.
-// End is also the evaluation cutoff: jobs completing later are not metered yet.
+// Window attributes entire executions by start in [Start, End).
 type Window struct {
 	Start time.Time `json:"start"`
 	End   time.Time `json:"end"`
@@ -30,18 +28,11 @@ func RecentWindow(asOf time.Time) Window {
 	return Window{Start: end.Add(-MinimumWindow), End: end}
 }
 
-// HistoryReader yields normalized job metadata for all attempts in the selected
-// run-creation cohort. It must propagate callback and read errors, not present
-// an interrupted history as a complete report. Calls to yield must be serial.
-type HistoryReader interface {
-	ReadJobs(ctx context.Context, window Window, yield func(Job) error) error
-}
-
-// JobKey identifies execution metadata across paginated and repeated reads.
-// Separate attempts remain separate even if a provider reuses a job ID.
+// JobKey identifies one execution within a repository.
 type JobKey struct {
+	RepoID  string `json:"repo_id"`
 	RunID   string `json:"run_id"`
-	Attempt int    `json:"attempt"`
+	Attempt string `json:"run_attempt_id"`
 	JobID   string `json:"job_id"`
 }
 
@@ -49,18 +40,19 @@ type State string
 
 const (
 	Completed  State = "completed"
-	InProgress State = "in_progress"
+	Pending    State = "pending"
+	InProgress State = "running"
 	NotRun     State = "not_run" // Source explicitly confirms no runner was used.
 	Unknown    State = "unknown"
 )
 
 type Job struct {
-	Key          JobKey    `json:"key"`
-	RunCreatedAt time.Time `json:"run_created_at"`
-	StartedAt    time.Time `json:"started_at"`
-	CompletedAt  time.Time `json:"completed_at"`
-	State        State     `json:"state"`
-	RunnerClass  string    `json:"runner_class"`
+	JobKey
+	WorkflowID  string    `json:"workflow_id"`
+	StartedAt   time.Time `json:"started_at"`
+	CompletedAt time.Time `json:"ended_at"`
+	State       State     `json:"status"`
+	RunnerClass string    `json:"runner_category"`
 }
 
 // RateTable is opt-in. Rates are integer millionths of Currency per rounded
@@ -77,7 +69,7 @@ type Disposition string
 const (
 	Metered           Disposition = "metered"
 	ConfirmedNotRun   Disposition = "confirmed_not_run"
-	Unfinished        Disposition = "unfinished_at_cutoff"
+	Unfinished        Disposition = "unfinished"
 	InsufficientTimes Disposition = "missing_or_invalid_execution_metadata"
 )
 
@@ -101,6 +93,12 @@ type Estimate struct {
 }
 
 type Report struct {
+	RepoID             string      `json:"repo_id"`
+	Coverage           []Coverage  `json:"coverage"`
+	ListingComplete    bool        `json:"listing_complete"`
+	UnknownStartJobs   int         `json:"unknown_start_jobs"` // Unattributable candidates outside the per-window job counts.
+	ConflictingJobs    int         `json:"conflicting_jobs"`
+	BilledCost         *int64      `json:"billed_cost_micros"` // Always unknown from job metadata.
 	Window             Window      `json:"window"`
 	Model              string      `json:"model"`
 	ElapsedNanoseconds int64       `json:"elapsed_nanoseconds"`
@@ -115,12 +113,11 @@ type Report struct {
 	Lines              []AuditLine `json:"lines"`
 }
 
-// Build returns observed execution totals, not workflow wall-clock or invoice
-// totals. It never runs jobs. A failed history read yields no partial report;
-// incomplete execution metadata is visible and does not silently become zero.
-func Build(ctx context.Context, reader HistoryReader, window Window, rates *RateTable) (Report, error) {
-	if reader == nil {
-		return Report{}, errors.New("history reader is required")
+// Build sums observed executions for a repository. A normalized interruption
+// retains successfully read pages as partial evidence. A reader error aborts.
+func Build(ctx context.Context, reader HistoryReader, repoID string, window Window, rates *RateTable) (Report, error) {
+	if reader == nil || strings.TrimSpace(repoID) == "" {
+		return Report{}, errors.New("repository and history reader are required")
 	}
 	if window.Start.IsZero() || window.End.IsZero() || window.End.Sub(window.Start) < MinimumWindow {
 		return Report{}, errors.New("history window must span at least 30 days")
@@ -129,7 +126,7 @@ func Build(ctx context.Context, reader HistoryReader, window Window, rates *Rate
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
-	out := Report{Window: window, Model: MeteringModel, Lines: []AuditLine{}}
+	out := Report{RepoID: repoID, ListingComplete: true, Window: window, Model: MeteringModel, Lines: []AuditLine{}}
 	if rates != nil {
 		if strings.TrimSpace(rates.Currency) == "" || strings.TrimSpace(rates.Version) == "" {
 			return Report{}, errors.New("rate currency and version are required")
@@ -141,27 +138,46 @@ func Build(ctx context.Context, reader HistoryReader, window Window, rates *Rate
 		}
 		out.Cost = &Estimate{Currency: rates.Currency, RateVersion: rates.Version}
 	}
-	seen := make(map[JobKey]Job)
-	var yieldErr error
-	err := reader.ReadJobs(ctx, window, func(job Job) error {
-		// Keep the first failure even if an adapter accidentally swallows it.
-		if yieldErr != nil {
-			return yieldErr
+	observations := make(map[JobKey]map[Job]bool)
+	for start := window.Start; start.Before(window.End); {
+		end := start.Add(31 * 24 * time.Hour)
+		if end.After(window.End) {
+			end = window.End
 		}
-		yieldErr = addJob(ctx, &out, seen, job, rates)
-		return yieldErr
-	})
-	if yieldErr != nil {
-		return Report{}, yieldErr
+		coverage, err := collect(ctx, reader, Request{Version: 1, RepoID: repoID, From: start, To: end}, observations)
+		if err != nil {
+			return Report{}, err
+		}
+		out.Coverage = append(out.Coverage, coverage)
+		out.ListingComplete = out.ListingComplete && coverage.State == "complete"
+		out.DuplicateRows += coverage.DuplicateRows
+		start = end
 	}
-	if err != nil {
-		return Report{}, fmt.Errorf("read CI history: %w", err)
-	}
-	if err := ctx.Err(); err != nil {
-		return Report{}, err
+	for _, variants := range observations {
+		if err := ctx.Err(); err != nil {
+			return Report{}, err
+		}
+		job, conflict := reconcile(variants)
+		if conflict {
+			out.ConflictingJobs++
+			continue
+		}
+		if job.StartedAt.IsZero() {
+			if job.State != NotRun {
+				out.UnknownStartJobs++
+				out.ListingComplete = false
+			}
+			continue
+		}
+		if job.StartedAt.Before(window.Start) || !job.StartedAt.Before(window.End) {
+			continue
+		}
+		if err := addJob(&out, job, rates); err != nil {
+			return Report{}, err
+		}
 	}
 	sort.Slice(out.Lines, func(i, j int) bool {
-		a, b := out.Lines[i].Job.Key, out.Lines[j].Job.Key
+		a, b := out.Lines[i].Job.JobKey, out.Lines[j].Job.JobKey
 		if a.RunID != b.RunID {
 			return a.RunID < b.RunID
 		}
@@ -170,49 +186,20 @@ func Build(ctx context.Context, reader HistoryReader, window Window, rates *Rate
 		}
 		return a.JobID < b.JobID
 	})
-	out.TotalsComplete = out.UnfinishedJobs == 0 && out.UnknownTimingJobs == 0
+	out.TotalsComplete = out.ListingComplete && out.ConflictingJobs == 0 && out.UnfinishedJobs == 0 && out.UnknownTimingJobs == 0
 	if out.Cost != nil && out.TotalsComplete && out.Cost.UnpricedMeteredJobs == 0 {
 		out.Cost.TotalMicros = intPtr(out.Cost.KnownSubtotalMicros)
 	}
 	return out, nil
 }
 
-func addJob(ctx context.Context, out *Report, seen map[JobKey]Job, job Job, rates *RateTable) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if job.RunCreatedAt.IsZero() {
-		return errors.New("job row has no run creation time")
-	}
-	if job.RunCreatedAt.Before(out.Window.Start) || !job.RunCreatedAt.Before(out.Window.End) {
-		return nil
-	}
-	if strings.TrimSpace(job.Key.RunID) == "" || job.Key.Attempt < 1 || strings.TrimSpace(job.Key.JobID) == "" {
-		return errors.New("job row has an incomplete identity")
-	}
-	job.RunCreatedAt = job.RunCreatedAt.UTC().Round(0)
-	job.StartedAt = job.StartedAt.UTC().Round(0)
-	job.CompletedAt = job.CompletedAt.UTC().Round(0)
-	if prior, ok := seen[job.Key]; ok {
-		if prior != job {
-			return fmt.Errorf("inconsistent job metadata across history pages for %+v", job.Key)
-		}
-		out.DuplicateRows++
-		return nil
-	}
-	seen[job.Key] = job
+func addJob(out *Report, job Job, rates *RateTable) error {
 	line := AuditLine{Job: job}
-	unrun := job.State == NotRun && job.StartedAt.IsZero()
 	switch {
-	case (job.State == InProgress && job.CompletedAt.IsZero()) ||
-		((job.State == Completed || unrun) && job.CompletedAt.After(out.Window.End)):
+	case (job.State == Pending || job.State == InProgress) && job.CompletedAt.IsZero():
 		line.Disposition = Unfinished
 		out.UnfinishedJobs++
-	case unrun && (job.CompletedAt.IsZero() || !job.CompletedAt.Before(job.RunCreatedAt)):
-		line.Disposition = ConfirmedNotRun
-		out.NotRunJobs++
-	case job.State != Completed || job.StartedAt.IsZero() || job.CompletedAt.IsZero() ||
-		job.StartedAt.Before(job.RunCreatedAt) || job.CompletedAt.Before(job.StartedAt):
+	case job.State != Completed || job.CompletedAt.IsZero() || job.CompletedAt.Before(job.StartedAt):
 		line.Disposition = InsufficientTimes
 		out.UnknownTimingJobs++
 	default:
@@ -236,7 +223,7 @@ func addJob(ctx context.Context, out *Report, seen map[JobKey]Job, job Job, rate
 		out.RoundedJobMinutes += line.RoundedJobMinutes
 		if rates != nil {
 			price, ok := rates.MicrosPerMinute[job.RunnerClass]
-			if !ok {
+			if !ok || job.RunnerClass == "unknown" {
 				out.Cost.UnpricedMeteredJobs++
 			} else {
 				if price != 0 && line.RoundedJobMinutes > math.MaxInt64/price {
