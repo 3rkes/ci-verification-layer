@@ -1,0 +1,116 @@
+[
+  {
+    "repository": "jestjs/jest",
+    "language": "JS/TS",
+    "pulls_url": "https://api.github.com/repos/jestjs/jest/pulls?state=closed&sort=created&direction=desc&per_page=100",
+    "artifacts_url": "https://api.github.com/repos/jestjs/jest/actions/artifacts?per_page=100",
+    "captured_utc": "2026-12-12T16:52:33.207942+00:00",
+    "eligible": 0,
+    "surveyed": 100,
+    "pr_range": [
+      16314,
+      16610
+    ],
+    "revision_digest_sha256": "e001bd488c914f4338e556d624e1b855ede8490e718151b78655fcfae4dd363d",
+    "inspected_artifact_entries": 0,
+    "unexpired_artifact_entries": 0,
+    "head_matched_entries": 0,
+    "report_name_candidates": 0,
+    "ineligible_reason": "No independently verified full per-test report linked to exact PR revisions in inspected indexes"
+  },
+  {
+    "repository": "vitest-dev/vitest",
+    "language": "JS/TS",
+    "pulls_url": "https://api.github.com/repos/vitest-dev/vitest/pulls?state=closed&sort=created&direction=desc&per_page=100",
+    "artifacts_url": "https://api.github.com/repos/vitest-dev/vitest/actions/artifacts?per_page=100",
+    "captured_utc": "2026-12-12T16:52:37.629854+00:00",
+    "eligible": 0,
+    "surveyed": 100,
+    "pr_range": [
+      12100,
+      12279
+    ],
+    "revision_digest_sha256": "52fb66f98fcab7615477ce9f3bfad5ca1efc19b76f736f6d3d6ea0a3cd7525c0",
+    "inspected_artifact_entries": 100,
+    "unexpired_artifact_entries": 100,
+    "head_matched_entries": 9,
+    "report_name_candidates": 0,
+    "ineligible_reason": "No independently verified full per-test report linked to exact PR revisions in inspected indexes"
+  },
+  {
+    "repository": "pytest-dev/pytest",
+    "language": "Python",
+    "pulls_url": "https://api.github.com/repos/pytest-dev/pytest/pulls?state=closed&sort=created&direction=desc&per_page=100",
+    "artifacts_url": "https://api.github.com/repos/pytest-dev/pytest/actions/artifacts?per_page=100",
+    "captured_utc": "2026-12-12T16:52:41.252767+00:00",
+    "eligible": 0,
+    "surveyed": 100,
+    "pr_range": [
+      15387,
+      15602
+    ],
+    "revision_digest_sha256": "5a7643afcaad379e22cf581ede0a97a9db477eff99e182245874f20c36df9985",
+    "inspected_artifact_entries": 100,
+    "unexpired_artifact_entries": 100,
+    "head_matched_entries": 9,
+    "report_name_candidates": 0,
+    "ineligible_reason": "No independently verified full per-test report linked to exact PR revisions in inspected indexes"
+  },
+  {
+    "repository": "pytest-dev/pluggy",
+    "language": "Python",
+    "pulls_url": "https://api.github.com/repos/pytest-dev/pluggy/pulls?state=closed&sort=created&direction=desc&per_page=100",
+    "artifacts_url": "https://api.github.com/repos/pytest-dev/pluggy/actions/artifacts?per_page=100",
+    "captured_utc": "2026-12-12T16:52:44.927998+00:00",
+    "eligible": 0,
+    "surveyed": 100,
+    "pr_range": [
+      723,
+      857
+    ],
+    "revision_digest_sha256": "9eacd302109b7bb41913866e397193fdaf8d7c5f4d9dcf709bc9d60eb71fbbdb",
+    "inspected_artifact_entries": 100,
+    "unexpired_artifact_entries": 100,
+    "head_matched_entries": 40,
+    "report_name_candidates": 0,
+    "ineligible_reason": "No independently verified full per-test report linked to exact PR revisions in inspected indexes"
+  },
+  {
+    "repository": "prometheus/prometheus",
+    "language": "Go",
+    "pulls_url": "https://api.github.com/repos/prometheus/prometheus/pulls?state=closed&sort=created&direction=desc&per_page=100",
+    "artifacts_url": "https://api.github.com/repos/prometheus/prometheus/actions/artifacts?per_page=100",
+    "captured_utc": "2026-12-12T16:52:48.723420+00:00",
+    "eligible": 0,
+    "surveyed": 100,
+    "pr_range": [
+      20520,
+      20817
+    ],
+    "revision_digest_sha256": "08a586253368abd7e2b847f3cb2cf6127665582eae7bcfc92018e0033d51287e",
+    "inspected_artifact_entries": 100,
+    "unexpired_artifact_entries": 100,
+    "head_matched_entries": 0,
+    "report_name_candidates": 0,
+    "ineligible_reason": "No independently verified full per-test report linked to exact PR revisions in inspected indexes"
+  },
+  {
+    "repository": "go-git/go-git",
+    "language": "Go",
+    "pulls_url": "https://api.github.com/repos/go-git/go-git/pulls?state=closed&sort=created&direction=desc&per_page=100",
+    "artifacts_url": "https://api.github.com/repos/go-git/go-git/actions/artifacts?per_page=100",
+    "captured_utc": "2026-12-12T16:52:52.425223+00:00",
+    "eligible": 0,
+    "surveyed": 100,
+    "pr_range": [
+      2481,
+      2708
+    ],
+    "revision_digest_sha256": "409208136fe12d73a23cc92783ebb9f3f394f84fd1d4d1292a2efc1c442e1c74",
+    "inspected_artifact_entries": 20,
+    "unexpired_artifact_entries": 20,
+    "head_matched_entries": 0,
+    "report_name_candidates": 0,
+    "ineligible_reason": "No independently verified full per-test report linked to exact PR revisions in inspected indexes"
+  }
+]
