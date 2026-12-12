@@ -28,3 +28,4 @@ END $$;
 SQL
 "${sql[@]}" < "$up"
 "${sql[@]}" < fixture.sql
+python3 prototype/test_draft_storage.py -v
