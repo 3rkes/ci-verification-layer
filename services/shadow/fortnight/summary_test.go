@@ -108,12 +108,11 @@ func TestDurationAndEvidence(t *testing.T) {
 		func(r *Receipt){ r.PR = "other" },
 		func(r *Receipt){ r.Head = "other" },
 		func(r *Receipt){ r.Verified = false },
-		func(r *Receipt){ r.Complete = false },
 	} {
 		bad := r
 		change(&bad)
 		s, err := Aggregate(repo, d.At, end, end, ds[:1], []Receipt{bad})
-		if err != nil || len(s.Incomplete) != 1 || len(s.ComparedPRs) != 0 || s.EstimatedWouldSaveMinutes != nil {
+		if err != nil || len(s.Misses) != 0 || !s.MissCountIsLowerBound || len(s.Incomplete) != 1 || len(s.ComparedPRs) != 0 || s.EstimatedWouldSaveMinutes != nil {
 			t.Fatalf("unexpected comparison: %+v %v", s, err)
 		}
 	}
@@ -125,5 +124,37 @@ func TestDurationAndEvidence(t *testing.T) {
 	conflict.Attempts = r.Attempts[:1]
 	if _, err := Aggregate(repo, d.At, end, end, ds[:1], []Receipt{r,conflict}); err == nil {
 		t.Fatal("accepted conflicting complete deliveries")
+	}
+}
+
+func TestPartialThenComplete(t *testing.T) {
+	ds, rs := fixture(t)
+	full := rs[0]
+	duration := 30 * time.Second
+	for i := range full.Attempts {
+		full.Attempts[i].Duration = &duration
+	}
+	partial := full
+	partial.Complete = false
+	partial.Attempts = full.Attempts[1:2]
+	end := ds[0].At.Add(14 * 24 * time.Hour)
+	full.At = end.Add(time.Hour)
+	want := []Miss{
+		{full.Run, Attempt{"retry","failed","flaky",1,&duration}},
+		{full.Run, Attempt{"retry","failed","flaky",2,&duration}},
+	}
+	for _, receipts := range [][]Receipt{{partial,partial,full}, {full,partial,partial}} {
+		s, err := Aggregate(repo, ds[0].At, end, end, ds[:1], receipts)
+		if err != nil || !s.MissCountIsLowerBound || !reflect.DeepEqual(s.Misses, want[:1]) ||
+			len(s.ComparedPRs) != 0 || !reflect.DeepEqual(s.Incomplete, []Key{ds[0].Key}) ||
+			s.EstimatedWouldSaveMinutes != nil || s.ObservedOmittedMinutes != 0 {
+			t.Fatalf("partial snapshot: %+v %v", s, err)
+		}
+		s, err = Aggregate(repo, ds[0].At, end, full.At, ds[:1], receipts)
+		if err != nil || s.MissCountIsLowerBound || !reflect.DeepEqual(s.Misses, want) ||
+			!reflect.DeepEqual(s.ComparedPRs, []string{"101"}) || len(s.Incomplete) != 0 ||
+			s.EstimatedWouldSaveMinutes == nil || *s.EstimatedWouldSaveMinutes != 1.5 {
+			t.Fatalf("complete snapshot: %+v %v", s, err)
+		}
 	}
 }

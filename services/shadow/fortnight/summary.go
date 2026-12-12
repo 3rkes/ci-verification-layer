@@ -47,6 +47,7 @@ type Summary struct {
 	WindowPRs, ComparedPRs []string
 	Incomplete             []Key
 	Misses                 []Miss
+	MissCountIsLowerBound bool
 	// Observed sum covers only omitted attempts with supplied durations.
 	ObservedOmittedMinutes float64
 	MissingDurations       int
@@ -101,9 +102,10 @@ func Aggregate(repo string, start, end, asOf time.Time, decisions []Decision, re
 		number int
 	}
 	seen := make(map[Run]map[identity]Attempt)
+	complete := make(map[Run]bool)
 	for _, r := range receipts {
 		tests := selected[r.Key]
-		if tests == nil || !r.Verified || !r.Complete || r.At.IsZero() || r.At.After(asOf) || r.Attempts == nil {
+		if tests == nil || !r.Verified || r.At.IsZero() || r.At.After(asOf) || r.Attempts == nil {
 			continue
 		}
 		if r.Runner == "" || r.ID == "" || r.Number < 1 {
@@ -122,20 +124,42 @@ func Aggregate(repo string, start, end, asOf time.Time, decisions []Decision, re
 			}
 			rows[id] = a
 		}
-		if prior, ok := seen[r.Run]; ok {
-			if !reflect.DeepEqual(prior, rows) {
-				return Summary{}, fmt.Errorf("conflicting complete reports for %v", r.Run)
+		prior := seen[r.Run]
+		if prior == nil {
+			prior = make(map[identity]Attempt)
+			seen[r.Run] = prior
+		}
+		if r.Complete {
+			for id := range prior {
+				if _, ok := rows[id]; !ok {
+					return Summary{}, fmt.Errorf("complete report omits observed attempt in %v", r.Run)
+				}
 			}
+		}
+		for _, a := range r.Attempts {
+			id := identity{a.Test, a.Number}
+			if previous, ok := prior[id]; ok {
+				if !reflect.DeepEqual(previous, a) {
+					return Summary{}, fmt.Errorf("conflicting attempt in %v", r.Run)
+				}
+				continue
+			}
+			if complete[r.Run] {
+				return Summary{}, fmt.Errorf("new attempt outside complete report for %v", r.Run)
+			}
+			prior[id] = a
+			if !tests[a.Test] && (a.Outcome == "failed" || a.Outcome == "errored") {
+				s.Misses = append(s.Misses, Miss{r.Run, a})
+			}
+		}
+		if !r.Complete || complete[r.Run] {
 			continue
 		}
-		seen[r.Run] = rows
+		complete[r.Run] = true
 		matched[r.Key], compared[r.PR] = true, true
 		for _, a := range r.Attempts {
 			if tests[a.Test] {
 				continue
-			}
-			if a.Outcome == "failed" || a.Outcome == "errored" {
-				s.Misses = append(s.Misses, Miss{r.Run, a})
 			}
 			if a.Duration == nil {
 				s.MissingDurations++
@@ -149,6 +173,7 @@ func Aggregate(repo string, start, end, asOf time.Time, decisions []Decision, re
 			s.Incomplete = append(s.Incomplete, d.Key)
 		}
 	}
+	s.MissCountIsLowerBound = len(s.Incomplete) > 0 || len(complete) < len(seen)
 	s.WindowPRs, s.ComparedPRs = stringsSorted(window), stringsSorted(compared)
 	if len(compared) > 0 && s.MissingDurations == 0 {
 		minutes := s.ObservedOmittedMinutes
