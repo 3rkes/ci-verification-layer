@@ -19,3 +19,11 @@ The collector counts exact PR head matches, then looks for unexpired artifact na
 Only aggregate counts, source queries, capture times, revision digests and PR range endpoints are retained. No redistribution permission for individual test records is assumed. Requests are anonymous, sequential and spaced by at least one second. After a rate limit, resume with the same snapshot after the server's reset time.
 
 A measured comparison requires a complete independent test inventory and observations for the same exact run, attempts and PR revisions in both arms plus the production #4 selector decisions. This discovery snapshot cannot supply a comparison. The #33 simulated bootstrap and the harness fixture remain synthetic.
+
+### Revision-level discovery sample
+
+Run `python3 -B replay/check_sample.py replay/check-sample.json` to summarize the pinned sample offline, or pass a new filename for a fresh inspection. It uses the highest numbered PR from each original range and records the PR's base, head and GitHub-reported merge SHA. For each distinct head/merge SHA it requests the first 100 check runs across attempts and counts populated summaries. The manifest distinguishes inspected entries from API totals. Check summaries, external check links and annotations are not archived.
+
+The artifact index scan accepts every name, matches the workflow run's exact head SHA against the two inspected revisions, counts expiration flags, and probes one unexpired match per repository. A 302 records an archive redirect only. The collector stops at that response under the GitHub API-only access limit. It never reads the archive or follows its location. The index is a moving, retention-limited window and an empty match does not establish that a run never produced an artifact. A check summary or matching artifact alone supplies neither an independently complete inventory nor test trial outcomes and durations. No measured PRs are added by this pass.
+
+This sample requires at most 30 anonymous requests (five per repository), spaced at least one second apart. A quota or secondary-limit response stops collection; keep completed rows and resume after reset. Run all synthetic collector tests with `python3 -B -m unittest discover -s replay`.
