@@ -75,3 +75,83 @@ def test_reporting_failure_matches_disabled(project, tmp_path, args, status, sum
         assert result.returncode == status, result.stdout
         assert summary in result.stdout
     assert not broken.exists()
+
+
+@pytest.mark.parametrize(("args", "status", "summary"), [
+    (["-k", "left or right"], 0, "2 passed, 5 deselected"),
+    ([], 1, "1 failed, 3 passed, 2 skipped, 2 errors"),
+])
+def test_initialization_failure_matches_disabled(project, tmp_path, args, status, summary):
+    (project / "conftest.py").write_text("""
+from pathlib import Path
+import pytest
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    plugin = config.pluginmanager.get_plugin("ci_verification")
+    if plugin is None:
+        return
+    def broken(*args):
+        Path("injected").touch()
+        raise RuntimeError("injected reporter construction failure")
+    plugin.Reporter = broken
+""")
+    output = tmp_path / "events"
+    for flags in (["-p", "no:ci_verification"], []):
+        result = run(project, output, *flags, *args, full=True)
+        assert result.returncode == status, result.stdout
+        assert summary in result.stdout
+        assert (project / "injected").exists() == (not flags)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("method", ["start", "stop"])
+def test_partial_collector_failure(project, tmp_path, method):
+    (project / "conftest.py").write_text(f"""
+from pathlib import Path
+from coverage import Coverage
+import sys
+
+original = Coverage.{method}
+
+def broken_once(self):
+    Coverage.{method} = original
+    if "{method}" == "start":
+        original(self)
+    Path("injected").touch()
+    raise RuntimeError("injected collector failure")
+
+Coverage.{method} = broken_once
+
+def pytest_sessionfinish():
+    assert Coverage.current() is None
+    assert sys.gettrace() is None
+""")
+    output = tmp_path / "events"
+    result = run(project, output, "-k", "left or right", full=True)
+    assert result.returncode == 0, result.stdout
+    assert (project / "injected").exists()
+    observed = {e["test_id"]: e for e in events(output)}
+    assert "coverage" not in observed["test_sample.py::test_left"]
+    assert "right.py" in observed["test_sample.py::test_right"]["coverage"]
+
+
+def test_existing_coverage_owner(project, tmp_path):
+    (project / "conftest.py").write_text("""
+from coverage import Coverage
+import sys
+
+owner = Coverage(data_file=None, config_file=False)
+owner.start()
+trace = sys.gettrace()
+
+def pytest_sessionfinish():
+    assert Coverage.current() is owner
+    assert sys.gettrace() is trace
+    owner.stop()
+""")
+    output = tmp_path / "events"
+    result = run(project, output, "-k", "left or right", full=True)
+    assert result.returncode == 0, result.stdout
+    observed = events(output)
+    assert len(observed) == 2 and all("coverage" not in e for e in observed)
