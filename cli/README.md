@@ -35,3 +35,32 @@ extensions, conservatively request a full run until the shared schema lands. IDs
 ASCII subset, are sorted for output, and never contain options or shell expressions.
 The API deadline covers headers and body. Redirects, inputs or responses above 1 MiB,
 and ambiguous or unsupported data all request the full suite.
+
+### Runner arguments
+
+Add `-inventory local.json` to emit runner arguments. The CI caller supplies a
+complete discovery snapshot for the current revision, runner, configuration and
+working directory. Each row is a three-string array containing the decision ID,
+repository-relative file (Go package directory, including `.`), and the exact
+runner name. IDs can be stable local keys. The name is the part of the pytest
+node ID following the filename and first `::`, the complete name used by the
+Jest/Vitest name filter, or the reported Go test name including subtests.
+
+For example, a Jest inventory might contain
+`[["a","a.test.js","cart adds (one)"],["b","b.test.js","cart adds (one)"]]`.
+The formatter checks the complete selected/skipped partition, resolves every
+ID locally and adds `argv` to a narrowed decision. Each inner array contains
+arguments for one invocation of the caller's trusted executable. Run all
+invocations from the discovery root, passing each array directly to a process
+API. Keep the same configuration and record all omission reasons first. Use
+the original full job if the snapshot is stale, incomplete, spans incompatible
+runner projects or cannot identify exactly what the runner's filters match.
+
+Jest uses literal paths. Vitest needs a unique file substring in the complete
+inventory. Both group anchored name patterns by file. Go 1.23 groups complete
+slash-component patterns by package. Go's harness executes enclosing test
+functions to discover subtests. Pytest receives literal node IDs. Unsupported
+selectors, ambiguous names, an empty selection or invalid inventory produce
+`{"full_suite":true}`. The provisional format supports printable ASCII names
+and conservative relative paths. No inventory or runner arguments are sent
+to the API. The CLI never launches a runner.

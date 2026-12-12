@@ -28,6 +28,7 @@ type request struct {
 	Runner string   `json:"runner"`
 }
 type decision struct {
+	Argv    [][]string        `json:"argv,omitempty"`
 	Full    bool              `json:"full_suite"`
 	Tests   []string          `json:"tests,omitempty"`
 	Reasons map[string]string `json:"skip_reasons,omitempty"`
@@ -53,6 +54,7 @@ func choose(args []string, in io.Reader) decision {
 	f.StringVar(&q.Base, "base", "", "base commit")
 	f.StringVar(&q.Head, "head", "", "head commit")
 	f.StringVar(&q.Runner, "runner", "", "runner name")
+	inventory := f.String("inventory", "", "complete local discovery JSON for runner formatting")
 	endpoint := f.String("api", "", "selection endpoint")
 	threshold := f.Float64("min-confidence", math.NaN(), "required threshold")
 	if f.Parse(args) != nil || f.NArg() != 0 || !(0 < *threshold && *threshold <= 1) {
@@ -121,6 +123,9 @@ func choose(args []string, in io.Reader) decision {
 		return full
 	}
 	result := parse(body, *threshold)
+	if seen["inventory"] && !result.Full {
+		result = formatInventory(q.Runner, *inventory, result)
+	}
 	if ctx.Err() != nil {
 		return full
 	}

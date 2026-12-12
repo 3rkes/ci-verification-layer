@@ -1,0 +1,1 @@
+{"argv":[["--","./a.py::TestSuite::test_item[a+b.$]"]],"full_suite":false,"tests":["pick"],"skip_reasons":{"omit":"unchanged"}}
