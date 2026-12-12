@@ -1,0 +1,8 @@
+{
+  "name": "waste-report-fixture-view",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test report.test.js"
+  }
+}
