@@ -53,6 +53,19 @@ class HistoryContract(unittest.TestCase):
         modeled_minutes = sum((seconds + 59) // 60 for seconds in durations)
         self.assertEqual(modeled_minutes * 8000, 24000)  # synthetic USD micros, model v1
 
+    def test_empty_created_window_can_hide_an_in_window_retry(self):
+        case = json.loads(Path(__file__).with_name("created-window-gap.json").read_text())
+        start, end = instant(case["from_utc"]), instant(case["to_utc"])
+        parent = case["synthetic_parent"]
+        self.assertGreater(parent["attempt"], 1)
+        self.assertLess(instant(parent["created_at"]), start)
+        self.assertTrue(start <= instant(parent["job_started_at"]) < end)
+        self.assertEqual(case["created_window_listing"], {"runs": [], "next_page": None})
+        self.assertEqual(case["expected"], {
+            "records": [], "state": "partial", "reason": "truncated",
+            "cursor": None, "resume_at_utc": None,
+        })
+
     def test_incomplete_endings_preserve_first_page(self):
         first = self.fixture["calls"][0]["result"]
         for ending in self.fixture["alternative_endings"]:
