@@ -1,0 +1,27 @@
+{
+  "timeout_minutes": 60,
+  "selected": ["alpha"],
+  "suite": ["alpha", "beta", "gamma"],
+  "cases": [
+    {
+      "name": "on-time", "events": [[60, {"alpha":"fail", "beta":"pass", "gamma":"pass"}]],
+      "checks": [[59,"pending",null,null,null], [60,"complete",null,1,0]]
+    },
+    {
+      "name": "late", "events": [[75, {"alpha":"pass", "beta":"fail", "gamma":"fail"}]],
+      "checks": [[59,"pending",null,null,null], [60,"missing",60,null,null], [74,"missing",60,null,null], [75,"complete-late",60,0,2]]
+    },
+    {
+      "name": "missing", "events": [],
+      "checks": [[59,"pending",null,null,null], [60,"missing",60,null,null], [120,"missing",60,null,null]]
+    },
+    {
+      "name": "incomplete", "events": [[25, {"alpha":"pass", "beta":"fail"}]],
+      "checks": [[25,"incomplete",null,null,null], [60,"incomplete",60,null,null], [120,"incomplete",60,null,null]]
+    },
+    {
+      "name": "repeated", "events": [[30, {"alpha":"fail", "beta":"fail", "gamma":"pass"}], [80, {"alpha":"fail", "beta":"fail", "gamma":"pass"}]],
+      "checks": [[30,"complete",null,1,1], [60,"complete",null,1,1], [80,"complete",null,1,1]]
+    }
+  ]
+}
