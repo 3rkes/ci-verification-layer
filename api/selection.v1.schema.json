@@ -1,0 +1,330 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "selection.v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": "selection.v1"
+        },
+        "repo": {
+          "$ref": "#/$defs/id"
+        },
+        "base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "head_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "runner": {
+          "enum": [
+            "pytest",
+            "jest",
+            "vitest",
+            "go"
+          ]
+        },
+        "inventory_id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "const": "request"
+        },
+        "inventory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "changed_files": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "added",
+                      "modified",
+                      "deleted"
+                    ]
+                  },
+                  "path": {
+                    "$ref": "#/$defs/path"
+                  }
+                },
+                "required": [
+                  "status",
+                  "path"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "const": "renamed"
+                  },
+                  "old_path": {
+                    "$ref": "#/$defs/path"
+                  },
+                  "path": {
+                    "$ref": "#/$defs/path"
+                  }
+                },
+                "required": [
+                  "status",
+                  "old_path",
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "version",
+        "repo",
+        "base_sha",
+        "head_sha",
+        "runner",
+        "inventory_id",
+        "kind",
+        "inventory",
+        "changed_files"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": "selection.v1"
+        },
+        "repo": {
+          "$ref": "#/$defs/id"
+        },
+        "base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "head_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "runner": {
+          "enum": [
+            "pytest",
+            "jest",
+            "vitest",
+            "go"
+          ]
+        },
+        "inventory_id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "const": "response"
+        },
+        "decision_id": {
+          "$ref": "#/$defs/id"
+        },
+        "full_suite": {
+          "const": true
+        },
+        "fallback_reason": {
+          "enum": [
+            "invalid_data",
+            "unsupported_version",
+            "error",
+            "timeout",
+            "low_confidence",
+            "unknown_selector",
+            "unsafe_change",
+            "missing_evidence"
+          ]
+        },
+        "selected": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "skipped": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "version",
+        "repo",
+        "base_sha",
+        "head_sha",
+        "runner",
+        "inventory_id",
+        "kind",
+        "decision_id",
+        "full_suite",
+        "fallback_reason",
+        "selected",
+        "skipped"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": "selection.v1"
+        },
+        "repo": {
+          "$ref": "#/$defs/id"
+        },
+        "base_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "head_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "runner": {
+          "enum": [
+            "pytest",
+            "jest",
+            "vitest",
+            "go"
+          ]
+        },
+        "inventory_id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "const": "response"
+        },
+        "decision_id": {
+          "$ref": "#/$defs/id"
+        },
+        "full_suite": {
+          "const": false
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "pytest_nodeid",
+                  "jest_test",
+                  "vitest_test",
+                  "go_test"
+                ]
+              },
+              "test_id": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "kind",
+              "test_id"
+            ],
+            "additionalProperties": false
+          },
+          "uniqueItems": true
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "test_id": {
+                "$ref": "#/$defs/id"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "rule": {
+                        "enum": [
+                          "outside_coverage_and_import_graph"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rule"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "rule": {
+                        "const": "model_score"
+                      },
+                      "score": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "rule",
+                      "score"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "test_id",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "version",
+        "repo",
+        "base_sha",
+        "head_sha",
+        "runner",
+        "inventory_id",
+        "kind",
+        "decision_id",
+        "full_suite",
+        "confidence",
+        "selected",
+        "skipped"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f])(?=.*\\S)"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!/|[A-Za-z]:|.*\\\\|(?:.*/)?\\.{1,2}(?:/|$)|.*//|.*[\\u0000-\\u001f\\u007f])(?!.* /$).+[^/]$|^[^./\\\\\\u0000-\\u001f\\u007f]$"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+      "maxLength": 64
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "version": "selection.v1",
+  "repo": "example/widgets",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "runner": "pytest",
+  "inventory_id": "inventory-7",
+  "kind": "request",
+  "inventory": [
+    "tests/test_cart.py::test_add",
+    "tests/test_user.py::test_login"
+  ],
+  "changed_files": [
+    {
+      "status": "renamed",
+      "old_path": "src/basket.py",
+      "path": "src/cart.py"
+    }
+  ]
+}
