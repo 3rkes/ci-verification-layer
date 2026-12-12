@@ -1,5 +1,6 @@
 """Invented full runs for a two-test suite. No external test code is executed."""
 from dataclasses import replace
+from math import isfinite
 
 import pytest
 
@@ -40,6 +41,35 @@ def test_frozen_replay():
         assert misses == ([] if item.at == 1300 else [A])
         assert sum(s for _, s in outcomes.values()) == 30
         assert outcomes[selected][1] == (12 if item.at == 1300 else 16)
+
+
+def test_model_score_audit_reason():
+    suite = ("case::check[value / α]", "case::check[value / Α]")
+    runs = [replace(run, failed=dict(zip(suite, (run.failed[A], run.failed[B]))))
+            for run in history()]
+    model = train(runs, suite)
+    assert isinstance(model, Model)
+
+    def audit_rows(result):
+        if isinstance(result, FullSuite):
+            return []
+        return [{"test_id": s.test_id, "reason": {"rule": "model_score", "score": s.failure_score}}
+                for s in result]
+
+    scores = model.score(change(13), suite)
+    assert not isinstance(scores, FullSuite)
+    rows = audit_rows(scores)
+    assert [row["test_id"] for row in rows] == list(suite)
+    for row in rows:
+        value = row["reason"]["score"]
+        assert type(value) is float and isfinite(value) and 0 <= value <= 1
+    # Reordering candidates must keep the learned value attached to the same ID.
+    assert rows[0]["reason"]["score"] > rows[1]["reason"]["score"]
+    assert audit_rows(model.score(change(13), suite[::-1])) == rows[::-1]
+
+    fallback = model.score(change(13), suite[:1])
+    assert isinstance(fallback, FullSuite)
+    assert audit_rows(fallback) == []
 
 
 def test_feature_values_and_temporal_boundary():

@@ -39,4 +39,10 @@ Durations are simulated serial test-seconds. The difference is 32/60 minutes
 of test work. Parallelism, setup time, wall-clock savings and billed minutes
 are unmeasured. Recorded-history acceptance requires approved chronological
 PR change metadata and exhaustive timed full-suite outcomes with stable IDs.
-Issue #7 coverage integration and #1 contracts remain open dependencies.
+The selection.v1 contract from #1 merged in PR #37. The synthetic audit
+fixture calls `train` and `Model.score`, preserving each opaque ID as
+`test_id` and using its finite failure score as
+`{"rule": "model_score", "score": ...}`. A full-suite fallback supplies no
+score rows. Issue #7 coverage integration remains open. Recorded-history
+review also remains pending owner approval of the exact source and handling
+(#44), followed by evaluation of savings and misses on that evidence.
