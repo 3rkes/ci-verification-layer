@@ -12,8 +12,40 @@
 ## Open
 | # | Question | Notes |
 |---|---|---|
-| O1 | Final stack | Proposed: Go, Python, TypeScript, Postgres, ClickHouse |
+| O1 | Final stack | See the [working stack](#working-stack) below |
 | O2 | Default confidence threshold for selection | Set from design-partner replay data |
 | O3 | Open-source the CLI and plugins? | Builds trust, but competitors could reuse them |
 | O4 | Cloud provider and region | One US region at launch |
 | O5 | Product name | "Sieve" is a placeholder |
+
+## Working stack
+
+| Component | Working choice | Status |
+|---|---|---|
+| Services and customer CI CLI | Go | Proposed, needs owner approval |
+| Model service | Python with LightGBM | Proposed, needs owner approval |
+| Dashboard | TypeScript | Proposed, needs owner approval |
+| Organizations, repositories, configuration and billing | Postgres | Proposed, needs owner approval |
+| Test events | ClickHouse | Proposed, needs owner approval |
+| Coverage maps and model artifacts | Object storage | Proposed, needs owner approval |
+
+O4 remains open. Provider selection, installation, deployment and spending require separate owner decisions.
+
+## GitHub App repository permissions
+
+| Permission | Access | Intended use and limit | Status |
+|---|---|---|---|
+| Metadata | Read-only | Identify the repository in the installation. GitHub includes this permission for Apps. | Proposed, needs owner approval |
+| Pull requests | Read-only | Receive PR events and read changed paths and patches. An incomplete diff requires a full suite. | Proposed, needs owner approval |
+| Actions | Read-only | Read relevant workflow runs, jobs, durations and completion events. Limit collection to CI evidence, excluding raw logs and unrelated artifacts. | Proposed, needs owner approval |
+| Checks | Read and write for shadow reporting | Read relevant checks. Create or update only the App’s own non-blocking summary for the evaluated head SHA. The read-only waste report needs no check writes. | Proposed, needs owner approval |
+| Contents | No access | Omit the architecture’s `push` subscription, which requires Contents read. Never request code write access. | Proposed, needs owner approval |
+| All other permissions | No access | Any expansion requires a recorded owner decision before requesting a grant. | Proposed, needs owner approval |
+
+GitHub maps REST operations and event subscriptions to permissions separately. [REST permission matrix](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) · [Webhook requirements](https://docs.github.com/en/webhooks/webhook-events-and-payloads)
+
+## Nightly full suite
+
+**Customer-owned schedule (preferred) — proposed, needs owner approval.** The customer configures a nightly GitHub Actions workflow on the default branch. It runs the full suite independently of selection. The App observes completion and associates results with the tested SHA. A late, missing or incomplete run leaves safety-net evidence outstanding and cannot count as zero misses. Only owner-approved limits apply. [Scheduled workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+
+**App-triggered runs — proposed exclusion, needs owner approval.** A future `workflow_dispatch` requires Actions write and a separate owner-approved decision. Exclude `repository_dispatch` because it requires Contents write. [Workflow dispatch permissions](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) · [Repository dispatch permissions](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
