@@ -14,8 +14,24 @@ CONTRACT = runpy.run_path(str(Path(__file__).resolve().parents[3] / "api/test_co
 EVENT = CONTRACT["EVENT"]
 
 
+# Allocated independently of the private native identifiers.
+TOKENS = {name: f"civ_{index:032x}" for index, name in enumerate(
+    ("left", "right", "fail", "setup", "teardown", "skip", "marked", "flaky"), start=1)}
+CANARY = "synthetic-private-argument"
+
+
+def id_map():
+    entries = [{"native_id": "test_sample.py::test_" + name, "test_id": token}
+               for name, token in TOKENS.items() if name != "flaky"]
+    entries.append({"native_id": f"test_flaky.py::test_flaky[{CANARY}]",
+                    "test_id": TOKENS["flaky"]})
+    return dict(version="civ-local-test-id-map.v1", repo="fixture",
+                head_sha="1" * 40, runner="pytest", entries=entries)
+
+
 @pytest.fixture
 def project(tmp_path):
+    (tmp_path / "private-map.json").write_text(json.dumps(id_map()))
     return shutil.copytree(Path(__file__).parent / "fixture", tmp_path / "suite")
 
 
@@ -24,6 +40,9 @@ def run(project, output, *args, full=False, attempt="a"):
            if not k.startswith(("CIV_", "PYTEST_"))}
     env.update(CIV_REPO="fixture", CIV_HEAD_SHA="1" * 40, CIV_RUN_ID="opaque-run",
                CIV_ATTEMPT_ID=attempt, CIV_FULL_RUN=str(int(full)))
+    mapping = project.parent / "private-map.json"
+    if mapping.exists():
+        env["CIV_TEST_ID_MAP"] = str(mapping)
     if output is not None:
         env["CIV_EVENTS_DIR"] = str(output)
     result = subprocess.run(
@@ -50,19 +69,19 @@ def test_local_contract_and_coverage(project, tmp_path):
     expected = {"left": "passed", "right": "passed", "fail": "failed",
                 "setup": "error", "teardown": "error", "skip": "skipped", "marked": "skipped"}
     for name, outcome in expected.items():
-        event = by_id["test_sample.py::test_" + name]
+        event = by_id[TOKENS[name]]
         assert event["version"] == "test-events.v1"
         assert event["test_attempt"] == 1
         assert (event["repo"], event["head_sha"], event["run_id"], event["run_attempt_id"],
                 event["runner"]) == ("fixture", "1" * 40, "opaque-run", "a", "pytest")
         assert event["result"] == outcome
         assert "private" not in json.dumps(event)
-    assert by_id["test_sample.py::test_marked"]["coverage"] == []
-    empty = by_id["test_sample.py::test_marked"]
+    assert by_id[TOKENS["marked"]]["coverage"] == []
+    empty = by_id[TOKENS["marked"]]
     assert not EVENT.is_valid({**empty, "coverage": None})
     assert not EVENT.is_valid({**empty, "coverage": ["../outside"]})
     for name, other in (("left", "right"), ("right", "left")):
-        paths = by_id["test_sample.py::test_" + name]["coverage"]
+        paths = by_id[TOKENS[name]]["coverage"]
         assert name + ".py" in paths and other + ".py" not in paths
     assert run(project, output, attempt="b").returncode == 1
     later = [event for event in events(output) if event["run_attempt_id"] == "b"]
@@ -140,8 +159,8 @@ def pytest_sessionfinish():
     assert result.returncode == 0, result.stdout
     assert (project / "injected").exists()
     observed = {e["test_id"]: e for e in events(output)}
-    assert "coverage" not in observed["test_sample.py::test_left"]
-    assert "right.py" in observed["test_sample.py::test_right"]["coverage"]
+    assert "coverage" not in observed[TOKENS["left"]]
+    assert "right.py" in observed[TOKENS["right"]]["coverage"]
 
 
 def test_existing_coverage_owner(project, tmp_path):
@@ -166,10 +185,13 @@ def pytest_sessionfinish():
 
 
 def test_native_rerun_preserves_each_execution(project, tmp_path):
-    (project / "test_flaky.py").write_text("""
+    (project / "test_flaky.py").write_text(f"""
+import pytest
+
 calls = 0
 
-def test_flaky():
+@pytest.mark.parametrize("value", ["{CANARY}"])
+def test_flaky(value):
     global calls
     calls += 1
     assert calls == 2
@@ -181,7 +203,7 @@ def test_flaky():
     decision = CONTRACT["example"]("selection")
     decision["head_sha"] = "1" * 40
     decision["repo"] = "fixture"
-    decision["skipped"][0]["test_id"] = "test_flaky.py::test_flaky"
+    decision["skipped"][0]["test_id"] = TOKENS["flaky"]
     bindings = {("fixture", "opaque-run", attempt):
                 (decision["decision_id"], 17, decision["head_sha"], "pytest")
                 for attempt in ("a", "b")}
@@ -194,12 +216,15 @@ def test_flaky():
                        key=lambda e: e["test_attempt"])
         assert [e["result"] for e in batch] == ["failed", "passed"]
         assert [e["test_attempt"] for e in batch] == [1, 2]
-        assert all(e["test_id"] == "test_flaky.py::test_flaky" for e in batch)
+        assert all(e["test_id"] == TOKENS["flaky"] for e in batch)
         assert all("coverage" not in e for e in batch)
         for event in batch:
             consumer.observe(decision, 17, event)
             consumer.observe(decision, 17, json.loads(json.dumps(event)))
     assert len(events(output)) == len(consumer.observations) == 4
+    for path in output.iterdir():
+        for private in (CANARY, "test_flaky.py::test_flaky"):
+            assert private not in path.name and private.encode() not in path.read_bytes()
     assert consumer.count() == 2
     original = next(iter(consumer.observations.values()))
     with pytest.raises(CONTRACT["IncompleteEvidence"], match="conflicting observation"):
@@ -233,3 +258,50 @@ def pause():
     event, = events(output)
     assert event["duration_ms"] >= 24
     assert before <= datetime.fromisoformat(event["observed_at"].replace("Z", "+00:00")) <= after
+
+
+@pytest.mark.parametrize("case", [
+    "missing", "malformed", "version", "repo", "head_sha", "runner", "bad-token",
+    "duplicate-native", "duplicate-token", "duplicate-key", "oversized",
+])
+def test_invalid_mapping_preserves_native_result(project, tmp_path, case):
+    path = tmp_path / "private-map.json"
+    mapping = id_map()
+    entries = mapping["entries"]
+    if case in ("version", "repo", "head_sha", "runner"):
+        mapping[case] = "mismatch"
+    elif case == "duplicate-native":
+        entries[1]["native_id"] = entries[0]["native_id"]
+    elif case == "duplicate-token":
+        entries[1]["test_id"] = entries[0]["test_id"]
+    elif case == "bad-token":
+        entries[0]["test_id"] = entries[0]["native_id"]
+    data = json.dumps(mapping)
+    if case == "malformed":
+        data = "{"
+    elif case == "duplicate-key":
+        data = '{"repo":"other",' + data[1:]
+    elif case == "oversized":
+        data += " " * (4 * 1024 * 1024)
+    path.write_text(data)
+    if case == "missing":
+        path.unlink()
+    output = tmp_path / "events"
+    args = ["-k", "left or fail"]
+    baseline = run(project, None, "-p", "no:ci_verification", *args)
+    result = run(project, output, *args, full=True)
+    assert result.returncode == baseline.returncode == 1
+    summary = "1 failed, 1 passed, 5 deselected"
+    assert summary in result.stdout and summary in baseline.stdout
+    assert not output.exists()
+
+
+def test_partial_mapping_keeps_only_approved_observations(project, tmp_path):
+    mapping = id_map()
+    mapping["entries"] = mapping["entries"][:1]
+    (tmp_path / "private-map.json").write_text(json.dumps(mapping))
+    output = tmp_path / "events"
+    result = run(project, output, "-k", "left or fail")
+    assert result.returncode == 1
+    event, = events(output)
+    assert event["test_id"] == TOKENS["left"]

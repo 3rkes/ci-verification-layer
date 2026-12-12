@@ -12,12 +12,45 @@ environment variables before invoking pytest as usual.
 | CIV_HEAD_SHA | Full hexadecimal commit SHA |
 | CIV_RUN_ID | Opaque CI run identifier |
 | CIV_ATTEMPT_ID | Opaque execution attempt identifier, distinct for each re-execution |
+| CIV_TEST_ID_MAP | Private local UTF-8 JSON file supplied by trusted discovery |
 | CIV_FULL_RUN | Set to 1 only for an actual full suite to enable tracing |
 
-Use a pytest root matching the checkout and stable, non-sensitive node IDs
-(including explicit safe parameter IDs). The node ID is emitted exactly.
-Do not put secrets or customer data in IDs or repository paths. Configure a
-distinct attempt ID for independently executing jobs with overlapping tests.
+Use a pytest root matching the checkout. Keep repository paths and CI identity
+fields safe for reporting. Give independently executing jobs with overlapping
+tests distinct attempt IDs.
+
+## Private discovery map
+
+The caller supplies a trusted regular file outside the artifact directory,
+with a maximum size of 4 MiB. Keep it private to the customer's CI and out of
+logs and uploads. This local interface awaits discovery integration and Lead
+acceptance. A synthetic example follows.
+
+```json
+{
+  "version": "civ-local-test-id-map.v1",
+  "repo": "example/widgets",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "runner": "pytest",
+  "entries": [
+    {"native_id": "test_sample.py::test_left", "test_id": "civ_a15bf430da274d7498c025971db652f8"}
+  ]
+}
+```
+
+Discovery allocates an opaque `civ_` token with 32 lowercase hexadecimal
+digits independently of the native name or parameter data. Keep that token
+stable for the logical test across runs. Use the exact same token in the
+selection inventory and the collector. The reporter looks up the complete
+pytest node ID privately and writes only the approved token as `test_id`.
+Map bindings must match the supplied repo, head SHA and runner exactly.
+Missing files, malformed maps, extra or duplicate fields, and duplicate
+native IDs or tokens disable reporting. Unmapped nodes produce no event;
+mapped peers still report. The caller must compare observations with expected
+inventory and treat missing evidence as incomplete.
+
+## Results and coverage
+
 In-process retries with pytest-rerunfailures 16.1 produce one event per
 execution. Each new setup phase starts another occurrence under the same
 outer `run_attempt_id`. Each execution has a one-based `test_attempt`.
