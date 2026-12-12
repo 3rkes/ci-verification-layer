@@ -1,0 +1,11 @@
+{
+  "name": "ci-waste-report-page",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test page.test.mjs"
+  }
+}
