@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "miss.v1",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "miss.v1"
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f])(?=.*\\S)"
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+      "maxLength": 64
+    },
+    "runner": {
+      "enum": [
+        "pytest",
+        "jest",
+        "vitest",
+        "go"
+      ]
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f])(?=.*\\S)"
+    },
+    "run_attempt_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f])(?=.*\\S)"
+    },
+    "test_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f])(?=.*\\S)"
+    },
+    "test_attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "decision_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f])(?=.*\\S)"
+    },
+    "pr": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "attribution": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "pending"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "attributed"
+            },
+            "commit_sha": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "status",
+            "commit_sha"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "flaky_classification": {
+      "enum": [
+        "unknown",
+        "flaky",
+        "non_flaky"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "repo",
+    "head_sha",
+    "runner",
+    "run_id",
+    "run_attempt_id",
+    "test_id",
+    "test_attempt",
+    "decision_id",
+    "pr",
+    "observed_at",
+    "attribution",
+    "flaky_classification"
+  ],
+  "additionalProperties": false
+}

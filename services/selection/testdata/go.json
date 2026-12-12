@@ -1,0 +1,21 @@
+{
+  "changed_files": ["internal/price/price.go"],
+  "tests": ["TestHealth", "TestPrice", "TestRequest", "TestCheckout"],
+  "coverage": {
+    "internal/health/health.go": ["TestHealth"],
+    "internal/price/price.go": ["TestPrice"],
+    "internal/checkout/service.go": ["TestCheckout"],
+    "cmd/shop/main.go": ["TestRequest"]
+  },
+  "imports": {
+    "cmd/shop/main.go": ["internal/checkout/service.go"],
+    "internal/checkout/service.go": ["internal/price/price.go"]
+  },
+  "want_selected": ["TestCheckout", "TestPrice", "TestRequest"],
+  "want_skipped": ["TestHealth"],
+  "run_seconds": {"TestCheckout": 5, "TestHealth": 11, "TestPrice": 3, "TestRequest": 7},
+  "historical_failures": ["TestRequest"],
+  "want_direct_saved_seconds": 23,
+  "want_direct_misses": 1,
+  "want_graph_saved_seconds": 11
+}
