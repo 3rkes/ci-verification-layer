@@ -12,3 +12,5 @@ The Go interface lives in `api/adapter`. GitHub Actions is the launch provider. 
 ## Contract tests
 
 Run `go test ./...` from `api/adapter`. The synthetic fixture exercises all four methods. Dot 3 can call `adaptertest.Run` with the real adapter backed by a controlled provider transport and provider records and instrumentation described by adaptertest.Fixture. Provider-local tests must separately verify authenticated App ownership, revision and pagination proofs, actual outgoing request deadlines and cancellation, write reconciliation under concurrency, terminal full-suite metadata and independently bound event identities. The synthetic suite verifies contract behavior; provider tests verify how the implementation obtains that evidence. The suite exercises provider-facing method behavior without a live installation.
+
+Provider integration tests must cover two concurrent first publications when the App has no existing check. They must also supply an event with a mismatched inner run or attempt ID inside a correctly bound result envelope, and reconcile a late second match after a previously unique observation while retaining established misses.
