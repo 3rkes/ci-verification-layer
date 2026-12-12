@@ -20,11 +20,11 @@ its as-of time, inclusive. PR 104 falls exactly outside the window.
 Hand count by occurrence key below. The fixed repo and runner above apply to
 every row. The head column abbreviates the full 40-character SHA in the inputs.
 
-| Decision | Head | Run | Run attempt | Test | Test attempt |
-|---|---|---|---|---|---|
-| d1 | 1111111 | r1 | 1 | retry | 1 |
-| d1 | 1111111 | r1 | 1 | retry | 2 |
-| d2 | 2222222 | r2 | 1 | ledger | 1 |
+| Decision | Head | Run | Run attempt | Test | Test attempt | Classification |
+|---|---|---|---|---|---|---|
+| d1 | 1111111 | r1 | 1 | retry | 1 | flaky |
+| d1 | 1111111 | r1 | 1 | retry | 2 | flaky |
+| d2 | 2222222 | r2 | 1 | ledger | 1 | unknown |
 
 Both flaky failures on PR 101 count even though attempt 3 passes. The second
 delivery repeats those same identities. The selected smoke failure contributes
