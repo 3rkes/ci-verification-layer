@@ -1,0 +1,14 @@
+[
+  {"decision":"d1","pr":"101","head":"1111111111111111111111111111111111111111","run":"r1","run_attempt":"1",
+   "received":["2026-12-01T00:10:00Z","2026-12-02T06:00:00Z"],
+   "results":[["smoke",1,"failed","unknown"],["retry",1,"failed","flaky"],["retry",2,"failed","flaky"],["retry",3,"passed","flaky"]]},
+  {"decision":"d2","pr":"102","head":"2222222222222222222222222222222222222222","run":"r2","run_attempt":"1",
+   "received":["2026-12-15T12:00:00Z"],
+   "results":[["smoke",1,"passed","unknown"],["ledger",1,"errored","unknown"]]},
+  {"decision":"d3","pr":"101","head":"3333333333333333333333333333333333333333","run":"r3","run_attempt":"1",
+   "received":["2026-12-14T08:10:00Z"],"results":[["smoke",1,"passed","unknown"]]},
+  {"decision":"d4","pr":"103","head":"1111111111111111111111111111111111111111","run":"r4","run_attempt":"1",
+   "received":["2026-12-14T10:00:00Z"],"results":[["smoke",1,"passed","unknown"]]},
+  {"decision":"d5","pr":"104","head":"5555555555555555555555555555555555555555","run":"r5","run_attempt":"1",
+   "received":["2026-12-15T00:10:00Z"],"results":[["boundary",1,"failed","unknown"]]}
+]
