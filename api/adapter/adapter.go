@@ -35,17 +35,19 @@ type Summary struct {
 	ComparisonComplete                  bool
 }
 type Target struct {
-	Repo, HeadSHA, Runner string
-	Start, End            time.Time
+	Repo, HeadSHA, Runner, WorkflowID string
+	Start, End                        time.Time
 }
 type Attempt struct{ Repo, HeadSHA, Runner, RunID, RunAttemptID string }
 type Observation struct {
-	// Nil until a qualifying customer-scheduled attempt has been observed.
-	Attempt *Attempt
+	// Distinct verified matches. Zero is missing, multiple is ambiguous.
+	Attempts []Attempt
 }
 type Results struct {
 	Attempt Attempt
-	// Complete requires terminal full-suite evidence for the expected inventory.
+	// DeliveryComplete describes the event stream independently of execution.
+	DeliveryComplete bool
+	// Complete also requires verified execution of the expected inventory.
 	Complete bool
 	// Each element is one validated test-events.v1 document.
 	Events []json.RawMessage
