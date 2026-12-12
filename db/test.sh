@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-compose=(docker compose -p "metadata-test-$$" -f ../infra/compose.yaml)
+project="metadata-test-$$"
+compose=(docker compose -p "$project" -f ../infra/compose.yaml)
 trap '"${compose[@]}" down -v' EXIT
 "${compose[@]}" up -d --wait
 sql=("${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d verification)
@@ -29,3 +30,4 @@ SQL
 "${sql[@]}" < "$up"
 "${sql[@]}" < fixture.sql
 python3 prototype/test_draft_storage.py -v
+PYTHONDONTWRITEBYTECODE=1 python3 clickhouse/test_storage.py "$project" -v

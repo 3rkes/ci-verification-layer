@@ -1,4 +1,14 @@
 services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8.3.66@sha256:3b28daecdf0625bd7dc27d555ae8f39042882045e49b04668ceccdd282f67d9b
+    network_mode: none
+    volumes:
+      - events:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
   postgres:
     image: postgres:16-bookworm
     network_mode: none
@@ -14,4 +24,5 @@ services:
       timeout: 3s
       retries: 30
 volumes:
+  events:
   metadata:
