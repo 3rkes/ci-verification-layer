@@ -27,6 +27,19 @@ for (const runner of ['jest', 'vitest']) {
     fs.writeFileSync(blocked, '')
     const isJest = runner === 'jest'
     const reporter = path.join(component, isJest ? 'jest.cjs' : 'vitest.mjs')
+    const mapPath = path.join(tmp, 'private-map')
+    const canary = 'synthetic-private-canary'
+    const cases = [
+      ['first', ['fixture', 'same name']], ['second', ['fixture', 'same name']],
+      ['first', ['conditional ' + canary]], ['first', ['skipped']], ['first', ['unfinished']],
+      ['first', ['retry once']], ['first', ['ambiguous']], ['second', ['unknown inventory case']]
+    ]
+    const entries = cases.map(([file, names], index) => ({
+      native_id: JSON.stringify(['', file + '.test.js', names]),
+      test_id: 'civ_' + String(index + 1).padStart(32, '0')
+    }))
+    const mapping = { version: 'civ-local-test-id-map.v1', repo: 'r', head_sha: 'a'.repeat(40), runner, entries }
+    fs.writeFileSync(mapPath, JSON.stringify(mapping))
     function run(fail, attempt, destination, retry = false) {
       fs.rmSync(output, { force: true })
       const args = isJest
@@ -37,7 +50,7 @@ for (const runner of ['jest', 'vitest']) {
       if (retry && !isJest) args.push('--retry=1')
       if (destination) args.push((isJest ? '--reporters=' : '--reporter=') + reporter)
       const child = spawnSync(process.execPath, args, { cwd: root, timeout: 60000, env: {
-        ...process.env, FIXTURE_RETRY: retry ? '1' : '0', FIXTURE_FAIL: String(fail), CVL_EVENTS_DIR: destination || '',
+        ...process.env, CIV_TEST_ID_MAP: mapPath, FIXTURE_RETRY: retry ? '1' : '0', FIXTURE_FAIL: String(fail), CVL_EVENTS_DIR: destination || '',
         CVL_ROOT: root, CVL_REPO_ID: 'r', CVL_RUN_ID: 'run', CVL_ATTEMPT_ID: attempt,
         CVL_HEAD_SHA: 'a'.repeat(40)
       } })
@@ -49,6 +62,8 @@ for (const runner of ['jest', 'vitest']) {
 
     function events() {
       return fs.readdirSync(sink).sort().map(file => {
+        assert.match(file, /^[0-9a-f]{64}\.json$/)
+        assert.ok(!fs.readFileSync(path.join(sink, file), 'utf8').includes(canary))
         const item = read(path.join(sink, file))
         assert.ok(validate(item), JSON.stringify(validate.errors))
         assert.equal(Object.hasOwn(item, 'coverage'), false)
@@ -59,15 +74,16 @@ for (const runner of ['jest', 'vitest']) {
     for (const fail of [0, 1]) {
       const attempt = 'attempt-' + fail
       const baseline = run(fail, attempt)
-      assert.equal(baseline.length, 5)
+      assert.equal(baseline.length, 8)
       assert.deepEqual(run(fail, attempt, sink), baseline)
       assert.deepEqual(run(fail, attempt, blocked), baseline)
       const current = events().filter(item => item.run_attempt_id === attempt)
       assert.equal(new Set(current.map(item => item.test_id)).size, 5)
+      assert.deepEqual(current.map(item => item.test_id).sort(), entries.slice(0, 5).map(entry => entry.test_id))
+      assert.equal(current.find(item => item.test_id === entries[2].test_id).result, fail ? 'failed' : 'passed')
       for (const item of current) {
         assert.deepEqual([item.repo, item.head_sha, item.run_id, item.runner, item.test_attempt],
           ['r', 'a'.repeat(40), 'run', runner, 1])
-        assert.match(item.test_id, /^[a-f0-9]{64}$/)
       }
       assert.deepEqual(current.map(item => item.result).sort(),
         ['passed', 'passed', fail ? 'failed' : 'passed', 'skipped', 'skipped'].sort())
@@ -92,17 +108,34 @@ for (const runner of ['jest', 'vitest']) {
       }
     }
     const retryBaseline = run(0, 'retry', undefined, true)
-    assert.equal(retryBaseline.length, 6)
+    assert.equal(retryBaseline.length, 9)
     assert.deepEqual(run(0, 'retry', sink, true), retryBaseline)
     assert.deepEqual(run(0, 'retry', blocked, true), retryBaseline)
     const retried = events().filter(item => item.run_attempt_id === 'retry' &&
       !initial.some(previous => previous.test_id === item.test_id))
     if (isJest) {
-      assert.equal(new Set(retried.map(item => item.test_id)).size, 1)
+      assert.deepEqual([...new Set(retried.map(item => item.test_id))], [entries[5].test_id])
       assert.deepEqual(retried.map(item => [item.test_attempt, item.result]).sort(),
         [[1, 'failed'], [2, 'passed']])
     } else {
       assert.deepEqual(retried, [])
+    }
+
+    const invalidSink = path.join(tmp, 'invalid-events')
+    const failedBaseline = run(1, 'invalid')
+    for (const invalid of [
+      undefined, '{', ' '.repeat(1024 * 1024 + 1),
+      { ...mapping, repo: 'other' }, { ...mapping, head_sha: 'b'.repeat(40) },
+      { ...mapping, runner: isJest ? 'vitest' : 'jest' }, { ...mapping, version: 'unknown' },
+      { ...mapping, entries: [...entries, { ...entries[0], test_id: 'civ_' + 'f'.repeat(32) }] },
+      { ...mapping, entries: [...entries, { ...entries[0], native_id: 'different' }] },
+      { ...mapping, entries: [{ ...entries[0], test_id: canary }] }
+    ]) {
+      fs.rmSync(mapPath, { force: true })
+      if (invalid !== undefined) fs.writeFileSync(mapPath,
+        typeof invalid === 'string' ? invalid : JSON.stringify(invalid))
+      assert.deepEqual(run(1, 'invalid', invalidSink), failedBaseline)
+      assert.equal(fs.existsSync(invalidSink), false)
     }
   })
 }
