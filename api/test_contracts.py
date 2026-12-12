@@ -44,6 +44,8 @@ def subset_or_full(request, receive, elapsed_ms, threshold):
         if not 0 <= threshold <= response["confidence"]:
             return None
         selected = response["selected"]
+        if not selected:
+            return None
         if any(item["kind"] != SELECTOR[request["runner"]] for item in selected):
             return None
         ids = [item["test_id"] for item in selected + response["skipped"]]
@@ -77,6 +79,15 @@ class Contracts(unittest.TestCase):
             def failed():
                 raise err
             self.assertIsNone(subset_or_full(req, failed, lambda: 0, 0.9))
+
+    def test_all_skipped_runs_full_suite(self):
+        request = example("request")
+        response = example("selection")
+        reason = response["skipped"][0]["reason"]
+        response["selected"] = []
+        response["skipped"] = [dict(test_id=test_id, reason=reason) for test_id in request["inventory"]]
+        self.assertFalse(SELECTION.is_valid(response))
+        self.assertIsNone(subset_or_full(request, lambda: response, lambda: 0, 0.9))
 
     def test_closed_shapes(self):
         for name, check in (("event", EVENT), ("request", SELECTION), ("selection", SELECTION),
