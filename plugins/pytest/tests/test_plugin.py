@@ -1,11 +1,17 @@
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 
 import pytest
+
+
+CONTRACT = runpy.run_path(str(Path(__file__).resolve().parents[3] / "api/test_contracts.py"))
+EVENT = CONTRACT["EVENT"]
 
 
 @pytest.fixture
@@ -20,10 +26,14 @@ def run(project, output, *args, full=False, attempt="a"):
                CIV_ATTEMPT_ID=attempt, CIV_FULL_RUN=str(int(full)))
     if output is not None:
         env["CIV_EVENTS_DIR"] = str(output)
-    return subprocess.run(
+    result = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "--tb=no", *args],
         cwd=project, env=env, capture_output=True, text=True,
     )
+    if output and output.is_dir():
+        for event in events(output):
+            EVENT.validate(event)
+    return result
 
 
 def events(path):
@@ -38,26 +48,24 @@ def test_local_contract_and_coverage(project, tmp_path):
     assert len(observed) == 7
     by_id = {e["test_id"]: e for e in observed}
     expected = {"left": "passed", "right": "passed", "fail": "failed",
-                "setup": "failed", "teardown": "failed", "skip": "skipped", "marked": "skipped"}
+                "setup": "error", "teardown": "error", "skip": "skipped", "marked": "skipped"}
     for name, outcome in expected.items():
         event = by_id["test_sample.py::test_" + name]
-        assert set(event) == {"repo", "head_sha", "run_id", "attempt_id", "runner",
-                              "test_id", "outcome", "phases", "coverage"}
-        assert (event["repo"], event["head_sha"], event["run_id"], event["attempt_id"],
+        assert event["version"] == "test-events.v1"
+        assert event["test_attempt"] == 1
+        assert (event["repo"], event["head_sha"], event["run_id"], event["run_attempt_id"],
                 event["runner"]) == ("fixture", "1" * 40, "opaque-run", "a", "pytest")
-        assert event["outcome"] == outcome
+        assert event["result"] == outcome
         assert "private" not in json.dumps(event)
     assert by_id["test_sample.py::test_marked"]["coverage"] == []
-    assert by_id["test_sample.py::test_setup"]["phases"] == {
-        "setup": "failed", "teardown": "passed"}
-    assert by_id["test_sample.py::test_teardown"]["phases"]["teardown"] == "failed"
+    empty = by_id["test_sample.py::test_marked"]
+    assert not EVENT.is_valid({**empty, "coverage": None})
+    assert not EVENT.is_valid({**empty, "coverage": ["../outside"]})
     for name, other in (("left", "right"), ("right", "left")):
         paths = by_id["test_sample.py::test_" + name]["coverage"]
         assert name + ".py" in paths and other + ".py" not in paths
-    assert run(project, output, full=True).returncode == 1
-    assert events(output) == observed
     assert run(project, output, attempt="b").returncode == 1
-    later = [event for event in events(output) if event["attempt_id"] == "b"]
+    later = [event for event in events(output) if event["run_attempt_id"] == "b"]
     assert len(events(output)) == 14 and len(later) == 7
     assert all("coverage" not in event for event in later)
 
@@ -170,21 +178,58 @@ def test_flaky():
     output = tmp_path / "events"
     baseline = run(project, None, "-p", "no:ci_verification", *args)
     assert baseline.returncode == 0 and "1 passed, 1 rerun" in baseline.stdout
-    snapshots = []
-    for attempt in ("a", "a", "b"):
+    decision = CONTRACT["example"]("selection")
+    decision["head_sha"] = "1" * 40
+    decision["repo"] = "fixture"
+    decision["skipped"][0]["test_id"] = "test_flaky.py::test_flaky"
+    bindings = {("fixture", "opaque-run", attempt):
+                (decision["decision_id"], 17, decision["head_sha"], "pytest")
+                for attempt in ("a", "b")}
+    consumer = CONTRACT["MissComparison"](bindings)
+    for attempt in ("a", "b"):
         result = run(project, output, *args, full=True, attempt=attempt)
         assert result.returncode == baseline.returncode
         assert "1 passed, 1 rerun" in result.stdout
-        batch = sorted((e for e in events(output) if e["attempt_id"] == attempt),
-                       key=lambda e: e.get("occurrence", 1))
-        assert [e["outcome"] for e in batch] == ["failed", "passed"]
-        assert [e.get("occurrence", 1) for e in batch] == [1, 2]
-        assert [e["phases"]["call"] for e in batch] == ["failed", "passed"]
+        batch = sorted((e for e in events(output) if e["run_attempt_id"] == attempt),
+                       key=lambda e: e["test_attempt"])
+        assert [e["result"] for e in batch] == ["failed", "passed"]
+        assert [e["test_attempt"] for e in batch] == [1, 2]
         assert all(e["test_id"] == "test_flaky.py::test_flaky" for e in batch)
         assert all("coverage" not in e for e in batch)
-        snapshots.append({p.name: p.read_bytes() for p in output.glob("*.json")})
-    assert snapshots[0] == snapshots[1]
-    assert len(snapshots[2]) == 4
-    assert snapshots[0].items() <= snapshots[2].items()
+        for event in batch:
+            consumer.observe(decision, 17, event)
+            consumer.observe(decision, 17, json.loads(json.dumps(event)))
+    assert len(events(output)) == len(consumer.observations) == 4
+    assert consumer.count() == 2
+    original = next(iter(consumer.observations.values()))
+    with pytest.raises(CONTRACT["IncompleteEvidence"], match="conflicting observation"):
+        consumer.observe(decision, 17, {**original, "result": "skipped"})
+    assert original in consumer.observations.values()
     broken = run(project, project / "left.py" / "events", *args, full=True)
     assert broken.returncode == baseline.returncode and "1 passed, 1 rerun" in broken.stdout
+
+
+def test_missing_run_identity_leaves_native_outcome(project, tmp_path):
+    output = tmp_path / "events"
+    result = run(project, output, "-k", "left", attempt="")
+    assert result.returncode == 0
+    assert not output.exists()
+
+
+def test_timing_comes_from_native_phase_reports(project, tmp_path):
+    (project / "conftest.py").write_text("""
+import pytest
+
+@pytest.fixture(autouse=True)
+def pause():
+    from time import sleep
+    sleep(0.025)
+""")
+    output = tmp_path / "events"
+    before = datetime.now(timezone.utc)
+    result = run(project, output, "-k", "left")
+    after = datetime.now(timezone.utc)
+    assert result.returncode == 0
+    event, = events(output)
+    assert event["duration_ms"] >= 24
+    assert before <= datetime.fromisoformat(event["observed_at"].replace("Z", "+00:00")) <= after

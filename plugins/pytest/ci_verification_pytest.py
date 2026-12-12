@@ -1,5 +1,6 @@
 """Local, opt-in observation of pytest's final phase reports."""
 from contextlib import suppress
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -21,19 +22,25 @@ def pytest_configure(config):
 
 
 def configure_reporter(config):
-    names = ("repo", "head_sha", "run_id", "attempt_id")
-    identity = {name: os.environ.get("CIV_" + name.upper()) for name in names}
+    identity = {name: os.environ.get("CIV_" + name.upper(), "")
+                for name in ("repo", "head_sha", "run_id")}
+    identity["run_attempt_id"] = os.environ.get("CIV_ATTEMPT_ID", "")
     directory = os.environ.get("CIV_EVENTS_DIR")
-    if directory and all(identity.values()) and re.fullmatch(
+    if directory and all(valid_id(value) for value in identity.values()) and re.fullmatch(
         r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", identity["head_sha"]
     ):
+        identity["head_sha"] = identity["head_sha"].lower()
         config.stash[_reporter] = Reporter(config, Path(directory), identity)
+
+
+def valid_id(value):
+    return bool(value.strip() and len(value) <= 1024 and not re.search(r"[\x00-\x1f\x7f]", value))
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item, nextitem):
     reporter = item.config.stash.get(_reporter, None)
-    if reporter is None:
+    if reporter is None or not valid_id(item.nodeid):
         yield
         return
     executions = []
@@ -65,7 +72,7 @@ def pytest_runtest_makereport(item, call):
         if executions is not None:
             if report.when == "setup" or not executions:
                 executions.append({})
-            executions[-1][report.when] = report.outcome
+            executions[-1][report.when] = (report.outcome, report.duration, report.stop)
     return report
 
 
@@ -118,24 +125,39 @@ class Reporter:
         for filename in data.measured_files():
             path = Path(filename).resolve()
             if path.is_relative_to(self.root) and data.lines(filename):
-                paths.add(path.relative_to(self.root).as_posix())
+                relative = path.relative_to(self.root).as_posix()
+                if (len(relative) > 1024 or re.search(r"[\\\x00-\x1f\x7f]", relative)
+                        or re.match(r"[A-Za-z]:", relative)):
+                    return None
+                paths.add(relative)
         return sorted(paths)
 
     def write(self, nodeid, phases, coverage, occurrence):
-        identity = dict(self.identity, runner="pytest", test_id=nodeid)
-        if occurrence > 1:
-            identity["occurrence"] = occurrence
-        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
-        outcomes = phases.values()
-        outcome = next((v for v in ("failed", "skipped") if v in outcomes),
-                       phases.get("call", next(iter(outcomes))))
-        event = dict(identity, outcome=outcome, phases=phases)
+        outcomes = {phase: report[0] for phase, report in phases.items()}
+        if any(outcomes.get(phase) == "failed" for phase in ("setup", "teardown")):
+            result = "error"
+        elif "failed" in outcomes.values():
+            result = "failed"
+        elif "skipped" in outcomes.values():
+            result = "skipped"
+        elif outcomes.get("call") == "passed":
+            result = "passed"
+        else:
+            return
+        stopped = next(reversed(phases.values()))[2]
+        observed = datetime.fromtimestamp(stopped, timezone.utc)
+        event = dict(self.identity, version="test-events.v1", runner="pytest",
+                     test_id=nodeid, test_attempt=occurrence, result=result,
+                     observed_at=observed.isoformat().replace("+00:00", "Z"),
+                     duration_ms=round(1000 * sum(report[1] for report in phases.values())))
         if coverage is not None:
             event["coverage"] = coverage
+        payload = json.dumps(event, sort_keys=True).encode()
+        key = hashlib.sha256(payload).hexdigest()
         self.directory.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(dir=self.directory, delete=False) as tmp:
             try:
-                tmp.write(json.dumps(event, sort_keys=True).encode())
+                tmp.write(payload)
                 tmp.close()
                 os.replace(tmp.name, self.directory / (key + ".json"))
             finally:
