@@ -8,7 +8,7 @@
 | D3 | Never run customer code; use the customer's own CI | Security, and no compute costs |
 | D4 | GitHub Actions first, behind a CI adapter interface | Largest market; other CI systems follow without a rewrite |
 | D5 | Launch languages: TS/JS, Python, Go | Most common in teams using AI agents heavily; JVM in Q2 |
-| D6 | For the first selector only ([#4](https://github.com/3rkes/ci-verification-layer/issues/4), [#33](https://github.com/3rkes/ci-verification-layer/pull/33)), accept before/after fixture results labeled **simulated**. Later changes to selection logic require replay against recorded PR history. | The first selector has no prior version. Simulated results cannot establish production savings or miss rates. [#44](https://github.com/3rkes/ci-verification-layer/issues/44) tracks real-history qualification and requires owner approval of the exact source and handling before anyone accesses, records, or publishes history. [Dec 13, 00:05 UTC+8 decision](https://gridscenariocompiler.slack.com/archives/C0CRJL059JT/p1797091523659899) |
+| D6 | For the first selector only ([#4](https://github.com/3rkes/ci-verification-layer/issues/4), [#33](https://github.com/3rkes/ci-verification-layer/pull/33)), accept before/after fixture results labeled **simulated**. Later changes to selection logic require replay against recorded PR history. | The first selector has no prior version. Simulated results cannot establish production savings or miss rates. [#44](https://github.com/3rkes/ci-verification-layer/issues/44) tracks real-history qualification and requires owner approval of the exact source and handling before anyone accesses, records, or publishes history. Dec 13, 00:05 UTC+8 decision |
 
 ## Open
 | # | Question | Notes |
