@@ -1,0 +1,56 @@
+{
+  "complete": {
+    "changes": [
+      {"author": "agent", "ci_minutes": 40, "rate_cents": 2, "unrelated_minutes": 12, "flaky_retries": {"test_clock": 3}},
+      {"author": "human", "ci_minutes": 10, "rate_cents": 4, "unrelated_minutes": 2, "flaky_retries": {}}
+    ],
+    "expected": {
+      "measured_ci": "50 min",
+      "estimated_cost": "$1.20",
+      "unrelated_tests": "14 min",
+      "agent_share": "1/2 (50%)",
+      "flaky_time": "3 min",
+      "flaky_tests": ["test_clock"],
+      "estimated_savings": "$0.32"
+    }
+  },
+  "partial_rates": {
+    "changes": [
+      {"author": "human", "ci_minutes": 20, "rate_cents": 3, "unrelated_minutes": 5, "flaky_retries": {}},
+      {"author": "human", "ci_minutes": 30, "rate_cents": null, "unrelated_minutes": 10, "flaky_retries": {}}
+    ],
+    "expected": {
+      "measured_ci": "50 min",
+      "estimated_cost": "$0.60 partial (20/50 min priced)",
+      "unrelated_tests": "15 min",
+      "agent_share": "0/2 (0%)",
+      "flaky_time": "0 min",
+      "flaky_tests": [],
+      "estimated_savings": "$0.15 partial (5/15 min priced)"
+    }
+  },
+  "missing_history": {
+    "changes": null,
+    "expected": {
+      "measured_ci": "Unknown",
+      "estimated_cost": "Unknown",
+      "unrelated_tests": "Unknown",
+      "agent_share": "Unknown",
+      "flaky_time": "Unknown",
+      "flaky_tests": null,
+      "estimated_savings": "Unknown"
+    }
+  },
+  "known_empty": {
+    "changes": [],
+    "expected": {
+      "measured_ci": "0 min",
+      "estimated_cost": "$0.00",
+      "unrelated_tests": "0 min",
+      "agent_share": "N/A (no changes)",
+      "flaky_time": "0 min",
+      "flaky_tests": [],
+      "estimated_savings": "$0.00"
+    }
+  }
+}

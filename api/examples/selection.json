@@ -1,0 +1,26 @@
+{
+  "version": "selection.v1",
+  "repo": "example/widgets",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "runner": "pytest",
+  "inventory_id": "inventory-7",
+  "kind": "response",
+  "decision_id": "decision-7",
+  "full_suite": false,
+  "confidence": 0.99,
+  "selected": [
+    {
+      "kind": "pytest_nodeid",
+      "test_id": "tests/test_cart.py::test_add"
+    }
+  ],
+  "skipped": [
+    {
+      "test_id": "tests/test_user.py::test_login",
+      "reason": {
+        "rule": "outside_coverage_and_import_graph"
+      }
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "pr": "synthetic/101",
+      "run_id": "full-1",
+      "complete": true,
+      "suite": [
+        "cache",
+        "api",
+        "parser"
+      ],
+      "results": [
+        {
+          "observation_id": "1",
+          "test_id": "cache",
+          "outcome": "failed",
+          "duration_ms": 15000,
+          "flaky": true
+        },
+        {
+          "observation_id": "2",
+          "test_id": "cache",
+          "outcome": "failed",
+          "duration_ms": 15000,
+          "flaky": true
+        },
+        {
+          "observation_id": "3",
+          "test_id": "api",
+          "outcome": "passed",
+          "duration_ms": 60000,
+          "flaky": false
+        },
+        {
+          "observation_id": "4",
+          "test_id": "parser",
+          "outcome": "failed",
+          "duration_ms": 10000,
+          "flaky": false
+        }
+      ],
+      "before": [
+        {
+          "test_id": "cache",
+          "action": "skip",
+          "reason": "No recorded coverage of changed files"
+        },
+        {
+          "test_id": "api",
+          "action": "run"
+        },
+        {
+          "test_id": "parser",
+          "action": "run"
+        }
+      ],
+      "after": [
+        {
+          "test_id": "cache",
+          "action": "skip",
+          "reason": "No recorded coverage of changed files"
+        },
+        {
+          "test_id": "api",
+          "action": "skip",
+          "reason": "No recorded coverage of changed files"
+        },
+        {
+          "test_id": "parser",
+          "action": "run"
+        }
+      ]
+    },
+    {
+      "pr": "synthetic/102",
+      "run_id": "full-1",
+      "complete": true,
+      "suite": [
+        "cache",
+        "api"
+      ],
+      "results": [
+        {
+          "observation_id": "1",
+          "test_id": "cache",
+          "outcome": "passed",
+          "duration_ms": 30000,
+          "flaky": false
+        },
+        {
+          "observation_id": "2",
+          "test_id": "api",
+          "outcome": "passed",
+          "duration_ms": 60000,
+          "flaky": false
+        }
+      ],
+      "before": [
+        {
+          "test_id": "cache",
+          "action": "run"
+        },
+        {
+          "test_id": "api",
+          "action": "skip",
+          "reason": "No recorded coverage of changed files"
+        }
+      ],
+      "after": [
+        {
+          "test_id": "cache",
+          "action": "run"
+        },
+        {
+          "test_id": "api",
+          "action": "skip",
+          "reason": "No recorded coverage of changed files"
+        }
+      ]
+    }
+  ]
+}

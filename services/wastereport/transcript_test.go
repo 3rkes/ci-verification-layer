@@ -9,6 +9,17 @@ import (
 	"time"
 )
 
+func readHistoryFixture(t *testing.T, name string, dest any) {
+	t.Helper()
+	b, err := os.ReadFile("../../api/history/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, dest); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDesignTranscript(t *testing.T) {
 	var f struct {
 		Request Request
@@ -20,13 +31,7 @@ func TestDesignTranscript(t *testing.T) {
 		Origin       time.Time `json:"clock_origin"`
 		Alternatives []Page    `json:"alternative_endings"`
 	}
-	b, err := os.ReadFile("testdata/transcript.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(b, &f); err != nil {
-		t.Fatal(err)
-	}
+	readHistoryFixture(t, "transcript.json", &f)
 	w := Window{f.Request.From, f.Request.To}
 	rates := &RateTable{Currency: "USD", Version: "synthetic-v1", MicrosPerMinute: map[string]int64{"linux": 8000}}
 	for _, ending := range append([]Page{f.Calls[2].Result}, f.Alternatives...) {
@@ -72,5 +77,33 @@ func TestDesignTranscript(t *testing.T) {
 				t.Fatalf("%+v %+v", r, r.Cost)
 			}
 		})
+	}
+}
+
+func TestCreatedWindowGap(t *testing.T) {
+	var f struct {
+		From     time.Time `json:"from_utc"`
+		To       time.Time `json:"to_utc"`
+		Expected Page      `json:"expected"`
+	}
+	readHistoryFixture(t, "created-window-gap.json", &f)
+	reader := testReader(func(_ context.Context, q Request) (Page, error) {
+		want := Request{Version: 1, RepoID: "fixture", From: f.From, To: f.To}
+		if !reflect.DeepEqual(q, want) {
+			t.Fatalf("request %+v, want %+v", q, want)
+		}
+		return f.Expected, nil
+	})
+	rates := &RateTable{Currency: "USD", Version: "synthetic-v1", MicrosPerMinute: map[string]int64{"linux": 8000}}
+	r, err := Build(context.Background(), reader, "fixture", Window{f.From, f.To}, rates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Coverage) != 1 || r.Coverage[0].State != "partial" || r.Coverage[0].Reason != "truncated" ||
+		r.ListingComplete || r.TotalsComplete || r.Cost == nil || r.Cost.TotalMicros != nil || r.BilledCost != nil {
+		t.Fatalf("empty created-window listing certified a total: %+v", r)
+	}
+	if len(r.Lines) != 0 || r.MeteredJobs != 0 || r.ElapsedNanoseconds != 0 || r.RoundedJobMinutes != 0 || r.Cost.KnownSubtotalMicros != 0 {
+		t.Fatalf("unexpected observations: %+v", r)
 	}
 }

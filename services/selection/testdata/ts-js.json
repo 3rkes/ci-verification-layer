@@ -1,0 +1,22 @@
+{
+  "changed_files": ["src/price.ts"],
+  "tests": ["test/status.test.js::status", "test/price.test.ts::price", "test/cart.test.ts::cart", "test/router.test.js::route"],
+  "coverage": {
+    "src/status.js": ["test/status.test.js::status"],
+    "src/price.ts": ["test/price.test.ts::price"],
+    "src/cart.ts": ["test/cart.test.ts::cart"],
+    "src/router.js": ["test/router.test.js::route"]
+  },
+  "imports": {
+    "src/price.ts": ["src/status.js"],
+    "src/cart.ts": ["src/price.ts"],
+    "src/router.js": ["src/cart.ts"]
+  },
+  "want_selected": ["test/cart.test.ts::cart", "test/price.test.ts::price", "test/router.test.js::route"],
+  "want_skipped": ["test/status.test.js::status"],
+  "run_seconds": {"test/cart.test.ts::cart": 4, "test/price.test.ts::price": 3, "test/router.test.js::route": 8, "test/status.test.js::status": 9},
+  "historical_failures": ["test/router.test.js::route"],
+  "want_direct_saved_seconds": 21,
+  "want_direct_misses": 1,
+  "want_graph_saved_seconds": 9
+}

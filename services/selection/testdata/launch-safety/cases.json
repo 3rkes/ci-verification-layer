@@ -1,0 +1,200 @@
+{
+  "suites": {
+    "jest": {
+      "inventory": [
+        "tests/cart.test.ts",
+        "tests/login.test.ts",
+        "tests/smoke.test.ts",
+        "tests/user.test.ts"
+      ],
+      "coverage": {
+        "src/cart.ts": [
+          "tests/cart.test.ts"
+        ]
+      },
+      "recently_failed": [
+        "tests/login.test.ts"
+      ],
+      "always_run": [
+        "tests/smoke.test.ts"
+      ]
+    },
+    "pytest": {
+      "inventory": [
+        "tests/test_app.py::test_cart",
+        "tests/test_app.py::test_login",
+        "tests/test_app.py::test_smoke",
+        "tests/test_app.py::test_user"
+      ],
+      "coverage": {
+        "src/cart.py": [
+          "tests/test_app.py::test_cart"
+        ]
+      },
+      "recently_failed": [
+        "tests/test_app.py::test_login"
+      ],
+      "always_run": [
+        "tests/test_app.py::test_smoke"
+      ]
+    },
+    "go": {
+      "inventory": [
+        "example.test/shop::TestCart",
+        "example.test/shop::TestLogin",
+        "example.test/shop::TestSmoke",
+        "example.test/shop::TestUser"
+      ],
+      "coverage": {
+        "src/cart.go": [
+          "example.test/shop::TestCart"
+        ]
+      },
+      "recently_failed": [
+        "example.test/shop::TestLogin"
+      ],
+      "always_run": [
+        "example.test/shop::TestSmoke"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "jest-subset",
+      "runner": "jest",
+      "changed_files": [
+        "src/cart.ts"
+      ],
+      "expected": {
+        "full_suite": false,
+        "selected": [
+          "tests/cart.test.ts",
+          "tests/login.test.ts",
+          "tests/smoke.test.ts"
+        ],
+        "skipped": [
+          {
+            "test_id": "tests/user.test.ts",
+            "reason": {
+              "rule": "outside_coverage_and_import_graph"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "pytest-subset",
+      "runner": "pytest",
+      "changed_files": [
+        "src/cart.py"
+      ],
+      "expected": {
+        "full_suite": false,
+        "selected": [
+          "tests/test_app.py::test_cart",
+          "tests/test_app.py::test_login",
+          "tests/test_app.py::test_smoke"
+        ],
+        "skipped": [
+          {
+            "test_id": "tests/test_app.py::test_user",
+            "reason": {
+              "rule": "outside_coverage_and_import_graph"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "go-subset",
+      "runner": "go",
+      "changed_files": [
+        "src/cart.go"
+      ],
+      "expected": {
+        "full_suite": false,
+        "selected": [
+          "example.test/shop::TestCart",
+          "example.test/shop::TestLogin",
+          "example.test/shop::TestSmoke"
+        ],
+        "skipped": [
+          {
+            "test_id": "example.test/shop::TestUser",
+            "reason": {
+              "rule": "outside_coverage_and_import_graph"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "build-config",
+      "runner": "jest",
+      "changed_files": [
+        "tsconfig.json"
+      ],
+      "expected": {
+        "full_suite": true,
+        "fallback_reason": "unsafe_change",
+        "selected": [],
+        "skipped": []
+      }
+    },
+    {
+      "name": "lockfile",
+      "runner": "jest",
+      "changed_files": [
+        "package-lock.json"
+      ],
+      "expected": {
+        "full_suite": true,
+        "fallback_reason": "unsafe_change",
+        "selected": [],
+        "skipped": []
+      }
+    },
+    {
+      "name": "ci",
+      "runner": "go",
+      "changed_files": [
+        ".github/workflows/tests.yml"
+      ],
+      "expected": {
+        "full_suite": true,
+        "fallback_reason": "unsafe_change",
+        "selected": [],
+        "skipped": []
+      }
+    },
+    {
+      "name": "uncovered",
+      "runner": "pytest",
+      "changed_files": [
+        "src/new.py"
+      ],
+      "expected": {
+        "full_suite": true,
+        "fallback_reason": "missing_evidence",
+        "selected": [],
+        "skipped": []
+      }
+    },
+    {
+      "name": "absent-always-run",
+      "runner": "go",
+      "changed_files": [
+        "src/cart.go"
+      ],
+      "additional_always_run": [
+        "example.test/shop::TestRetired"
+      ],
+      "expected": {
+        "full_suite": true,
+        "fallback_reason": "unknown_selector",
+        "selected": [],
+        "skipped": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "changed_files": ["shop/money.py"],
+  "tests": ["tests/test_checkout.py::test_total", "tests/test_health.py::test_healthy", "tests/test_money.py::test_rounding", "tests/test_views.py::test_receipt"],
+  "coverage": {
+    "shop/health.py": ["tests/test_health.py::test_healthy"],
+    "shop/money.py": ["tests/test_money.py::test_rounding"],
+    "shop/checkout.py": ["tests/test_checkout.py::test_total"],
+    "shop/views.py": ["tests/test_views.py::test_receipt"]
+  },
+  "imports": {
+    "shop/checkout.py": ["shop/money.py"],
+    "shop/views.py": ["shop/checkout.py"]
+  },
+  "want_selected": ["tests/test_checkout.py::test_total", "tests/test_money.py::test_rounding", "tests/test_views.py::test_receipt"],
+  "want_skipped": ["tests/test_health.py::test_healthy"],
+  "run_seconds": {"tests/test_checkout.py::test_total": 5, "tests/test_health.py::test_healthy": 13, "tests/test_money.py::test_rounding": 2, "tests/test_views.py::test_receipt": 6},
+  "historical_failures": ["tests/test_checkout.py::test_total"],
+  "want_direct_saved_seconds": 24,
+  "want_direct_misses": 1,
+  "want_graph_saved_seconds": 13
+}

@@ -1,0 +1,34 @@
+name: API contracts
+on:
+  pull_request:
+    paths:
+      - 'api/**'
+      - '.github/api-contract-requirements.txt'
+      - '.github/workflows/ci-api-contracts.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - '.github/api-contract-requirements.txt'
+      - '.github/workflows/ci-api-contracts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install contract test dependencies
+        run: |
+          python3 -m pip install --require-hashes --only-binary=:all: -r .github/api-contract-requirements.txt
+      - name: Test API contracts
+        run: python3 api/test_contracts.py

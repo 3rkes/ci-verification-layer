@@ -20,8 +20,10 @@ stated currency. The known subtotal includes only priced, measured jobs. A
 total estimate requires complete coverage, timings and prices. Actual billed
 cost is always unknown from this interface.
 
-Run `go test ./...` in this module. Both fixtures are synthetic. The
+Run `go test ./...` in this module within the repository checkout. The local
 30-day hand-checked fixture measures 286 seconds, 7 modeled minutes and
-USD 0.054. The transcript copied from design PR #56 at
-6ed294853abd2ba519f12916c77171f0c1d19a6f measures 63 seconds and 3 modeled
-minutes, with USD 0.024 priced and two timings insufficient.
+USD 0.054. The contract tests read the shared synthetic fixtures directly from
+`api/history/`. The transcript measures 63 seconds and 3 modeled minutes,
+with USD 0.024 priced and two timings insufficient. The created-window gap
+has zero observed rows and partial coverage because an older run can retry
+inside the window.

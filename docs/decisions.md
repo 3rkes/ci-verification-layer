@@ -8,12 +8,48 @@
 | D3 | Never run customer code; use the customer's own CI | Security, and no compute costs |
 | D4 | GitHub Actions first, behind a CI adapter interface | Largest market; other CI systems follow without a rewrite |
 | D5 | Launch languages: TS/JS, Python, Go | Most common in teams using AI agents heavily; JVM in Q2 |
+| D6 | For code review of the first selector only ([#4](https://github.com/3rkes/ci-verification-layer/issues/4), [#33](https://github.com/3rkes/ci-verification-layer/pull/33)), accept before/after fixture results labeled **simulated**. Replay against real recorded PR history is required before running the selector in shadow mode for anyone, reporting any savings, or changing selection logic later. | The first selector has no prior version. Fixtures cannot establish measured savings or miss rates. See D9 and [#44](https://github.com/3rkes/ci-verification-layer/issues/44) for recorded evidence. Dec 13, 00:05 UTC+8 decision. |
+| D7 | Adopt the six choices in the [working stack](#working-stack). Approved by owner, 2026-12-13. | Resolves O1. Provider, region, provisioning and spend remain open under O4. |
+| D8 | Use only the [repository permissions](#github-app-repository-permissions) below. Customers schedule the [nightly full suite](#nightly-full-suite). Approved by owner, 2026-12-13. | The App observes runs and writes only its own check summaries. Customer scheduling requires no App dispatch or organization grant. |
+| D9 | For [#44](https://github.com/3rkes/ci-verification-layer/issues/44), use public open-source PR history and published CI evidence through the public GitHub API, read-only. Approved by owner, 2026-12-13. | Retain only normalized provenance, PR and run identities, changed paths, per-test outcomes and durations, and available coverage. Exclude private data, secrets, source blobs and raw logs. No external contact, posting to source repositories, or execution of their code. D6 governs when replay is required. |
+| D10 | Adopt the [provider-neutral CI adapter contract](ci-adapter.md) reviewed in [#2](https://github.com/3rkes/ci-verification-layer/issues/2). Under D8, the adapter reads revision-bound PR diffs and run-attempt results, observes customer-scheduled full runs, and writes only the App’s own advisory check for the exact decision and head. | Customers retain control of execution. Missing or ambiguous evidence keeps the comparison incomplete. |
 
 ## Open
 | # | Question | Notes |
 |---|---|---|
-| O1 | Final stack | Proposed: Go, Python, TypeScript, Postgres, ClickHouse |
 | O2 | Default confidence threshold for selection | Set from design-partner replay data |
 | O3 | Open-source the CLI and plugins? | Builds trust, but competitors could reuse them |
-| O4 | Cloud provider and region | One US region at launch |
+| O4 | Which cloud provider and region, what spend, and when to provision? | Each requires a separate owner decision. |
 | O5 | Product name | "Sieve" is a placeholder |
+
+## Working stack
+
+| Component | Working choice | Status |
+|---|---|---|
+| Services and customer CI CLI | Go | Approved by owner, 2026-12-13 |
+| Model service | Python with LightGBM | Approved by owner, 2026-12-13 |
+| Dashboard | TypeScript | Approved by owner, 2026-12-13 |
+| Organizations, repositories, configuration and billing | Postgres | Approved by owner, 2026-12-13 |
+| Test events | ClickHouse | Approved by owner, 2026-12-13 |
+| Coverage maps and model artifacts | Object storage | Approved by owner, 2026-12-13 |
+
+O4 remains open. Provider selection, installation, deployment and spending require separate owner decisions.
+
+## GitHub App repository permissions
+
+| Permission | Access | Intended use and limit | Status |
+|---|---|---|---|
+| Metadata | Read-only | Identify the repository in the installation. GitHub includes this permission for Apps. | Approved by owner, 2026-12-13 |
+| Pull requests | Read-only | Receive PR events and read changed paths and patches. An incomplete diff requires a full suite. | Approved by owner, 2026-12-13 |
+| Actions | Read-only | Read relevant workflow runs, jobs, durations and completion events. Limit collection to CI evidence, excluding raw logs and unrelated artifacts. | Approved by owner, 2026-12-13 |
+| Checks | Read and write for shadow reporting | Read relevant checks. Create or update only the App’s own non-blocking summary for the evaluated head SHA. The read-only waste report needs no check writes. | Approved by owner, 2026-12-13 |
+| Contents | No access | Omit the architecture’s `push` subscription, which requires Contents read. Never request code write access. | Approved by owner, 2026-12-13 |
+| All other permissions | No access | Any expansion requires a recorded owner decision before requesting a grant. | Approved by owner, 2026-12-13 |
+
+GitHub maps REST operations and event subscriptions to permissions separately. [REST permission matrix](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) · [Webhook requirements](https://docs.github.com/en/webhooks/webhook-events-and-payloads)
+
+## Nightly full suite
+
+**Customer-owned schedule. Approved by owner, 2026-12-13.** The customer configures a nightly GitHub Actions workflow on the default branch. It runs the full suite independently of selection. The App observes completion and associates results with the tested SHA. A late, missing or incomplete run leaves safety-net evidence outstanding and cannot count as zero misses. Only owner-approved limits apply. [Scheduled workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+
+**App-triggered runs excluded. Approved by owner, 2026-12-13.** The App has no Actions write or Contents access and uses neither `workflow_dispatch` nor `repository_dispatch`. [Workflow dispatch permissions](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) · [Repository dispatch permissions](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
