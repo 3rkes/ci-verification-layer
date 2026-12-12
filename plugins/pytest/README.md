@@ -18,10 +18,14 @@ Use a pytest root matching the checkout and stable, non-sensitive node IDs
 (including explicit safe parameter IDs). The node ID is emitted exactly.
 Do not put secrets or customer data in IDs or repository paths. Configure a
 distinct attempt ID for independently executing jobs with overlapping tests.
-In-process rerun plugins that replay a node within the same attempt are
-outside this provisional contract.
+In-process retries with pytest-rerunfailures 16.1 produce one event per
+execution. Each new setup phase starts another occurrence under the same
+outer attempt ID. The first execution keeps the original identity. Later
+executions include a one-based `occurrence` in the event and filename hash.
+Coverage is omitted for every occurrence of a rerun node because the collector
+spans the entire protocol.
 
-Each file represents the completed runner reports for one node and attempt.
+Each file represents the completed runner reports for one execution of a node.
 The filename hashes repo, head SHA, run ID, attempt ID, runner and node ID.
 Atomic replacement makes delivery retries idempotent. A failed phase takes
 precedence over a skipped phase. Phase outcomes preserve pytest's own

@@ -155,3 +155,36 @@ def pytest_sessionfinish():
     assert result.returncode == 0, result.stdout
     observed = events(output)
     assert len(observed) == 2 and all("coverage" not in e for e in observed)
+
+
+def test_native_rerun_preserves_each_execution(project, tmp_path):
+    (project / "test_flaky.py").write_text("""
+calls = 0
+
+def test_flaky():
+    global calls
+    calls += 1
+    assert calls == 2
+""")
+    args = ["--reruns", "1", "test_flaky.py"]
+    output = tmp_path / "events"
+    baseline = run(project, None, "-p", "no:ci_verification", *args)
+    assert baseline.returncode == 0 and "1 passed, 1 rerun" in baseline.stdout
+    snapshots = []
+    for attempt in ("a", "a", "b"):
+        result = run(project, output, *args, full=True, attempt=attempt)
+        assert result.returncode == baseline.returncode
+        assert "1 passed, 1 rerun" in result.stdout
+        batch = sorted((e for e in events(output) if e["attempt_id"] == attempt),
+                       key=lambda e: e.get("occurrence", 1))
+        assert [e["outcome"] for e in batch] == ["failed", "passed"]
+        assert [e.get("occurrence", 1) for e in batch] == [1, 2]
+        assert [e["phases"]["call"] for e in batch] == ["failed", "passed"]
+        assert all(e["test_id"] == "test_flaky.py::test_flaky" for e in batch)
+        assert all("coverage" not in e for e in batch)
+        snapshots.append({p.name: p.read_bytes() for p in output.glob("*.json")})
+    assert snapshots[0] == snapshots[1]
+    assert len(snapshots[2]) == 4
+    assert snapshots[0].items() <= snapshots[2].items()
+    broken = run(project, project / "left.py" / "events", *args, full=True)
+    assert broken.returncode == baseline.returncode and "1 passed, 1 rerun" in broken.stdout

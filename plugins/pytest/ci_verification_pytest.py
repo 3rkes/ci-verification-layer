@@ -1,6 +1,5 @@
 """Local, opt-in observation of pytest's final phase reports."""
 from contextlib import suppress
-from contextvars import ContextVar
 import hashlib
 import json
 import os
@@ -13,7 +12,7 @@ import pytest
 
 
 _reporter = pytest.StashKey()
-_active_phases = ContextVar("ci_verification_phases", default=None)
+_executions = pytest.StashKey()
 
 
 def pytest_configure(config):
@@ -37,8 +36,8 @@ def pytest_runtest_protocol(item, nextitem):
     if reporter is None:
         yield
         return
-    phases = {}
-    token = _active_phases.set(phases)
+    executions = []
+    item.stash[_executions] = executions
     collector = None
     if reporter.full:
         with suppress(Exception):
@@ -46,22 +45,28 @@ def pytest_runtest_protocol(item, nextitem):
     try:
         yield
     finally:
-        _active_phases.reset(token)
+        del item.stash[_executions]
         paths = None
         if collector is not None:
             with suppress(Exception):
                 paths = reporter.coverage_paths(collector)
-        if phases:
+        for occurrence, phases in enumerate(executions, start=1):
             with suppress(Exception):
-                reporter.write(item.nodeid, phases, paths)
+                reporter.write(item.nodeid, phases, paths if len(executions) == 1 else None,
+                               occurrence)
 
 
-def pytest_runtest_logreport(report):
-    phases = _active_phases.get()
-    if phases is not None:
-        with suppress(Exception):
-            if report.when in ("setup", "call", "teardown"):
-                phases[report.when] = report.outcome
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    # Observe the completed phase before retry plugins rewrite it for logging.
+    with suppress(Exception):
+        executions = item.stash.get(_executions, None)
+        if executions is not None:
+            if report.when == "setup" or not executions:
+                executions.append({})
+            executions[-1][report.when] = report.outcome
+    return report
 
 
 class Reporter:
@@ -116,8 +121,10 @@ class Reporter:
                 paths.add(path.relative_to(self.root).as_posix())
         return sorted(paths)
 
-    def write(self, nodeid, phases, coverage):
+    def write(self, nodeid, phases, coverage, occurrence):
         identity = dict(self.identity, runner="pytest", test_id=nodeid)
+        if occurrence > 1:
+            identity["occurrence"] = occurrence
         key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         outcomes = phases.values()
         outcome = next((v for v in ("failed", "skipped") if v in outcomes),
