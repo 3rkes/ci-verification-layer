@@ -81,9 +81,9 @@ class CLIActionTest(ActionTest):
 
                         reports = []
                         if not instruction["full_suite"]:
-                            # Deliver a report for the decision head while the
-                            # ordinary job is testing a different checkout.
                             reports.append(self.report(self.pr))
+                            self.job(self.pr, json.dumps(reports), (True, 1),
+                                     suite_status=1)
                             self.git("checkout", "-q", "--detach", self.merge)
                         for status in (0, 1):
                             self.job(self.pr, json.dumps(reports), (False, 0),
