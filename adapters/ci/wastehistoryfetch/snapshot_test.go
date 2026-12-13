@@ -1,16 +1,17 @@
-package wastehistoryfetch
+package wastehistoryfetch_test
 
 import (
 	"context"
 	"encoding/json"
+	history "github.com/3rkes/ci-verification-layer/adapters/ci/wastehistoryfetch"
 	"strings"
 	"testing"
 	"time"
 )
 
 var from = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-var window = query{repo, from, from.AddDate(0, 0, 30)}
-var limits = budget{20, 5, time.Second}
+var window = history.Query{Repo: repo, From: from, To: from.AddDate(0, 0, 30)}
+var limits = history.Budget{Requests: 20, Pages: 5, Elapsed: time.Second}
 
 const first = root + "/1/attempts/1/jobs?page=1"
 const retry = root + "/1/attempts/2/jobs?page=1"
@@ -22,17 +23,19 @@ func pg(r, a, n int, final bool, rows any) reply {
 	}
 	return reply{200, string(b)}
 }
-func item(id, start string) job { return job{id, "completed", start, "", "linux"} }
+func item(id, start string) history.Job {
+	return history.Job{ID: id, Status: "completed", Start: start, Runner: "linux"}
+}
 func fixture() transport {
 	old := run{1, 2, "wf", "2026-09-01T00:00:00Z"}
 	j := item("1", from.Format(time.RFC3339))
 	return transport{root + "?page=1": pg(0, 0, 1, false, []run{old}), root + "?page=2": pg(0, 0, 2, true, []run{old}),
-		first: pg(1, 1, 1, true, []job{item("1", old.Created)}),
-		retry: pg(1, 2, 1, false, []job{j}), root + "/1/attempts/2/jobs?page=2": pg(1, 2, 2, true, []job{j, item("2", window.To.Format(time.RFC3339))})}
+		first: pg(1, 1, 1, true, []history.Job{item("1", old.Created)}),
+		retry: pg(1, 2, 1, false, []history.Job{j}), root + "/1/attempts/2/jobs?page=2": pg(1, 2, 2, true, []history.Job{j, item("2", window.To.Format(time.RFC3339))})}
 }
 func TestOlderParentRetryAndBoundaries(t *testing.T) {
-	r := ListJobAttempts(context.Background(), window, fixture(), true, limits)
-	if !r.Complete || r.Calls != 5 || len(r.Records) != 1 || r.Records[0].Key != (key{1, 2, 1}) || r.Records[0].Job.End != "" {
+	r := history.ListJobAttempts(context.Background(), window, fixture(), true, limits)
+	if !r.Complete || r.Calls != 5 || len(r.Records) != 1 || r.Records[0].Key != (history.Key{Run: 1, Attempt: 2, Job: 1}) || r.Records[0].Job.End != "" {
 		t.Fatal(r)
 	}
 }
@@ -53,13 +56,13 @@ func TestIncompletePreservesKnown(t *testing.T) {
 			f[last] = reply{200, `{"Repo":"fixture/one","Page":2,"Run":1,"Attempt":2,"Rows":[]}`}
 		}, 1},
 		{"conflict", func(f transport) {
-			f[last] = pg(1, 2, 2, true, []job{item("1", window.To.Format(time.RFC3339)), item("3", from.Format(time.RFC3339))})
+			f[last] = pg(1, 2, 2, true, []history.Job{item("1", window.To.Format(time.RFC3339)), item("3", from.Format(time.RFC3339))})
 		}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixture()
 			tc.edit(f)
-			r := ListJobAttempts(context.Background(), window, f, true, limits)
+			r := history.ListJobAttempts(context.Background(), window, f, true, limits)
 			if r.Complete || r.Reason == "" || len(r.Records) != tc.keep {
 				t.Fatal(r)
 			}
@@ -72,13 +75,16 @@ func TestIncompletePreservesKnown(t *testing.T) {
 func TestBudgetsRetentionAndScope(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		b        budget
+		b        history.Budget
 		retained bool
 	}{
-		{"request", budget{4, 5, time.Second}, true}, {"page", budget{20, 2, time.Second}, true}, {"time", budget{20, 5, time.Nanosecond}, true}, {"retention", limits, false},
+		{"request", history.Budget{Requests: 4, Pages: 5, Elapsed: time.Second}, true}, {"page", history.Budget{Requests: 20, Pages: 2, Elapsed: time.Second}, true}, {"time", history.Budget{Requests: 20, Pages: 5, Elapsed: time.Nanosecond}, true}, {"retention", limits, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := ListJobAttempts(context.Background(), window, fixture(), tc.retained, tc.b)
+			r := history.ListJobAttempts(context.Background(), window, fixture(), tc.retained, tc.b)
+			if (tc.name == "request" || tc.name == "page") && r.Reason != "budget" {
+				t.Fatalf("expected budget reason, got %q", r.Reason)
+			}
 			if r.Complete || r.Calls > tc.b.Requests {
 				t.Fatal(r)
 			}
@@ -86,13 +92,13 @@ func TestBudgetsRetentionAndScope(t *testing.T) {
 	}
 	q := window
 	q.Repo = "fixture/One"
-	r := ListJobAttempts(context.Background(), q, fixture(), true, limits)
+	r := history.ListJobAttempts(context.Background(), q, fixture(), true, limits)
 	if r.Complete || r.Calls != 0 {
 		t.Fatal(r)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r = ListJobAttempts(ctx, window, fixture(), true, limits)
+	r = history.ListJobAttempts(ctx, window, fixture(), true, limits)
 	if r.Complete || r.Calls != 0 {
 		t.Fatal(r)
 	}
@@ -117,18 +123,18 @@ func TestAmbiguousPagePreservesPriorObservation(t *testing.T) {
 				t.Fatal("fixture mutation missed")
 			}
 			f[path] = reply{200, edited}
-			r := ListJobAttempts(context.Background(), window, f, true, limits)
-			if r.Complete || r.Reason != "malformed" || len(r.Records) != 1 || r.Records[0].Key != (key{1, 2, 1}) {
+			r := history.ListJobAttempts(context.Background(), window, f, true, limits)
+			if r.Complete || r.Reason != "malformed" || len(r.Records) != 1 || r.Records[0].Key != (history.Key{Run: 1, Attempt: 2, Job: 1}) {
 				t.Fatal(r)
 			}
 		})
 	}
 }
 
-func intervalSnapshot(rows ...job) result {
+func intervalSnapshot(rows ...history.Job) history.Result {
 	parent := run{1, 1, "wf", from.Format(time.RFC3339)}
 	pages := transport{root + "?page=1": pg(0, 0, 1, true, []run{parent}), first: pg(1, 1, 1, true, rows)}
-	return ListJobAttempts(context.Background(), window, pages, true, limits)
+	return history.ListJobAttempts(context.Background(), window, pages, true, limits)
 }
 
 func TestReversedEndIsPartialAndPreservesSibling(t *testing.T) {
@@ -160,6 +166,26 @@ func TestEqualValidatedTimesRepresentMeasuredZero(t *testing.T) {
 	start, errStart := time.Parse(time.RFC3339Nano, r.Records[0].Job.Start)
 	end, errEnd := time.Parse(time.RFC3339Nano, r.Records[0].Job.End)
 	if errStart != nil || errEnd != nil || end.Sub(start) != 0 {
+		t.Fatal(r)
+	}
+}
+
+func TestPositiveElapsedJobFromOfflineReader(t *testing.T) {
+	j := item("4", from.Format(time.RFC3339))
+	j.End = from.Add(37 * time.Second).Format(time.RFC3339)
+	r := intervalSnapshot(j)
+	if !r.Complete || r.Reason != "" || r.Calls != 2 || len(r.Records) != 1 {
+		t.Fatal(r)
+	}
+	row := r.Records[0]
+	if row.Repo != repo || row.Workflow != "wf" || row.Key != (history.Key{Run: 1, Attempt: 1, Job: 4}) || row.Job != j {
+		t.Fatal(row)
+	}
+}
+
+func TestReaderRequiresInjectedTransport(t *testing.T) {
+	r := history.ListJobAttempts(context.Background(), window, nil, true, limits)
+	if r.Complete || r.Reason != "missing_transport" || r.Calls != 0 {
 		t.Fatal(r)
 	}
 }
