@@ -1,0 +1,31 @@
+name: Offline shadow fixture
+description: Compare the repository-owned two-test fixture with its tested checkout.
+inputs:
+  head:
+    description: Exact revision claimed by the fixture decision
+    required: true
+  decision_id:
+    description: Immutable identifier assigned to the fixture decision
+    required: true
+  reports:
+    description: JSON array of synthetic report deliveries in receipt order
+    required: false
+    default: '[]'
+outputs:
+  comparison:
+    description: Advisory JSON with completeness, observed misses and the full-suite instruction
+    value: ${{ steps.compare.outputs.comparison }}
+runs:
+  using: composite
+  steps:
+    - id: compare
+      shell: bash
+      env:
+        EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        ATTEMPT_HEAD: ${{ github.sha }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        DECISION_ID: ${{ inputs.decision_id }}
+        FIXTURE_HEAD: ${{ inputs.head }}
+        FIXTURE_REPORTS: ${{ inputs.reports }}
+      run: python3 -I "$GITHUB_ACTION_PATH/entry.py"
