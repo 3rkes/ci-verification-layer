@@ -16,3 +16,9 @@ The ten PRs use 160 modeled job-minutes on each side. Adding a 16-minute nightly
 only to the selected side gives 160 → 176. Including the same nightly on both
 sides gives 176 → 176. An incomplete comparison contributes neither a PR nor
 test seconds. All values are synthetic. Invoice cost is unknown.
+
+The fixture checks observed test IDs for each job against the full suite
+and the independent selection plan. A selected shard missing its expected
+`keep` result leaves omitted work unknown, even when the job itself is
+present. Its complete full-side evidence still contributes 16 observed
+baseline job-minutes to the separate baseline total.
