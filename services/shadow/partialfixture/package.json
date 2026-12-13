@@ -1,0 +1,6 @@
+{
+  "name": "partial-shadow-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "test": "node --test wire.test.cjs" }
+}
