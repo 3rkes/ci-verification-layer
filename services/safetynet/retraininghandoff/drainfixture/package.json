@@ -1,0 +1,7 @@
+{
+  "name": "drainfixture-tests",
+  "private": true,
+  "scripts": {
+    "test": "PYTHONPATH=.. python3 -B -m unittest -v test_drain"
+  }
+}
