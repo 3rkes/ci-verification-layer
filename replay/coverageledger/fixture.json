@@ -1,0 +1,8 @@
+[
+  ["jest","A",true,"complete"],
+  ["jest","A",true,"complete"],
+  ["jest","B",true,"missing test durations"],
+  ["vitest","A",true,"head SHA mismatch"],
+  ["pytest","C",false,null],
+  ["go test","D",true,null]
+]
