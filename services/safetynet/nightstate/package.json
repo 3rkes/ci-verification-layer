@@ -1,0 +1,7 @@
+{
+  "name": "nightstate-tests",
+  "private": true,
+  "scripts": {
+    "test": "python3 -B -m unittest -v test_nightstate"
+  }
+}
