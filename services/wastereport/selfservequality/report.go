@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,27 @@ type record struct {
 	Start   *time.Time `json:"started_at"`
 	End     *time.Time `json:"ended_at"`
 }
+
+// Decode start separately so one unreadable timestamp cannot discard other jobs.
+func (r *record) UnmarshalJSON(data []byte) error {
+	type fields record
+	var wire struct {
+		fields
+		Start json.RawMessage `json:"started_at"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*r = record(wire.fields)
+	var stamp string
+	if json.Unmarshal(wire.Start, &stamp) == nil && strings.HasSuffix(stamp, "Z") {
+		if start, err := time.Parse(time.RFC3339Nano, stamp); err == nil && !start.IsZero() {
+			r.Start = &start
+		}
+	}
+	return nil
+}
+
 type page struct {
 	Records []record
 	State   string
@@ -44,14 +66,51 @@ type appendix struct {
 	Sources  map[string]summary `json:"sources"`
 }
 
-func measured(rows []record) bool {
-	start := rows[0].Start
+type membership int
+
+const (
+	outside membership = iota
+	inside
+	unresolved
+)
+
+// Reconcile every delivery before deciding membership in the start window.
+func locate(w window, rows []record) (membership, *time.Time) {
+	var start *time.Time
+	var candidate, conflict, unrun, attempted bool
+	for _, row := range rows {
+		if row.Status == "not_run" {
+			unrun = true
+			continue
+		}
+		attempted = true
+		if row.Start == nil || row.Start.IsZero() {
+			continue
+		}
+		if start != nil && !row.Start.Equal(*start) {
+			conflict = true
+		}
+		start = row.Start
+		candidate = candidate || (!start.Before(w.From) && start.Before(w.To))
+	}
+	switch {
+	case !attempted:
+		return outside, nil
+	case start == nil:
+		return unresolved, nil
+	case !candidate:
+		return outside, nil
+	case conflict || unrun:
+		return unresolved, nil
+	default:
+		return inside, start
+	}
+}
+
+func measured(start time.Time, rows []record) bool {
 	var end *time.Time
 	completed := false
 	for _, row := range rows {
-		if !row.Start.Equal(*start) {
-			return false
-		}
 		completed = completed || row.Status == "completed"
 		if row.End != nil {
 			if end != nil && !end.Equal(*row.End) {
@@ -60,35 +119,47 @@ func measured(rows []record) bool {
 			end = row.End
 		}
 	}
-	return completed && end != nil && !end.Before(*start)
+	return completed && end != nil && !end.Before(start)
 }
 
 func summarize(w window, pages []page) summary {
-	runs := make(map[[3]string]bool)
 	jobs := make(map[[4]string][]record)
 	for _, p := range pages {
 		for _, row := range p.Records {
-			if row.Repo != w.Repo || row.Status == "not_run" || row.Start == nil ||
-				row.Start.Before(w.From) || !row.Start.Before(w.To) {
-				continue
+			if row.Repo == w.Repo {
+				key := [4]string{row.Repo, row.Run, row.Attempt, row.Job}
+				jobs[key] = append(jobs[key], row)
 			}
-			runs[[3]string{row.Repo, row.Run, row.Attempt}] = true
-			key := [4]string{row.Repo, row.Run, row.Attempt, row.Job}
-			jobs[key] = append(jobs[key], row)
 		}
 	}
-	s := summary{State: "unknown", Runs: len(runs), Jobs: len(jobs), MissingTests: len(runs), UncertainAgent: len(runs)}
-	for _, rows := range jobs {
-		if !measured(rows) {
-			s.UnknownDuration++
+	runs := make(map[[3]string]bool)
+	s := summary{State: "unknown"}
+	uncertain := false
+	for key, rows := range jobs {
+		membership, start := locate(w, rows)
+		switch membership {
+		case unresolved:
+			uncertain = true
+		case inside:
+			runs[[3]string{key[0], key[1], key[2]}] = true
+			s.Jobs++
+			if !measured(*start, rows) {
+				s.UnknownDuration++
+			}
 		}
 	}
+	s.Runs, s.MissingTests, s.UncertainAgent = len(runs), len(runs), len(runs)
 	if len(pages) > 0 {
 		last := pages[len(pages)-1]
 		s.State, s.Reason = last.State, last.Reason
 		if last.State == "complete" && last.Cursor == nil {
-			runs, jobs := s.Runs, s.Jobs
-			s.WindowRuns, s.WindowJobs = &runs, &jobs
+			if uncertain {
+				reason := "unknown_start"
+				s.State, s.Reason = "partial", &reason
+			} else {
+				runs, jobs := s.Runs, s.Jobs
+				s.WindowRuns, s.WindowJobs = &runs, &jobs
+			}
 		}
 	}
 	return s
