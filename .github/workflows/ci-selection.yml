@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 2}
       - uses: actions/setup-go@v5
         with: {go-version: '1.23'}
       - uses: actions/setup-python@v5
@@ -22,3 +23,31 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: .github/scripts/run-area-tests.sh services/selection services/model
+      - name: Run standalone model fixtures
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          run_fixture() {
+            local producer=$1 dir=services/model/$2 test_file=$3
+            shift 3
+            if [[ ! -d "$dir" ]]; then
+              local previous
+              previous=$(git ls-tree HEAD^1 -- "$dir")
+              if [[ "$PR_NUMBER" == "$producer" || -n "$previous" ]]; then
+                echo "::error::Missing required suite $dir"
+                return 1
+              fi
+              echo "$dir not yet present (producer PR #$producer)"
+              return 0
+            fi
+            if [[ ! -f "$dir/$test_file" ]]; then
+              echo "::error::Missing required test $dir/$test_file"
+              return 1
+            fi
+            echo "Running $dir"
+            python3 -B -m unittest discover -s "$dir" "$@" -v
+          }
+          run_fixture 139 featurefixture test_validate.py -p 'test_*.py'
+          run_fixture 140 cohortfixture test_cohort.py
+          run_fixture 141 deliveryfixture test_history.py
