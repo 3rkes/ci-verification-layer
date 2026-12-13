@@ -1,0 +1,7 @@
+{
+  "name": "shadow-asof-summary-fixture",
+  "private": true,
+  "scripts": {
+    "test": "python3 -B -m unittest -v test_asof"
+  }
+}
