@@ -258,13 +258,19 @@ func ListJobAttempts(ctx context.Context, q query, t transport, retained bool, b
 			w.partial("malformed")
 			continue
 		}
+		inWindow := !start.Before(q.From) && start.Before(q.To)
 		if j.End != "" {
-			if _, err := time.Parse(time.RFC3339Nano, j.End); err != nil || !strings.HasSuffix(j.End, "Z") {
+			end, err := time.Parse(time.RFC3339Nano, j.End)
+			if err != nil || !strings.HasSuffix(j.End, "Z") {
 				w.partial("malformed")
 				continue
 			}
+			if inWindow && end.Before(start) {
+				w.partial("invalid_interval")
+				continue
+			}
 		}
-		if !start.Before(q.From) && start.Before(q.To) {
+		if inWindow {
 			w.out.Records = append(w.out.Records, v)
 		}
 	}

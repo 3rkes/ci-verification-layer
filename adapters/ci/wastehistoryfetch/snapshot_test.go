@@ -124,3 +124,42 @@ func TestAmbiguousPagePreservesPriorObservation(t *testing.T) {
 		})
 	}
 }
+
+func intervalSnapshot(rows ...job) result {
+	parent := run{1, 1, "wf", from.Format(time.RFC3339)}
+	pages := transport{root + "?page=1": pg(0, 0, 1, true, []run{parent}), first: pg(1, 1, 1, true, rows)}
+	return ListJobAttempts(context.Background(), window, pages, true, limits)
+}
+
+func TestReversedEndIsPartialAndPreservesSibling(t *testing.T) {
+	invalid := item("1", from.Format(time.RFC3339))
+	invalid.End = from.Add(-time.Nanosecond).Format(time.RFC3339Nano)
+	sibling := item("2", invalid.Start)
+	sibling.End = from.Add(time.Second).Format(time.RFC3339)
+	r := intervalSnapshot(invalid, sibling)
+	if r.Complete || r.Reason != "invalid_interval" || len(r.Records) != 1 || r.Records[0].Job != sibling {
+		t.Fatal(r)
+	}
+}
+
+func TestAbsentEndRemainsUnmeasured(t *testing.T) {
+	j := item("1", from.Format(time.RFC3339))
+	r := intervalSnapshot(j)
+	if !r.Complete || r.Reason != "" || len(r.Records) != 1 || r.Records[0].Job != j || r.Records[0].Job.End != "" {
+		t.Fatal(r)
+	}
+}
+
+func TestEqualValidatedTimesRepresentMeasuredZero(t *testing.T) {
+	j := item("1", from.Format(time.RFC3339))
+	j.End = from.Format("2006-01-02T15:04:05.000Z")
+	r := intervalSnapshot(j)
+	if !r.Complete || r.Reason != "" || len(r.Records) != 1 || r.Records[0].Job != j {
+		t.Fatal(r)
+	}
+	start, errStart := time.Parse(time.RFC3339Nano, r.Records[0].Job.Start)
+	end, errEnd := time.Parse(time.RFC3339Nano, r.Records[0].Job.End)
+	if errStart != nil || errEnd != nil || end.Sub(start) != 0 {
+		t.Fatal(r)
+	}
+}
