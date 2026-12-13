@@ -137,7 +137,11 @@ class FixtureReader:
             if len(jobs) > 100:
                 self.reason = "truncated"
             for job in jobs[:100]:
-                row = self._record(pos, job, start, end)
+                try:
+                    row = self._record(pos, job, start, end)
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    self.reason = "truncated"
+                    continue
                 if row:
                     records.append(row)
         else:

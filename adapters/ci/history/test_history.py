@@ -79,6 +79,53 @@ class History(unittest.TestCase):
         self.fixture["GET"][ROOT] = [dict(status=200, next_page="1", body=dict(workflow_runs=[]))]
         self.assertEqual(self.read(self.read()["cursor"])["reason"], "unstable_listing")
 
+    def final_jobs(self):
+        key = "/repos/r/actions/runs/old/attempts/2/jobs?page=1"
+        return self.fixture["GET"][key][0]["body"]["jobs"]
+
+    def terminal(self):
+        cursor = None
+        for _ in range(10):
+            result = self.read(cursor)
+            if result["state"] == "throttled":
+                self.clock = instant(result["resume_at_utc"])
+            elif result["state"] != "more":
+                self.assertIsNone(result["cursor"])
+                self.assertEqual(self.read(cursor), result)
+                return result
+            cursor = result["cursor"]
+        self.fail("fixture traversal did not terminate")
+
+    def test_malformed_observation_preserves_neighbors(self):
+        jobs = self.final_jobs()
+        valid = dict(jobs[0], labels=["synthetic-extra"])
+        expected = dict(self.contract["calls"][-1]["result"]["records"][1],
+                        run_attempt_id="2")
+        for malformed in (None, dict(valid, id=[]), dict(valid, status={}),
+                          {k: v for k, v in valid.items() if k != "id"}):
+            with self.subTest(malformed=malformed):
+                self.reader = None
+                jobs[:] = [valid, malformed, dict(valid, id="after")]
+                result = self.terminal()
+                self.assertEqual((result["state"], result["reason"]), ("partial", "truncated"))
+                self.assertEqual(result["records"], [expected, dict(expected, job_id="after")])
+
+    def test_job_page_limit(self):
+        jobs = self.final_jobs()
+        jobs[:] = [dict(jobs[0], id=str(i)) for i in range(101)]
+        result = self.terminal()
+        self.assertEqual((result["state"], result["reason"]), ("partial", "truncated"))
+        self.assertEqual([row["job_id"] for row in result["records"]],
+                         [str(i) for i in range(100)])
+
+    def test_traversal_call_limit(self):
+        first = self.read()
+        for _ in range(999):
+            self.assertEqual(self.read(), first)
+        exhausted = self.read(first["cursor"])
+        self.assertEqual((exhausted["state"], exhausted["reason"]), ("partial", "budget"))
+        self.assertIsNone(exhausted["cursor"])
+
     def test_missing_nested_page(self):
         del self.fixture["GET"]["/repos/r/actions/runs/old/attempts/2/jobs?page=1"]
         cursor = None
