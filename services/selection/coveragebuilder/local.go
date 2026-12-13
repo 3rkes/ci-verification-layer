@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/3rkes/ci-verification-layer/services/selection/coverageinput"
@@ -89,6 +90,29 @@ type LocalResult struct {
 }
 
 func (l Local) Read(ctx context.Context, measured Measurement, expected coverageinput.FullRun, maxAge time.Duration, limit int) LocalResult {
+	return l.read(ctx, measured, expected, maxAge, limit, l.open)
+}
+
+func (l Local) open(ref Reference, limit int) (io.ReadCloser, error) {
+	name := l.filename(ref)
+	st, err := os.Lstat(name)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > int64(limit) {
+		return nil, errLocal
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, errLocal
+	}
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		f.Close()
+		return nil, errLocal
+	}
+	return f, nil
+}
+
+// The opener seam allows an offline fixture to stall a read after a real prefix.
+func (l Local) read(ctx context.Context, measured Measurement, expected coverageinput.FullRun, maxAge time.Duration, limit int, open func(Reference, int) (io.ReadCloser, error)) LocalResult {
 	full := LocalResult{FullSuite: true}
 	ref := measured.Reference
 	fresh := func() bool {
@@ -101,20 +125,13 @@ func (l Local) Read(ctx context.Context, measured Measurement, expected coverage
 		return full
 	}
 	limit = min(limit, localBytes)
-	name := l.filename(ref)
-	st, err := os.Lstat(name)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > int64(limit) {
-		return full
-	}
-	f, err := os.Open(name)
+	f, err := open(ref, limit)
 	if err != nil {
 		return full
 	}
-	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil || !os.SameFile(st, opened) {
-		return full
-	}
+	closeReader := sync.OnceFunc(func() { _ = f.Close() })
+	stop := context.AfterFunc(ctx, closeReader)
+	defer func() { stop(); closeReader() }()
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil || len(data) > limit || sha256.Sum256(data) != ref.Digest {
 		return full
