@@ -20,3 +20,10 @@ func TestOfflineActionFixture(t *testing.T) {
 		})
 	}
 }
+
+func TestOfflineCLIHandoff(t *testing.T) {
+	cmd := exec.Command("python3", "-I", "test_cli_fixture.py", "CLIActionTest.test_cli_handoff")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("offline CLI handoff failed: %v\n%s", err, output)
+	}
+}
