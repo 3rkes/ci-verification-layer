@@ -1,0 +1,5 @@
+{
+  "name": "safetynet-terminal-fixture",
+  "private": true,
+  "scripts": { "test": "node --test terminal.test.cjs" }
+}

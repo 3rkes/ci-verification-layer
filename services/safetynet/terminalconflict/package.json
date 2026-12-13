@@ -1,0 +1,5 @@
+{
+  "name": "safetynet-terminal-conflict",
+  "private": true,
+  "scripts": { "test": "node --test conflict.test.cjs" }
+}
