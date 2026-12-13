@@ -37,13 +37,15 @@ class ActionTest(unittest.TestCase):
         return {"head": head, "decision": "decision-1", "run": "fixture-run", "attempt": "1", "terminal_full": True,
                 "events": [["fixture/selected", 1, "passed"], ["fixture/omitted", 1, "failed"]]}
 
-    def job(self, head, reports, expected, *, path=None, suite_status=0, attempt_head=None):
+    def job(self, head, reports, expected, *, path=None, suite_status=0, attempt_head=None,
+            cli_case="", cli_result=None):
         output = self.workspace / "output"
         output.write_text("")
         env = dict(os.environ, GITHUB_WORKSPACE=str(self.workspace), GITHUB_OUTPUT=str(output),
                    EXPECTED_PR_HEAD=self.pr, ATTEMPT_HEAD=attempt_head or self.git("rev-parse", "HEAD"),
                    DECISION_ID="decision-1", RUN_ID="fixture-run", RUN_ATTEMPT="1",
                    FIXTURE_HEAD=head, FIXTURE_REPORTS=reports, GITHUB_ACTION_PATH=str(ACTION),
+                   CLI_FIXTURE=cli_case,
                    PATH=path if path is not None else os.environ["PATH"])
         # Run the composite step followed by the ordinary suite, just as the example
         # workflow does. The two markers expose a silently narrowed or skipped suite.
@@ -53,12 +55,18 @@ class ActionTest(unittest.TestCase):
         job = subprocess.run(["bash", "-c",
                               action_command + ' || true\n' +
                               'exec python3 -I adapters/ci/action/fixture_suite.py'],
-                             cwd=self.workspace, env=env, capture_output=True, text=True, timeout=6)
+                             cwd=self.workspace, env=env, capture_output=True, text=True,
+                             timeout=140 if cli_case else 6)
         self.assertEqual(job.returncode, suite_status, job.stderr)
         self.assertIn("test_selected", job.stderr)
         self.assertIn("test_omitted", job.stderr)
         self.assertIn("Ran 2 tests", job.stderr)
-        self.assertEqual(json.loads(output.read_text().removeprefix("comparison=")),
+        outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        if cli_result is None:
+            self.assertNotIn("cli_fixture_result", outputs)
+        else:
+            self.assertEqual(outputs.get("cli_fixture_result"), cli_result, job.stderr)
+        self.assertEqual(json.loads(outputs["comparison"]),
                          dict(full_suite=True, comparison_complete=expected[0], observed_misses=expected[1]))
 
     def test_merge_binding_and_exit_parity(self):

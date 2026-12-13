@@ -1,5 +1,5 @@
 name: Offline shadow fixture
-description: Compare the repository-owned two-test fixture with its tested checkout.
+description: Compare the two-test fixture and exercise the repository CLI against synthetic loopback responses.
 inputs:
   head:
     description: Exact revision claimed by the fixture decision
@@ -11,10 +11,17 @@ inputs:
     description: JSON array of synthetic report deliveries in receipt order
     required: false
     default: '[]'
+  cli_fixture:
+    description: Optional synthetic CLI case (matched, unavailable, or deadline)
+    required: false
+    default: ''
 outputs:
   comparison:
-    description: Advisory JSON with completeness, observed misses and the full-suite instruction
+    description: Advisory comparison of the supplied fixture reports
     value: ${{ steps.compare.outputs.comparison }}
+  cli_fixture_result:
+    description: Diagnostic result of the synthetic CLI exercise
+    value: ${{ steps.compare.outputs.cli_fixture_result }}
 runs:
   using: composite
   steps:
@@ -28,4 +35,5 @@ runs:
         DECISION_ID: ${{ inputs.decision_id }}
         FIXTURE_HEAD: ${{ inputs.head }}
         FIXTURE_REPORTS: ${{ inputs.reports }}
-      run: python3 -I "$GITHUB_ACTION_PATH/entry.py"
+        CLI_FIXTURE: ${{ inputs.cli_fixture }}
+      run: bash "$GITHUB_ACTION_PATH/advisory.sh"
