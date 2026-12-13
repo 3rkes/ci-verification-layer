@@ -1,0 +1,66 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+// All inputs share one synthetic skipped test, decision, revision and CI run attempt.
+// Only the within-test attempt varies. observedAt comes from the trusted fixture clock.
+const failure = { attempt: 1, outcome: 'failed', observedAt: '2026-01-01T23:59:00Z' };
+const retry = { attempt: 2, outcome: 'passed', observedAt: '2026-01-02T00:02:00Z' };
+const attribution = { attempt: 1, culprit: 'fixture-change', attributedAt: '2026-01-04T12:00:00Z' };
+
+function reconcile(events, updates = []) {
+  const history = [];
+  const misses = [];
+  let incomplete = false;
+  for (const event of events) {
+    if (event.attempt === null) {
+      history.push({ ...event });
+      incomplete = true;
+      continue;
+    }
+    const prior = history.find(row => row.attempt === event.attempt);
+    if (prior) {
+      if (prior.outcome !== event.outcome || prior.observedAt !== event.observedAt) incomplete = true;
+      continue;
+    }
+    history.push({ ...event });
+    if (event.outcome === 'failed' || event.outcome === 'errored') {
+      misses.push({ ...event, culprit: null, attributedAt: null });
+    }
+  }
+  for (const update of updates) {
+    const miss = misses.find(row => row.attempt === update.attempt);
+    if (miss) {
+      miss.culprit = update.culprit;
+      miss.attributedAt = update.attributedAt;
+    }
+  }
+  return { history, misses, incomplete };
+}
+
+test('passing retry and late attribution retain the original failure and occurrence clock', () => {
+  const events = [failure, retry, failure];
+  const pending = { ...failure, culprit: null, attributedAt: null };
+  assert.deepEqual(reconcile(events).misses, [pending]);
+  assert.deepEqual(reconcile(events, [attribution]), {
+    history: [failure, retry],
+    misses: [{ ...failure, ...attribution }],
+    incomplete: false
+  });
+});
+
+test('unknown attempt stays explicit through reconciliation and cannot acquire attribution', () => {
+  const unknown = { ...retry, attempt: null };
+  const result = reconcile([failure, unknown, retry], [attribution, { ...attribution, attempt: null }]);
+  assert.deepEqual(result.history, [failure, unknown, retry]);
+  assert.deepEqual(result.misses, [{ ...failure, ...attribution }]);
+  assert.equal(result.incomplete, true);
+});
+
+test('conflicting redelivery cannot replace an earlier failure or remove later attempts', () => {
+  const later = { ...retry, attempt: 3, outcome: 'errored', observedAt: '2026-01-02T00:04:00Z' };
+  const conflict = { ...retry, attempt: 1 };
+  const result = reconcile([failure, retry, later, conflict], [attribution]);
+  assert.deepEqual(result.history, [failure, retry, later]);
+  assert.deepEqual(result.misses, [{ ...failure, ...attribution }, { ...later, culprit: null, attributedAt: null }]);
+  assert.equal(result.incomplete, true);
+});
