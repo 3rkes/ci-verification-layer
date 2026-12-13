@@ -1,0 +1,39 @@
+[
+  {
+    "Change": {
+      "Repo": "example/widgets",
+      "PR": "17",
+      "BaseSHA": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "HeadSHA": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "Number": 1,
+    "More": true,
+    "Truncated": false,
+    "Total": 2,
+    "Files": [
+      {
+        "status": "removed",
+        "filename": "legacy.go"
+      }
+    ]
+  },
+  {
+    "Change": {
+      "Repo": "example/widgets",
+      "PR": "17",
+      "BaseSHA": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "HeadSHA": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "Number": 2,
+    "More": false,
+    "Truncated": false,
+    "Total": 2,
+    "Files": [
+      {
+        "status": "renamed",
+        "filename": "new.go",
+        "previous_filename": "old.go"
+      }
+    ]
+  }
+]
