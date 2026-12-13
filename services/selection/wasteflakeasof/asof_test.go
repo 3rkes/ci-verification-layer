@@ -38,12 +38,17 @@ func capture(at time.Time, runs []attempt, evidence []revision) []row {
 		label := "unknown"
 		var latest time.Time
 		for _, rev := range evidence {
-			if rev.id == run.id && !rev.available.After(at) && rev.available.After(latest) {
-				latest = rev.available
+			if rev.id != run.id || rev.available.After(at) || rev.available.Before(latest) {
+				continue
+			}
+			candidate := "unknown"
+			if at.Before(rev.expires) {
+				candidate = rev.label
+			}
+			if rev.available.After(latest) {
+				latest, label = rev.available, candidate
+			} else if candidate != label {
 				label = "unknown"
-				if at.Before(rev.expires) {
-					label = rev.label
-				}
 			}
 		}
 		rows = append(rows, row{run, label})
@@ -64,6 +69,8 @@ func TestClassificationAtCapture(t *testing.T) {
 		{retry, at.Add(-time.Hour), "passed", &zero},
 	}
 	valid := revision{failed, at.Add(-time.Minute), at.Add(time.Hour), "flaky"}
+	older := revision{failed, at.Add(-2 * time.Minute), valid.expires, "non-flaky"}
+	contradiction := revision{failed, valid.available, valid.expires, "non-flaky"}
 	later := revision{failed, at.Add(time.Minute), valid.expires, "non-flaky"}
 	stale := revision{failed, at.Add(-time.Hour), at, "flaky"}
 	other := revision{foreign, valid.available, valid.expires, "flaky"}
@@ -77,6 +84,10 @@ func TestClassificationAtCapture(t *testing.T) {
 		{"late only", at, []revision{later}, "unknown"},
 		{"expired", at, []revision{stale}, "unknown"},
 		{"foreign repository", at, []revision{other}, "unknown"},
+		{"older valid alone", at, []revision{older}, "non-flaky"},
+		{"latest labels conflict", at, []revision{older, valid, contradiction}, "unknown"},
+		{"latest labels conflict reversed", at, []revision{contradiction, valid, older}, "unknown"},
+		{"same value redelivered", at, []revision{valid, older, valid}, "flaky"},
 		{"in scope", at, []revision{valid}, "flaky"},
 		{"older report after correction", at, []revision{later, valid}, "flaky"},
 		{"new report at correction", later.available, []revision{later, valid}, "non-flaky"},
