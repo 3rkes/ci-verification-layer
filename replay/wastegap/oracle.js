@@ -20,6 +20,14 @@ function inspect(search, reasons) {
   return jobs;
 }
 
+function executionKey(row) {
+  return JSON.stringify([row.run, row.attempt, row.job]);
+}
+
+function inWindow(start, from, to) {
+  return Number.isSafeInteger(start) && start >= from && start < to;
+}
+
 export function summarize(fixture) {
   const { from, to, search, partitions, retentionKnown } = fixture;
   const roster = new Set();
@@ -27,6 +35,8 @@ export function summarize(fixture) {
   if (!retentionKnown) roster.add('retention-unknown');
   const jobs = inspect(search, roster);
   if (jobs.length >= 1000) {
+    const broadMembers = jobs.filter(row => inWindow(row.start, from, to));
+    const partitionMembers = new Set();
     let coveredUntil = from;
     let exhaustive = true;
     for (const part of [...partitions].sort((a, b) => a.from - b.from)) {
@@ -35,14 +45,21 @@ export function summarize(fixture) {
       if (part.from !== coveredUntil || part.to <= part.from ||
           rows.length >= 1000 || gaps.size) exhaustive = false;
       coveredUntil = part.to;
+      for (const row of rows) {
+        if (inWindow(row.start, part.from, part.to)) partitionMembers.add(executionKey(row));
+        else roster.add('invalid-partition-start');
+      }
       jobs.push(...rows);
     }
     if (!exhaustive || coveredUntil !== to) roster.add('search-result-cap');
+    else if (broadMembers.some(row => !partitionMembers.has(executionKey(row)))) {
+      roster.add('missing-partition-member');
+    }
   }
 
   const executions = new Map();
   for (const row of jobs) {
-    const key = JSON.stringify([row.run, row.attempt, row.job]);
+    const key = executionKey(row);
     if (!executions.has(key)) executions.set(key, { starts: new Set(), durations: new Set() });
     const entry = executions.get(key);
     if (Number.isSafeInteger(row.start)) entry.starts.add(row.start);

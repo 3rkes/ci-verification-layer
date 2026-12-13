@@ -85,3 +85,32 @@ test('terminal 1000-result search requires independently exhaustive sub-cap part
   f.partitions.pop();
   assert.deepEqual(summarize(f).cohortReasons, ['search-result-cap']);
 });
+
+function partitionControl() {
+  const rows = Array.from({ length: 1000 }, (_, i) => row(i, 1, i < 500 ? 10 : 15));
+  return { ...synthetic(), search: search(rows), partitions: [
+    { from: 10, to: 15, search: search(rows.slice(0, 500)) },
+    { from: 15, to: 20, search: search(rows.slice(500)) }
+  ] };
+}
+
+test('a partition cannot certify a row at its exclusive end or with unknown start', () => {
+  for (const start of [15, null]) {
+    const f = partitionControl();
+    // A valid delivery also exists: the malformed copy alone invalidates coverage.
+    f.partitions[0].search.pages.first.jobs.push(row(500, 1, start));
+    const result = summarize(f);
+    assert.deepEqual(result.cohortReasons, ['invalid-partition-start']);
+    assert.deepEqual([result.measured, result.observedSeconds, result.fullSeconds], [1000, 1000, null]);
+  }
+});
+
+test('broad-only known execution contradicts an otherwise exhaustive partition roster', () => {
+  const f = partitionControl();
+  assert.equal(summarize(f).fullSeconds, 1000);
+  f.partitions[1].search.pages.first.jobs.shift();
+  const result = summarize(f);
+  assert.deepEqual(result.cohortReasons, ['missing-partition-member']);
+  assert.deepEqual([result.known, result.measured, result.observedSeconds, result.fullSeconds],
+    [1000, 1000, 1000, null]);
+});
