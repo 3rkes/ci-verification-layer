@@ -1,0 +1,4 @@
+{
+  "clickhouse": {"online": false, "evidence": null},
+  "object_storage": {"online": true, "evidence": null}
+}
