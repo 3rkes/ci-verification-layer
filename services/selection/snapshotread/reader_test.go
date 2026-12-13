@@ -36,6 +36,8 @@ func TestFailures(t *testing.T) {
 		{"repo", func(f *Fixture) { f.Evidence.Repo += "x" }, Invalid},
 		{"head", func(f *Fixture) { f.Evidence.Head = strings.Repeat("b", 40) }, Invalid},
 		{"runner", func(f *Fixture) { f.Evidence.Runner = "jest" }, Invalid},
+		{"run", func(f *Fixture) { f.Evidence.Run += "x" }, Invalid},
+		{"attempt", func(f *Fixture) { f.Evidence.Attempt += "x" }, Invalid},
 		{"inventory", func(f *Fixture) { f.Evidence.InventoryID += "x" }, Invalid},
 		{"membership", func(f *Fixture) { f.Evidence.Tests = f.Evidence.Tests[:1] }, Invalid},
 		{"unknown", func(f *Fixture) { f.Evidence.Tests[0].Coverage = nil }, Invalid},
@@ -60,11 +62,33 @@ func check(t *testing.T, r Result, w Reason) {
 	}
 }
 
-// Move the reported deadline into the past after admission to model a late
-// success before the context timer has delivered its notification.
-type delayed struct{ context.Context }
+// fixedDeadline models a deadline whose cancellation notification is still pending.
+type fixedDeadline struct {
+	context.Context
+	at time.Time
+}
 
-func (d delayed) Deadline() (time.Time, bool) { return time.Now().Add(5 * time.Millisecond), true }
+func (c fixedDeadline) Deadline() (time.Time, bool) { return c.at, true }
+
+func TestLateSuccess(t *testing.T) {
+	w, f := fixtures()
+	start := f.MeasuredAt.Add(time.Minute)
+	ctx := fixedDeadline{context.Background(), start.Add(time.Second)}
+	source := ready(f)
+	// Admission sees the fixture queued. Receiving it advances the synthetic
+	// clock to the deadline, where the matching fixture is still fresh.
+	now := func() time.Time {
+		if len(source) == 1 {
+			return start
+		}
+		return ctx.at
+	}
+	check(t, read(ctx, w, source, now), Late)
+	if len(source) != 0 {
+		t.Fatal("fixture was not consumed")
+	}
+}
+
 func TestDeadlineAndAbsence(t *testing.T) {
 	w, f := fixtures()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -73,11 +97,6 @@ func TestDeadlineAndAbsence(t *testing.T) {
 	close(c)
 	check(t, Read(ctx, w, c), Missing)
 	check(t, Read(context.Background(), w, ready(f)), Invalid)
-	unbuffered := make(chan Fixture)
-	check(t, Read(delayed{ctx}, w, func() chan Fixture {
-		go func() { time.Sleep(20 * time.Millisecond); unbuffered <- f }()
-		return unbuffered
-	}()), Late)
 	short, stop := context.WithTimeout(ctx, time.Millisecond)
 	defer stop()
 	check(t, Read(short, w, make(chan Fixture)), Late)

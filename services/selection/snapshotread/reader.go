@@ -83,18 +83,22 @@ func validate(w Expected, f Fixture, now time.Time) Result {
 // Read consumes a single value from a trusted in-process fixture producer.
 // The context carries the original request deadline; it is never restarted.
 func Read(ctx context.Context, want Expected, source <-chan Fixture) Result {
+	return read(ctx, want, source, time.Now)
+}
+
+func read(ctx context.Context, want Expected, source <-chan Fixture, now func() time.Time) Result {
 	if ctx == nil {
 		return Result{Reason: Invalid}
 	}
 	deadline, ok := ctx.Deadline()
-	if !ok || time.Until(deadline) > 3*time.Second {
+	if !ok || deadline.Sub(now()) > 3*time.Second {
 		return Result{Reason: Invalid}
 	}
 	status := func() Reason {
 		if ctx.Err() == context.Canceled {
 			return Canceled
 		}
-		if ctx.Err() != nil || !time.Now().Before(deadline) {
+		if ctx.Err() != nil || !now().Before(deadline) {
 			return Late
 		}
 		return ""
@@ -110,7 +114,7 @@ func Read(ctx context.Context, want Expected, source <-chan Fixture) Result {
 	case <-ctx.Done():
 	case f, ok := <-source:
 		if ok {
-			result = validate(want, f, time.Now())
+			result = validate(want, f, now())
 		} else {
 			result.Reason = Missing
 		}
