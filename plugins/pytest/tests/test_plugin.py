@@ -305,3 +305,78 @@ def test_partial_mapping_keeps_only_approved_observations(project, tmp_path):
     assert result.returncode == 1
     event, = events(output)
     assert event["test_id"] == TOKENS["left"]
+
+
+def test_catalog_binding_in_a_native_shadow_run(project, tmp_path):
+    # A caller-owned snapshot and permanent registrations, independent of collection order.
+    selected_id, omitted_id = TOKENS["left"], TOKENS["flaky"]
+    private = f"test_cases.py::test_case[{CANARY}]"
+    ordinary = "test_cases.py::test_pass"
+    catalog = {selected_id: private, omitted_id: ordinary}
+    (project / "test_sample.py").unlink()
+    (project / "test_cases.py").write_text(f"""
+import pytest
+
+@pytest.mark.parametrize("value", ["{CANARY}"])
+def test_case(value):
+    assert value
+
+def test_pass():
+    assert False, "synthetic omitted failure"
+""")
+    mapping = id_map()
+    mapping["entries"] = [dict(native_id=native, test_id=alias)
+                          for alias, native in catalog.items()]
+    (tmp_path / "private-map.json").write_text(json.dumps(mapping))
+    discovered = run(project, None, "-p", "no:ci_verification", "--collect-only")
+    assert discovered.returncode == 0
+    native_ids = [line for line in discovered.stdout.splitlines() if "::" in line]
+    snapshot = "registered-snapshot"
+    request = dict(CONTRACT["example"]("request"), repo="fixture", head_sha="1" * 40,
+                   inventory_id=snapshot, inventory=[selected_id, omitted_id])
+    decision = dict(CONTRACT["example"]("selection"), repo="fixture", head_sha="1" * 40,
+                    inventory_id=snapshot)
+    decision["selected"][0]["test_id"] = selected_id
+    decision["skipped"][0]["test_id"] = omitted_id
+
+    def resolve(collected, trusted_snapshot):
+        if (trusted_snapshot != request["inventory_id"]
+                or sorted(collected) != sorted(catalog.values())):
+            return None
+        selected = CONTRACT["subset_or_full"](request, lambda: decision, lambda: 1, 0.9)
+        return [catalog[item["test_id"]] for item in selected] if selected else None
+
+    assert resolve(native_ids, "previous-snapshot") is None
+    assert resolve(native_ids[:1], snapshot) is None
+    selectors = resolve(native_ids, snapshot)
+    assert selectors == [private]
+    subset = tmp_path / "subset"
+    assert run(project, subset, *selectors).returncode == 0
+    assert [event["test_id"] for event in events(subset)] == [selected_id]
+
+    output = tmp_path / "shadow"
+    baseline = run(project, None, "-p", "no:ci_verification")
+    result = run(project, output, full=True)
+    assert result.returncode == baseline.returncode == 1
+    assert all("1 failed, 1 passed" in r.stdout for r in (result, baseline))
+    observed = events(output)
+    assert {e["test_id"]: e["result"] for e in observed} == {
+        selected_id: "passed", omitted_id: "failed"}
+    bindings = {("fixture", "opaque-run", "a"): ("decision-7", 17, "1" * 40, "pytest")}
+    consumer = CONTRACT["MissComparison"](bindings)
+    # Simulate loss of the selected case's observation after a full native run.
+    delivered = [e for e in observed if e["test_id"] == omitted_id]
+    for event in delivered:
+        consumer.observe(decision, 17, event)
+    expected_attempts = {(selected_id, 1), (omitted_id, 1)}
+    consumer.incomplete = {(e["test_id"], e["test_attempt"]) for e in delivered} != expected_attempts
+    with pytest.raises(CONTRACT["IncompleteEvidence"]):
+        consumer.count()
+    miss, = consumer.misses.values()
+    assert miss["test_id"] == omitted_id
+    exported = json.dumps([request, decision, miss])
+    for folder in (subset, output):
+        for path in folder.iterdir():
+            exported += path.name + path.read_text()
+    for marker in (CANARY, private, ordinary):
+        assert marker not in exported
