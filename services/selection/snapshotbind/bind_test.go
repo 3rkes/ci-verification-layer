@@ -13,7 +13,7 @@ import (
 )
 
 func TestTrustedSnapshotBinding(t *testing.T) {
-	for _, name := range []string{"measured-empty", "missing", "duplicate", "wrong-repo", "wrong-head", "wrong-runner", "wrong-inventory-id", "same-size-inventory", "duplicate-inventory", "revoked", "stale", "exact-expiry", "one-nanosecond-inside", "nil-clock", "zero-clock", "exact-expiry-during-read", "future", "missing-run", "missing-attempt", "missing-digest", "missing-time", "deadline", "cancel-during-read", "expires-during-read", "changed-bytes", "wrong-run", "wrong-attempt", "wrong-measurement", "wrong-payload-head", "unknown-row", "duplicate-row", "unmeasured"} {
+	for _, name := range []string{"measured-empty", "missing", "duplicate", "wrong-repo", "wrong-head", "wrong-runner", "wrong-inventory-id", "same-size-inventory", "duplicate-inventory", "duplicate-request-inventory", "revoked", "stale", "exact-expiry", "one-nanosecond-inside", "nil-clock", "zero-clock", "exact-expiry-during-read", "future", "missing-run", "missing-attempt", "missing-digest", "missing-time", "deadline", "cancel-during-read", "expires-during-read", "changed-bytes", "wrong-run", "wrong-attempt", "wrong-measurement", "wrong-payload-head", "unknown-row", "duplicate-row", "unmeasured"} {
 		t.Run(name, func(t *testing.T) {
 			clock := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 			req := httpapi.Request{Binding: httpapi.Binding{Version: "selection.v1", Repo: "team/toy", BaseSHA: strings.Repeat("a", 40), HeadSHA: strings.Repeat("b", 40), Runner: "go", InventoryID: "suite"}, Inventory: []string{"covered", "empty"}}
@@ -62,6 +62,9 @@ func TestTrustedSnapshotBinding(t *testing.T) {
 				records[0].Inventory = []string{"empty", "other"}
 			case "duplicate-inventory":
 				records[0].Inventory = []string{"empty", "empty"}
+			case "duplicate-request-inventory":
+				req.Inventory = []string{"covered", "covered"}
+				records[0].Inventory = []string{"covered", "empty"}
 			case "revoked":
 				records[0].Revoked = true
 			case "exact-expiry":
@@ -122,6 +125,9 @@ func TestTrustedSnapshotBinding(t *testing.T) {
 			d := got.Fallback
 			if d == nil || !d.FullSuite || d.Binding != req.Binding || len(d.Selected) != 0 || len(d.Skipped) != 0 || d.FallbackReason == "" || got.Rows != nil {
 				t.Fatalf("unsafe fallback: %+v", got)
+			}
+			if name == "duplicate-request-inventory" && d.FallbackReason != "missing_evidence" {
+				t.Fatalf("wrong inventory fallback: %s", d.FallbackReason)
 			}
 			if (name == "deadline" || name == "cancel-during-read") && d.FallbackReason != "timeout" {
 				t.Fatalf("wrong deadline reason: %s", d.FallbackReason)
