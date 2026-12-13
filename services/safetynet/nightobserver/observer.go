@@ -58,7 +58,7 @@ type Observer struct {
 
 func New(target adapter.Target, inventory adapter.Inventory, selected []string) (*Observer, error) {
 	d := inventory.Decision
-	if target.Repo == "" || target.HeadSHA == "" || target.WorkflowID == "" || target.Runner == "" || target.Start.IsZero() || !target.Start.Before(target.End) || target.Repo != d.Change.Repo || target.HeadSHA != d.Change.HeadSHA || target.Runner != d.Runner || d.Change.PR == "" || d.Change.BaseSHA == "" || d.DecisionID == "" || d.InventoryID == "" || inventory.TestIDs == nil || selected == nil {
+	if target.Repo == "" || target.HeadSHA == "" || target.WorkflowID == "" || target.Runner == "" || target.Start.IsZero() || !target.Start.Before(target.End) || target.Repo != d.Change.Repo || target.HeadSHA != d.Change.HeadSHA || target.Runner != d.Runner || d.Change.PR == "" || d.Change.BaseSHA == "" || d.DecisionID == "" || d.InventoryID == "" || len(inventory.TestIDs) == 0 || selected == nil {
 		return nil, errors.New("unbound target, inventory or selection")
 	}
 	target.Start = target.Start.UTC()
@@ -81,7 +81,44 @@ func New(target adapter.Target, inventory adapter.Inventory, selected []string) 
 	return &Observer{target: target, inventory: inventory, selected: membership, events: make(map[Miss]event)}, nil
 }
 
-func (o *Observer) Poll(ctx context.Context, r Reader) (Receipt, error) {
+// Occurrence identifies a test execution within one fixed run attempt.
+type Occurrence struct {
+	TestID      string
+	TestAttempt uint64
+}
+
+// Terminal is independent full-suite completion evidence supplied by the fixture.
+// Occurrences come from the completion record, never from the delivered events.
+type Terminal struct {
+	Target      adapter.Target
+	Decision    adapter.Decision
+	Attempt     adapter.Attempt
+	Occurrences []Occurrence
+}
+
+func (o *Observer) terminalMatches(records []Terminal, a adapter.Attempt, seen map[Miss]bool) bool {
+	var matched bool
+	for _, record := range records {
+		if record.Target != o.target || record.Decision != o.inventory.Decision || record.Attempt != a {
+			continue
+		}
+		if len(record.Occurrences) != len(seen) {
+			return false
+		}
+		inventory := make(map[Miss]bool, len(record.Occurrences))
+		for _, occ := range record.Occurrences {
+			key := Miss{a, occ.TestID, occ.TestAttempt}
+			if inventory[key] || !seen[key] {
+				return false
+			}
+			inventory[key] = true
+		}
+		matched = true
+	}
+	return matched
+}
+
+func (o *Observer) Poll(ctx context.Context, r Reader, terminals ...Terminal) (Receipt, error) {
 	obs, err := r.ObserveFullRun(ctx, o.target)
 	complete := err == nil && len(obs.Attempts) > 0
 	var current []adapter.Attempt
@@ -143,7 +180,7 @@ func (o *Observer) Poll(ctx context.Context, r Reader) (Receipt, error) {
 				complete = false
 			}
 		}
-		complete = complete && results.DeliveryComplete && results.Complete && len(executed) == len(o.selected)
+		complete = complete && results.DeliveryComplete && results.Complete && len(executed) == len(o.selected) && o.terminalMatches(terminals, a, seen)
 	}
 	receipt := Receipt{Candidates: slices.Clone(o.candidates), ObservedMisses: slices.Clone(o.misses)}
 	err = errors.Join(err, ctx.Err())

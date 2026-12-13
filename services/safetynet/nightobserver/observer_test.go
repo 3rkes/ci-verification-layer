@@ -20,11 +20,12 @@ type run struct {
 	results   adapter.Results
 }
 type fake struct {
-	t      *testing.T
-	target adapter.Target
-	inv    adapter.Inventory
-	runs   []run
-	err    error
+	terminals []Terminal
+	t         *testing.T
+	target    adapter.Target
+	inv       adapter.Inventory
+	runs      []run
+	err       error
 }
 
 func (f *fake) ObserveFullRun(_ context.Context, target adapter.Target) (adapter.Observation, error) {
@@ -76,11 +77,14 @@ func row(a adapter.Attempt, id string, n int, outcome string) json.RawMessage {
 }
 func check(t *testing.T, o *Observer, f *fake, candidates, misses int, final bool) Receipt {
 	t.Helper()
-	r, err := o.Poll(context.Background(), f)
+	r, err := o.Poll(context.Background(), f, f.terminals...)
 	if !errors.Is(err, f.err) || len(r.Candidates) != candidates || len(r.ObservedMisses) != misses || (r.FinalMisses != nil) != final || final && *r.FinalMisses != misses {
 		t.Fatalf("receipt %+v, error %v", r, err)
 	}
 	return r
+}
+func (f *fake) fixed(a adapter.Attempt, occurrences ...Occurrence) Terminal {
+	return Terminal{f.target, f.inv.Decision, a, occurrences}
 }
 func TestWindowAndLateAmbiguity(t *testing.T) {
 	o, f, v := fixture(t)
@@ -106,6 +110,7 @@ func TestWindowAndLateAmbiguity(t *testing.T) {
 	}
 	check(t, o, f, 0, 0, false)
 	v.results.Events = []json.RawMessage{row(v.a, "omitted", 1, "failed"), row(v.a, "omitted", 2, "error"), row(v.a, "omitted", 3, "passed"), row(v.a, "selected", 1, "failed")}
+	f.terminals = []Terminal{f.fixed(v.a, Occurrence{"omitted", 1}, Occurrence{"omitted", 2}, Occurrence{"omitted", 3}, Occurrence{"selected", 1})}
 	f.runs = []run{v, v}
 	receipt := check(t, o, f, 1, 2, true)
 	if receipt.ObservedMisses[0] != (Miss{v.a, "omitted", 1}) || receipt.ObservedMisses[1] != (Miss{v.a, "omitted", 2}) {
@@ -127,6 +132,7 @@ func TestPartiallyWrongScope(t *testing.T) {
 	for _, field := range []string{"repo", "head_sha", "runner", "run_id", "run_attempt_id", "test_id"} {
 		t.Run(field, func(t *testing.T) {
 			o, f, v := fixture(t)
+			f.terminals = []Terminal{f.fixed(v.a, Occurrence{"selected", 1}, Occurrence{"omitted", 1})}
 			var foreign map[string]any
 			if err := json.Unmarshal(row(v.a, "omitted", 2, "failed"), &foreign); err != nil {
 				t.Fatal(err)
@@ -150,6 +156,7 @@ func TestIncompleteRetriesAndZero(t *testing.T) {
 	v.results.Events = []json.RawMessage{row(v.a, "selected", 1, "failed"), row(v.a, "omitted", 1, "skipped")}
 	f.runs = []run{v}
 	check(t, o, f, 1, 0, false)
+	f.terminals = []Terminal{f.fixed(v.a, Occurrence{"selected", 1}, Occurrence{"omitted", 1}, Occurrence{"omitted", 2})}
 	v.results.Events = append(v.results.Events, row(v.a, "omitted", 2, "passed"))
 	f.runs = []run{v}
 	check(t, o, f, 1, 0, true)
@@ -163,4 +170,51 @@ func TestIncompleteRetriesAndZero(t *testing.T) {
 	v.results.Events = append(v.results.Events, row(v.a, "omitted", 2, "failed"))
 	f.runs = []run{v}
 	check(t, o, f, 1, 1, false)
+}
+
+func TestFixedAttemptAndWindowComposition(t *testing.T) {
+	o, f, a := fixture(t)
+	terminal := f.fixed(a.a, Occurrence{"omitted", 1}, Occurrence{"omitted", 2}, Occurrence{"selected", 1})
+	f.terminals = []Terminal{terminal}
+	// Both tests pass, but independent completion lists an earlier omitted attempt.
+	a.results.Events = []json.RawMessage{row(a.a, "omitted", 2, "passed"), row(a.a, "selected", 1, "passed")}
+	f.runs = []run{a}
+	check(t, o, f, 1, 0, false)
+	failure := row(a.a, "omitted", 1, "failed")
+	a.results.Events = append(a.results.Events, failure, failure)
+	f.runs = []run{a}
+	f.terminals = nil
+	check(t, o, f, 1, 1, false)
+	wrong := terminal
+	wrong.Target.Start = wrong.Target.Start.Add(time.Minute)
+	f.terminals = []Terminal{wrong}
+	check(t, o, f, 1, 1, false)
+	wrong = terminal
+	wrong.Attempt.RunAttemptID = "other"
+	f.terminals = []Terminal{wrong}
+	check(t, o, f, 1, 1, false)
+	wrong = terminal
+	wrong.Decision.InventoryID = "other"
+	f.terminals = []Terminal{wrong}
+	check(t, o, f, 1, 1, false)
+	wrong = terminal
+	wrong.Occurrences = wrong.Occurrences[:2]
+	f.terminals = []Terminal{wrong, terminal}
+	check(t, o, f, 1, 1, false)
+	f.terminals = []Terminal{terminal}
+	expected := Miss{a.a, "omitted", 1}
+	if r := check(t, o, f, 1, 1, true); r.ObservedMisses[0] != expected {
+		t.Fatal(r)
+	}
+	foreign := a
+	foreign.a.HeadSHA = strings.Repeat("c", 40)
+	f.runs = []run{foreign, a}
+	check(t, o, f, 1, 1, true)
+	b := a
+	b.a.RunAttemptID = "two"
+	b.results = adapter.Results{Attempt: b.a}
+	f.runs = []run{a, b}
+	if r := check(t, o, f, 2, 1, false); r.ObservedMisses[0] != expected {
+		t.Fatal(r)
+	}
 }
