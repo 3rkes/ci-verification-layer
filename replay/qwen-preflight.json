@@ -1,0 +1,61 @@
+{
+  "captured_utc": "2026-12-13T00:18:58.219353+00:00",
+  "repo": "QwenLM/qwen-code",
+  "pr": 20157,
+  "merged": true,
+  "pr_head": "c32fddc18e7eed896f42f27e1ee8ab79a1fedf2f",
+  "run": {
+    "id": 48996547384,
+    "workflow_id": 176254679,
+    "path": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "head_sha": "c32fddc18e7eed896f42f27e1ee8ab79a1fedf2f",
+    "run_attempt": 1,
+    "status": "completed"
+  },
+  "event_prs": [],
+  "referenced_workflows": [],
+  "artifacts": [
+    {
+      "name": "test-results-fork-22.x-ubuntu-latest-shard-2",
+      "id": 16629827203,
+      "size_in_bytes": 2457415,
+      "digest": "sha256:bf1ab43618916625942df4bdb1edc1d4a494ce6722cca54bb6cba0ceea256151",
+      "expired": false,
+      "expires_at": "2026-12-19T17:37:38Z"
+    },
+    {
+      "name": "test-results-fork-22.x-ubuntu-latest-shard-1",
+      "id": 16629590998,
+      "size_in_bytes": 2078673,
+      "digest": "sha256:532ec9b746c897a95acedd9d07e113685ead463ed6ffbf65fed9d460657bf24c",
+      "expired": false,
+      "expires_at": "2026-12-19T17:28:04Z"
+    }
+  ],
+  "check_suite": 132459054076,
+  "event_base_sha": null,
+  "event_base_evidence": "Run, attempt and check suite returned empty associated-PR lists. Public event pages 1\u20133 yielded no matching PR event with its base SHA. Neither today's base nor the squash-merge parent establishes the triggering event base.",
+  "workflow_blobs": {
+    "pr_head": "a84358e7fc0da1b27f3334f7c6c9bfb2c03d8464",
+    "later_merged_revision": "c3ed6f2d68da3f768456ebd8d54c7c6bd6d39a65",
+    "executed_workflow_sha": null
+  },
+  "build_job": 150705757032,
+  "built_tree_artifact": {
+    "id": 16627596171,
+    "published_digest": "sha256:49513fc57a6d8396b480fec858f9f156d5227b79b87f18e8602a984b9095ce39"
+  },
+  "shard_producer_jobs": {
+    "1": 150713615537,
+    "2": 150713615551
+  },
+  "verified": "Attempt 1 lists successful checkout and expected-head verification steps for the build and both shard jobs. The build archived and uploaded a tree; both shards downloaded and unpacked a tree and uploaded results. The run artifact list names both result archives.",
+  "inferred": "The PR-head workflow selects the event PR head for build and shard checkout, builds a shared tree, and feeds both shards from the named run artifact. Shard upload names and job steps match. Artifact metadata gives run-level identity; job attribution follows the workflow and matrix.",
+  "unknown": "Exact runtime workflow revision and actual built tree provenance are unverified. A successful includes-head check does not attest tree equality. The workflow can retry tests/workspaces and collects final package/integration JUnit paths, tolerating missing files. Whether reruns occurred or retained original failed trials is unknown. Both shards are necessary for the Linux unit lane; neither independent inventory nor actual member count is published in this metadata.",
+  "needed": "Event-bound base and executed workflow SHA, an attestation linking the built tree digest to the exact head, and one supported complete report with independent inventories for both shards and immutable per-trial outcomes/durations including initial failures.",
+  "candidate_pr_preflights": 1,
+  "additional_survey_prs": 0,
+  "eligible_added": 0,
+  "archive_bytes_received": 0
+}
