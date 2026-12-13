@@ -42,6 +42,39 @@ func TestFixturePages(t *testing.T) {
 		t.Fatalf("diff %v reads %v error %v", d, requests, err)
 	}
 }
+func TestDuplicatePageMembers(t *testing.T) {
+	for _, tc := range []struct{ key, prefix string }{
+		{"Change", `"Change":{},`},
+		{"Repo", `"R\u0065po":"elsewhere",`},
+		{"HeadSHA", `"headsha":"stale",`},
+		{"Number", `"Number":1,`},
+		{"More", `"M\u006fre":true,`},
+		{"Truncated", `"Truncated":true,`},
+		{"Total", `"Total":0,`},
+		{"Files", `"Files":[],`},
+		{"status", `"status":"removed",`},
+		{"filename", `"file\u006eame":"other.go",`},
+		{"previous_filename", `"previous_filename":"other.go",`},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			tr, c := fixture(t)
+			key := `"` + tc.key + `":`
+			raw := strings.Replace(string(tr.Pages[1]), key, tc.prefix+key, 1)
+			if raw == string(tr.Pages[1]) || !json.Valid([]byte(raw)) {
+				t.Fatal("fixture mutation did not produce the intended JSON")
+			}
+			tr.Pages[1] = json.RawMessage(raw)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			d, err := tr.ReadDiff(ctx, c)
+			var unusable *UnusableError
+			if !errors.As(err, &unusable) || d.Complete || d.Files != nil {
+				t.Fatalf("accepted ambiguous page: %+v %v", d, err)
+			}
+		})
+	}
+}
+
 func TestUnusablePage(t *testing.T) {
 	for name, mutate := range map[string]func(*page){
 		"repo":                  func(p *page) { p.Change.Repo = "other" },

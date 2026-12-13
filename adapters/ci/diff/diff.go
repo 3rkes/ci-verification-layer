@@ -2,6 +2,7 @@
 package diff
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -43,12 +44,66 @@ type FixtureTransport struct {
 	AfterRead func(context.Context, a.Change, int)
 }
 
+// checkMembers matches keys the same way encoding/json matches struct fields.
+// Token decodes escapes before comparison. Unknown fields remain ignored.
+func checkMembers(raw json.RawMessage, names ...string) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	open, err := d.Token()
+	if err != nil || open != json.Delim('{') {
+		return fmt.Errorf("expected page metadata object")
+	}
+	seen := make(map[string]bool)
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if strings.EqualFold(key.(string), name) {
+				if seen[name] {
+					return fmt.Errorf("repeated %s member", name)
+				}
+				seen[name] = true
+				break
+			}
+		}
+		var value json.RawMessage
+		if err := d.Decode(&value); err != nil {
+			return err
+		}
+	}
+	_, err = d.Token()
+	return err
+}
+
+func decodePage(raw json.RawMessage, p *page) error {
+	if err := checkMembers(raw, "Change", "Number", "More", "Truncated", "Total", "Files"); err != nil {
+		return err
+	}
+	var fields struct {
+		Change json.RawMessage
+		Files  []json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	if err := checkMembers(fields.Change, "Repo", "PR", "BaseSHA", "HeadSHA"); err != nil {
+		return err
+	}
+	for _, f := range fields.Files {
+		if err := checkMembers(f, "status", "filename", "previous_filename"); err != nil {
+			return err
+		}
+	}
+	return json.Unmarshal(raw, p)
+}
+
 func (t FixtureTransport) read(ctx context.Context, c a.Change, number int) (page, error) {
 	var p page
 	if number > len(t.Pages) {
 		return p, fmt.Errorf("missing page %d", number)
 	}
-	err := json.Unmarshal(t.Pages[number-1], &p)
+	err := decodePage(t.Pages[number-1], &p)
 	if t.AfterRead != nil {
 		t.AfterRead(ctx, c, number)
 	}
