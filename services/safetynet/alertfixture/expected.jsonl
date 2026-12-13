@@ -1,0 +1,3 @@
+{"attempt": 1, "attribution": "resolved", "culprit_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "kind": "confirmed_miss", "run": "night-1", "test": "synthetic/test_total", "tested_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"attempt": 2, "attribution": "pending", "culprit_sha": null, "kind": "confirmed_miss", "run": "night-1", "test": "synthetic/test_total", "tested_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"evidence": "overdue", "kind": "missing_night", "misses": null, "night": "2026-01-02"}
