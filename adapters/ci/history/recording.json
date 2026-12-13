@@ -1,0 +1,110 @@
+{
+  "repo_id": "r",
+  "repository_wide": true,
+  "retention_known": true,
+  "GET": {
+    "/repos/r/actions/runs?page=1": [
+      {
+        "status": 200,
+        "body": {
+          "workflow_runs": []
+        },
+        "next_page": "2"
+      }
+    ],
+    "/repos/r/actions/runs?page=2": [
+      {
+        "status": 200,
+        "body": {
+          "workflow_runs": [
+            {
+              "id": "old",
+              "workflow_id": "w",
+              "run_attempt": 2,
+              "created_at": "2026-10-20T00:00:00Z"
+            }
+          ]
+        },
+        "next_page": null
+      }
+    ],
+    "/repos/r/actions/runs/old/attempts/1/jobs?page=1": [
+      {
+        "status": 200,
+        "body": {
+          "jobs": [
+            {
+              "id": "build",
+              "status": "completed",
+              "started_at": "2026-11-01T00:00:00Z",
+              "completed_at": "2026-11-01T00:01:01Z",
+              "runner_category": "linux"
+            }
+          ]
+        },
+        "next_page": "2"
+      }
+    ],
+    "/repos/r/actions/runs/old/attempts/1/jobs?page=2": [
+      {
+        "status": 429,
+        "headers": {
+          "Retry-After": "9"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "jobs": [
+            {
+              "id": "build",
+              "status": "completed",
+              "started_at": "2026-11-01T00:00:00Z",
+              "completed_at": "2026-11-01T00:01:01Z",
+              "runner_category": "linux"
+            },
+            {
+              "id": "missing",
+              "status": "completed",
+              "started_at": "2026-11-01T00:00:00Z",
+              "completed_at": null,
+              "runner_category": "linux"
+            },
+            {
+              "id": "reversed",
+              "status": "completed",
+              "started_at": "2026-11-01T00:00:00Z",
+              "completed_at": "2026-10-31T23:59:59Z",
+              "runner_category": "linux"
+            }
+          ]
+        },
+        "next_page": null
+      }
+    ],
+    "/repos/r/actions/runs/old/attempts/2/jobs?page=1": [
+      {
+        "status": 200,
+        "body": {
+          "jobs": [
+            {
+              "id": "build",
+              "status": "completed",
+              "started_at": "2026-11-30T23:59:59Z",
+              "completed_at": "2026-12-01T00:00:01Z",
+              "runner_category": "linux"
+            },
+            {
+              "id": "end",
+              "status": "completed",
+              "started_at": "2026-12-01T00:00:00Z",
+              "completed_at": "2026-12-01T00:00:01Z",
+              "runner_category": "linux"
+            }
+          ]
+        },
+        "next_page": null
+      }
+    ]
+  }
+}
