@@ -1,5 +1,6 @@
 """Job-local shadow observation for single-process pytest."""
 
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -87,6 +88,7 @@ class Observer:
         self.started = set()
         self.active = {}
         self.reporter = None
+        self.measuring = {}
 
     def scope_matches(self, root):
         a = self.assignment
@@ -150,6 +152,40 @@ class Observer:
         self.reporter = reporter
 
     @pytest.hookimpl(wrapper=True, tryfirst=True)
+    def pytest_runtest_protocol(self, item, nextitem):
+        measurement = None
+        if self.reporter is not None and self.reporter.full and item in self.items:
+            with suppress(Exception):
+                measurement = self.reporter.start_coverage()
+        if measurement is None:
+            return (yield)
+
+        completed = []
+        self.measuring[item] = completed
+        paths = None
+        normal_return = False
+        try:
+            result = yield
+            normal_return = True
+            return result
+        finally:
+            del self.measuring[item]
+            with suppress(Exception):
+                paths = self.reporter.coverage_paths(measurement)
+            if (not normal_return or self.receipt.incomplete or item in self.active
+                    or len(completed) != 1 or completed[0][0][1] != 1):
+                paths = None
+            for key, phases in completed:
+                self.write(key, phases, paths)
+
+    def write(self, key, phases, paths):
+        try:
+            self.reporter.write(key[0], phases, paths, key[1])
+            self.receipt.written.add(key)
+        except Exception:
+            self.receipt.incomplete = True
+
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_runtest_makereport(self, item, call):
         report = yield
         if self.reporter is not None:
@@ -209,8 +245,11 @@ class Observer:
         if phases["setup"][0] == "passed" and "call" not in phases:
             self.receipt.incomplete = True
             return
-        self.reporter.write(alias, phases, None, n)
-        self.receipt.written.add(key)
+        completed = self.measuring.get(item)
+        if completed is None:
+            self.write(key, phases, None)
+        else:
+            completed.append((key, phases))
 
     def pytest_sessionfinish(self, session, exitstatus):
         if (self.reporter is None or self.active or exitstatus not in (0, 1)
