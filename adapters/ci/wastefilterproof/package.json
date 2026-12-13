@@ -1,0 +1,8 @@
+{
+  "name": "wastefilterproof",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-reporter=tap scope.test.mjs"
+  }
+}
