@@ -1,5 +1,7 @@
 # Product: launch scope
 
+Launch supports GitHub Actions with Jest and Vitest (TypeScript/JavaScript), pytest (Python), and go test (Go). All tests run in the customer’s CI. See the [decision log](decisions.md) for D6–D9.
+
 ## 1. Waste report
 - **What it does:** the user connects a GitHub repo read-only. We analyze at least 30 days of Actions history and show:
   - total CI minutes and cost
@@ -12,7 +14,7 @@
 ## 2. Shadow mode
 - **What it does:** for each PR, compute the selected test set, let the full suite run as normal, and compare the two.
 - **Output:**
-  - a check-run summary per PR, such as "would run 212 of 3,140 tests, 0 misses"
+  - the App’s own non-blocking check-run summary for the evaluated PR head SHA, such as "would run 212 of 3,140 tests, 0 misses"
   - after 14 days, a repo summary: minutes that would have been saved, misses, confidence
 - **Done when:** misses are counted correctly against real full runs.
 
@@ -26,15 +28,18 @@
   - build config, lockfiles or CI files change
   - the change touches unknown or new code with no coverage data
   - confidence is below the threshold
-  - the API fails or times out
+  - the diff is incomplete, any error occurs, or the API reaches the 3-second timeout
+- Store the rule or model score for every skipped test.
+- Under D6 and D9, simulated before/after fixtures are for code review of the first selector only. Replay against real recorded PR history is required before shadow use, reporting any selection savings, or later selection logic changes. Synthetic results cannot establish readiness, measured savings or miss rates.
 - **Done when:** design-partner repos show a median of at least 50% saved and fewer than 1 miss per 500 PRs.
 
 ## 4. Safety net
 - **What it does:**
-  - runs the full suite nightly (configurable) through the customer's CI
+  - the customer configures the nightly full-suite schedule on the default branch and runs it independently of selection in GitHub Actions
+  - the App observes completion and associates results with the tested SHA. Late, missing or incomplete runs leave evidence outstanding and cannot count as zero misses
   - finds failures that selection skipped
   - searches commit history for the change that caused them
-  - records the miss, alerts the team and retrains
+  - records every real failure selection skipped without rounding or exclusions, alerts the team and retrains
 - **Done when:** every miss is detected and attributed to a change within 24 hours.
 
 ## Next (Q2–Q3 2027)
