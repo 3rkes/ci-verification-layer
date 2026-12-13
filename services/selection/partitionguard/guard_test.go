@@ -40,12 +40,20 @@ func TestPrepareRejects(t *testing.T) {
 	graph := partition.Reason{Rule: reasonevidence.OutsideGraph}
 	b := partition.Skip{ID: "b", Reason: graph}
 	c := partition.Skip{ID: "c", Reason: graph}
+	// Removing only the overlapping skip from the first case gives a valid partition.
+	t.Run("disjoint control", func(t *testing.T) {
+		selected, skipped := ids{"a", "b"}, skips{c}
+		got := partitionguard.Prepare(inventory, selected, skipped)
+		if got.FullSuite || !reflect.DeepEqual(got.Selected, selected) || !reflect.DeepEqual(got.Skipped, skipped) {
+			t.Fatalf("disjoint partition: %+v", got)
+		}
+	})
 	for _, tc := range []struct {
 		name                string
 		inventory, selected ids
 		skipped             skips
 	}{
-		{"overlap", inventory, ids{"a", "b"}, skips{b}},
+		{"overlap", inventory, ids{"a", "b"}, skips{b, c}},
 		{"duplicate inventory", ids{"a", "b", "b"}, ids{"a"}, skips{b, c}},
 		{"duplicate selected", inventory, ids{"a", "a"}, skips{c}},
 		{"duplicate skipped", inventory, ids{"a"}, skips{b, b}},
