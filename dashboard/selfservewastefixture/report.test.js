@@ -35,3 +35,41 @@ test('default report and invalid choice', () => {
   assert.equal(invalid.status, 2);
   assert.equal(invalid.stdout, '');
 });
+
+import { panel } from './panel.ts';
+import { readFileSync } from 'node:fs';
+const transcript = JSON.parse(readFileSync(new URL('../../api/history/transcript.json', import.meta.url)));
+const [first, other] = transcript.calls.at(-1).result.records;
+function complete(records) {
+  return panel('complete', records.map((record, index) => ({
+    records: [record], state: index === records.length - 1 ? 'complete' : 'more', reason: null
+  })));
+}
+
+for (const [label, changed] of [
+  ['timing', { ...first, ended_at: other.ended_at }],
+  ['terminal status', { ...first, status: 'not_run' }]
+]) {
+  test(label + ' conflict persists in both orders and after replay', () => {
+    const forward = complete([first, other, changed, first]);
+    assert.equal(forward, complete([changed, other, first, changed]));
+    for (const expected of [
+      'Conflicting attempts: 1',
+      'Observed job attempts / window attempts: 2 / unknown',
+      'Observed runtime: 2 s (partial subtotal)',
+      'Timed / observed attempts: 1 / 2',
+      'Estimated runner cost: unverified (conflicting evidence)',
+      'Priced / observed attempts: 1 / 2'
+    ]) assert.ok(forward.split('\n').includes(expected), expected);
+    assert.doesNotMatch(forward, /USD|\(total\)/);
+  });
+}
+test('identical replay and compatible terminal updates preserve exact evidence', () => {
+  const baseline = complete([first, other]);
+  assert.match(baseline, /Observed runtime: 63 s \(total\)/);
+  assert.match(baseline, /Estimated runner cost: USD 0\.024 \(total\)/);
+  assert.equal(complete([first, first, other]), baseline);
+  const running = { ...first, ended_at: null, status: 'running' };
+  assert.equal(complete([running, first, other]), baseline);
+  assert.equal(complete([first, running, other]), baseline);
+});

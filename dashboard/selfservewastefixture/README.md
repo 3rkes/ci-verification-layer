@@ -18,7 +18,13 @@ and leaves the window count unknown. A proved empty traversal establishes zero.
 
 The CLI tests check rendered values, distinct retry and duplicate handling, missing
 and reversed timings, partial coverage, empty versus denied, and invalid input.
-They exercise fixed snapshots only. Provider discovery, conflict reconciliation,
+They exercise fixed snapshots only. Provider discovery,
 live 30-day accuracy and report latency are outside this fixture. Job timings alone
 cannot establish test relevance, billing, or savings. Issue #44 gates shadow mode
 and selection savings.
+
+Equal redeliveries count once. Compatible updates can fill missing facts. Conflicting
+facts quarantine that attempt for the traversal, even after a replay or a complete
+terminal page. Observed seconds then cover only independently timed attempts. The
+window denominator is unknown and the modeled subtotal is unverified. Regression
+tests exercise timing and terminal-status conflicts in both delivery orders.
