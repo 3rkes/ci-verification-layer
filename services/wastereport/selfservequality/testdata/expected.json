@@ -1,0 +1,27 @@
+{
+  "evidence_type": "synthetic",
+  "sources": {
+    "api/history/transcript.json": {
+      "history_state": "complete",
+      "history_reason": null,
+      "observed_run_attempts": 2,
+      "observed_job_attempts": 4,
+      "window_run_attempts_with_job_starts": 2,
+      "window_job_attempts": 4,
+      "observed_jobs_with_unknown_duration": 2,
+      "observed_run_attempts_missing_test_evidence": 2,
+      "observed_run_attempts_with_uncertain_agent_attribution": 2
+    },
+    "api/history/created-window-gap.json": {
+      "history_state": "partial",
+      "history_reason": "truncated",
+      "observed_run_attempts": 0,
+      "observed_job_attempts": 0,
+      "window_run_attempts_with_job_starts": null,
+      "window_job_attempts": null,
+      "observed_jobs_with_unknown_duration": 0,
+      "observed_run_attempts_missing_test_evidence": 0,
+      "observed_run_attempts_with_uncertain_agent_attribution": 0
+    }
+  }
+}

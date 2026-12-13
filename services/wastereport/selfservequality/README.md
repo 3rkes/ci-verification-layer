@@ -1,10 +1,11 @@
 # Synthetic evidence coverage
 
-From the repository root, run the fixed offline report and its checks with Python 3.8+.
+From the repository root, run the fixed offline report and its checks with Go 1.23. The module uses only the standard library.
 
 ```sh
-python3 services/wastereport/selfservequality/report.py
-python3 -m unittest discover -s services/wastereport/selfservequality -v
+cd services/wastereport/selfservequality
+GOPROXY=off GOTOOLCHAIN=local go run .
+GOPROXY=off GOTOOLCHAIN=local go test -count=1 -v ./...
 ```
 
 The report reads the committed normalized job-start transcript and the partial listing in the created-window gap fixture. It counts distinct repo/run/attempt triples and repo/run/attempt/job identities with observed starts in the half-open UTC window. Equal deliveries count once. A retry counts separately. Run counts cover only attempts with attributable job starts. A complete traversal supplies the fixture window denominator. A partial traversal supplies observed counts and a null denominator.
