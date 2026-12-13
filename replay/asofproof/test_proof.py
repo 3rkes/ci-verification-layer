@@ -2,7 +2,7 @@
 from itertools import permutations
 import unittest
 
-from proof import Evidence, FullRun, misses, seal
+from proof import Evidence, FullRun, OccurrenceLedger, misses, seal
 
 
 TRAINING = (
@@ -12,6 +12,10 @@ TRAINING = (
     Evidence(4, "clean", 8, "writer", False),
 )
 TESTS = ("writer", "parser")
+# Scheduled occurrence identities are fixed before the synthetic run.
+LEDGER = OccurrenceLedger(9, "full-19", 2, 10, frozenset({
+    ("row-3", "writer"), ("row-7", "writer"), ("row-8", "parser"),
+}))
 # Independent, literal full-suite evidence, including a passing writer retry.
 FULL = FullRun(9, "full-19", 2, 11, 12, (
     ("row-8", "parser", "fail"),
@@ -50,10 +54,28 @@ class AsOfProof(unittest.TestCase):
     def test_independent_oracle(self):
         decision = seal(9, 10, TESTS, TRAINING)
         for rows in permutations(FULL.rows):
-            self.assertEqual(misses(decision, FULL._replace(rows=rows)), EXPECTED)
+            self.assertEqual(misses(decision, FULL._replace(rows=rows), LEDGER), EXPECTED)
         passing = tuple((occ, test, "pass") for occ, test, _ in FULL.rows)
-        self.assertEqual(misses(decision, FULL._replace(rows=passing)), ())
+        self.assertEqual(misses(decision, FULL._replace(rows=passing), LEDGER), ())
         self.assertEqual(decision, seal(9, 10, TESTS, TRAINING))
+
+    def test_missing_original_with_passing_retry_is_incomplete(self):
+        decision = seal(9, 10, TESTS, TRAINING)
+        truncated = FULL._replace(rows=(FULL.rows[0], FULL.rows[2]))
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            misses(decision, truncated, LEDGER)
+        self.assertEqual(misses(decision, FULL, LEDGER), EXPECTED)
+
+    def test_ledger_scope_time_and_exact_occurrences(self):
+        decision = seal(9, 10, TESTS, TRAINING)
+        for ledger in (LEDGER._replace(pr=8), LEDGER._replace(run="full-20"),
+                       LEDGER._replace(attempt=1), LEDGER._replace(sealed_at=11)):
+            with self.subTest(ledger=ledger), self.assertRaises(ValueError):
+                misses(decision, FULL, ledger)
+        for row in (("row-9", "writer", "fail"), ("row-3", "parser", "fail")):
+            report = FULL._replace(rows=(FULL.rows[0], row, FULL.rows[2]))
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "occurrence"):
+                misses(decision, report, LEDGER)
 
     def test_reject_unusable_report(self):
         decision = seal(9, 10, TESTS, TRAINING)
@@ -62,4 +84,4 @@ class AsOfProof(unittest.TestCase):
                        FULL._replace(rows=FULL.rows[1:]),
                        FULL._replace(rows=FULL.rows + (FULL.rows[1],))):
             with self.subTest(report=report), self.assertRaises(ValueError):
-                misses(decision, report)
+                misses(decision, report, LEDGER)

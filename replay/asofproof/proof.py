@@ -52,9 +52,25 @@ class FullRun(NamedTuple):
     rows: tuple
 
 
-def misses(decision, report):
+class OccurrenceLedger(NamedTuple):
+    """Outcome-free schedule sealed independently of the reported rows."""
+    pr: int
+    run: str
+    attempt: int
+    sealed_at: int
+    occurrences: frozenset[tuple[str, str]]
+
+
+def misses(decision, report, ledger):
     if decision.pr != report.pr or not decision.sealed_at < report.started <= report.reported:
         raise ValueError("report outside decision scope or chronology")
+    if (ledger.pr, ledger.run, ledger.attempt) != (report.pr, report.run, report.attempt):
+        raise ValueError("report outside ledger scope")
+    if ledger.sealed_at >= report.started:
+        raise ValueError("ledger must precede the run")
+    observed = frozenset((occ, test) for occ, test, _ in report.rows)
+    if observed != ledger.occurrences:
+        raise ValueError("incomplete or foreign occurrence ledger")
     if {test for _, test, _ in report.rows} != set(decision.inventory):
         raise ValueError("incomplete or foreign inventory")
     if len({occ for occ, _, _ in report.rows}) != len(report.rows):
