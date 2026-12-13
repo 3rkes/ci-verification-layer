@@ -11,10 +11,7 @@ From the repository root:
 ```sh
 .github/scripts/run-area-tests.sh services/selection services/model
 (cd services/selection && go test -race -count=1 -run '^TestExactJobTimingScope$' -v ./wastetimingscope)
-(cd services/selection && go test -race -count=1 -run '^TestReconcileExactOccurrence```
-
-Hosted selection package: `github.com/3rkes/ci-verification-layer/services/selection/wastetimingscope`.
- -v ./wastetimingscope)
+(cd services/selection && go test -race -count=1 -run '^TestReconcileExactOccurrence$' -v ./wastetimingscope)
 ```
 
 Hosted selection package: `github.com/3rkes/ci-verification-layer/services/selection/wastetimingscope`.
