@@ -2,6 +2,7 @@
 package githubapp
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -11,18 +12,36 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 const maxBody = 4 << 20
+const maxProjection = 2048
 
 var guid = regexp.MustCompile("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 var commitSHA = regexp.MustCompile("^[0-9a-f]{40}$")
 
-// Observation is a local callback value. Only the matching event's IDs are set.
-type Observation struct {
-	Delivery, Event, HeadSHA                                  string
-	InstallationID, RepositoryID, PRNumber, RunID, RunAttempt int64
+// Scope names the ordered installation and repository in a provider namespace.
+type Scope struct {
+	Provider     string
+	Installation int64
+	Repository   int64
+}
+
+type notification struct {
+	Version      int    `json:"version"`
+	Provider     string `json:"provider"`
+	Installation int64  `json:"installation"`
+	Repository   int64  `json:"repository"`
+	Delivery     string `json:"delivery"`
+	Kind         string `json:"kind"`
+	Action       string `json:"action"`
+	Revision     string `json:"revision"`
+	PR           int64  `json:"pr,omitempty"`
+	Run          int64  `json:"run,omitempty"`
+	Attempt      int64  `json:"attempt,omitempty"`
 }
 
 func single(h http.Header, key string) string {
@@ -32,10 +51,10 @@ func single(h http.Header, key string) string {
 	return ""
 }
 
-// NewReceiver constructs the HTTP entry point with an in-process callback.
-func NewReceiver(secret []byte, observe func(context.Context, Observation) error) (http.Handler, error) {
-	if len(secret) == 0 || observe == nil {
-		return nil, errors.New("webhook secret and callback required")
+// NewReceiver requires an independent scope lookup and an in-process byte sink.
+func NewReceiver(secret []byte, authorize func(context.Context, Scope) bool, emit func(context.Context, []byte) error) (http.Handler, error) {
+	if len(secret) == 0 || authorize == nil || emit == nil {
+		return nil, errors.New("webhook secret, scope authorizer and sink required")
 	}
 	key := append([]byte(nil), secret...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,23 +89,33 @@ func NewReceiver(secret []byte, observe func(context.Context, Observation) error
 			w.WriteHeader(401)
 			return
 		}
-		event := single(r.Header, "X-GitHub-Event")
-		if event != "pull_request" && event != "workflow_run" {
-			w.WriteHeader(400)
-			return
-		}
+
 		delivery := single(r.Header, "X-GitHub-Delivery")
 		if !guid.MatchString(delivery) {
 			w.WriteHeader(400)
 			return
 		}
-		o, ok := project(body, event)
+		n, ok := parseNotification(body, single(r.Header, "X-GitHub-Event"))
 		if !ok {
 			w.WriteHeader(400)
 			return
 		}
-		o.Delivery = delivery
-		if err := observe(r.Context(), o); err != nil {
+		scope := Scope{Provider: n.Provider, Installation: n.Installation, Repository: n.Repository}
+		if !authorize(r.Context(), scope) {
+			w.WriteHeader(403)
+			return
+		}
+		if !n.supportedAction() {
+			w.WriteHeader(204)
+			return
+		}
+		n.Delivery = strings.ToLower(delivery)
+		wire, err := json.Marshal(n)
+		if err != nil || len(wire) > maxProjection {
+			w.WriteHeader(500)
+			return
+		}
+		if err := emit(r.Context(), wire); err != nil {
 			w.WriteHeader(503)
 			return
 		}
@@ -94,35 +123,130 @@ func NewReceiver(secret []byte, observe func(context.Context, Observation) error
 	}), nil
 }
 
-func project(body []byte, event string) (Observation, bool) {
-	type identity struct{ ID int64 }
-	var p struct {
-		Installation, Repository identity
-		PullRequest              *struct {
-			Number int64
-			Head   struct{ SHA string }
-		} `json:"pull_request"`
-		Run *struct {
-			ID      int64
-			Attempt int64  `json:"run_attempt"`
-			SHA     string `json:"head_sha"`
-		} `json:"workflow_run"`
-	}
-	if json.Unmarshal(body, &p) != nil || p.Installation.ID <= 0 || p.Repository.ID <= 0 {
-		return Observation{}, false
-	}
-	o := Observation{Event: event, InstallationID: p.Installation.ID, RepositoryID: p.Repository.ID}
-	switch event {
+func (n notification) supportedAction() bool {
+	switch n.Kind {
 	case "pull_request":
-		if p.PullRequest == nil || p.Run != nil || p.PullRequest.Number <= 0 {
-			return Observation{}, false
-		}
-		o.PRNumber, o.HeadSHA = p.PullRequest.Number, p.PullRequest.Head.SHA
+		return n.Action == "opened" || n.Action == "reopened" || n.Action == "synchronize"
 	case "workflow_run":
-		if p.Run == nil || p.PullRequest != nil || p.Run.ID <= 0 || p.Run.Attempt <= 0 {
-			return Observation{}, false
-		}
-		o.RunID, o.RunAttempt, o.HeadSHA = p.Run.ID, p.Run.Attempt, p.Run.SHA
+		return n.Action == "completed"
 	}
-	return o, commitSHA.MatchString(o.HeadSHA)
+	return false
+}
+
+// fields reads a single object from an already validated document. Comparing
+// decoded keys catches escaped spellings before a map can overwrite a member.
+func fields(raw json.RawMessage, names ...string) (map[string]json.RawMessage, bool) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	open, err := d.Token()
+	if err != nil || open != json.Delim('{') {
+		return nil, false
+	}
+	out := make(map[string]json.RawMessage, len(names))
+	for d.More() {
+		key, err := d.Token()
+		name, ok := key.(string)
+		if err != nil || !ok {
+			return nil, false
+		}
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return nil, false
+		}
+		if slices.Contains(names, name) {
+			if _, duplicate := out[name]; duplicate {
+				return nil, false
+			}
+			out[name] = value
+		}
+	}
+	close, err := d.Token()
+	return out, err == nil && close == json.Delim('}')
+}
+
+func positive(raw json.RawMessage) int64 {
+	var n int64
+	if json.Unmarshal(raw, &n) != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
+
+func stringValue(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
+}
+
+func identity(raw json.RawMessage) int64 {
+	obj, ok := fields(raw, "id")
+	if !ok {
+		return 0
+	}
+	return positive(obj["id"])
+}
+
+func parseNotification(body []byte, event string) (notification, bool) {
+	if !utf8.Valid(body) || !json.Valid(body) {
+		return notification{}, false
+	}
+	root, ok := fields(body, "installation", "repository", "action", "number", "pull_request", "workflow_run")
+	if !ok {
+		return notification{}, false
+	}
+	n := notification{
+		Version:      1,
+		Provider:     "github",
+		Installation: identity(root["installation"]),
+		Repository:   identity(root["repository"]),
+		Action:       stringValue(root["action"]),
+	}
+	if n.Installation == 0 || n.Repository == 0 || n.Action == "" {
+		return notification{}, false
+	}
+
+	pr, hasPR := root["pull_request"]
+	run, hasRun := root["workflow_run"]
+	if hasPR == hasRun {
+		return notification{}, false
+	}
+	if hasPR {
+		n.Kind = "pull_request"
+		if event != n.Kind {
+			return notification{}, false
+		}
+		obj, ok := fields(pr, "number", "head")
+		if !ok {
+			return notification{}, false
+		}
+		n.PR = positive(obj["number"])
+		if n.PR == 0 {
+			return notification{}, false
+		}
+		if number, present := root["number"]; present && positive(number) != n.PR {
+			return notification{}, false
+		}
+		head, ok := fields(obj["head"], "sha")
+		if !ok {
+			return notification{}, false
+		}
+		n.Revision = stringValue(head["sha"])
+	} else {
+		n.Kind = "workflow_run"
+		if event != n.Kind || root["number"] != nil {
+			return notification{}, false
+		}
+		obj, ok := fields(run, "id", "run_attempt", "head_sha")
+		if !ok {
+			return notification{}, false
+		}
+		n.Run = positive(obj["id"])
+		n.Attempt = positive(obj["run_attempt"])
+		if n.Run == 0 || n.Attempt == 0 {
+			return notification{}, false
+		}
+		n.Revision = stringValue(obj["head_sha"])
+	}
+	return n, commitSHA.MatchString(n.Revision)
 }
