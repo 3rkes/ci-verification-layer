@@ -160,6 +160,8 @@ class FixtureReader:
                 else:
                     self.inventory[rid] = (workflow, attempts)
         # A recorded explicit null marks the end of this particular listing.
+        if "next_page" not in response:
+            return page("partial", "truncated", records)
         next_page = response["next_page"]
         if next_page is not None:
             next_pos = replace(pos, number=identifier(next_page))

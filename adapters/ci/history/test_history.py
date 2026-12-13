@@ -110,6 +110,27 @@ class History(unittest.TestCase):
                 self.assertEqual((result["state"], result["reason"]), ("partial", "truncated"))
                 self.assertEqual(result["records"], [expected, dict(expected, job_id="after")])
 
+    def test_missing_next_page_preserves_bound_records(self):
+        key = "/repos/r/actions/runs/old/attempts/2/jobs?page=1"
+        response = self.fixture["GET"][key][0]
+        jobs = response["body"]["jobs"]
+        jobs.append(dict(jobs[0], id="second"))
+        row = dict(self.contract["calls"][-1]["result"]["records"][1], run_attempt_id="2")
+        expected = [row, dict(row, job_id="second")]
+        for present in (True, False):
+            with self.subTest(next_page_present=present):
+                self.reader = None
+                if present:
+                    self.assertIsNone(response["next_page"])
+                else:
+                    del response["next_page"]
+                result = self.terminal()
+                self.assertEqual(result["records"], expected)
+                self.assertEqual((result["state"], result["reason"]),
+                                 ("complete", None) if present else ("partial", "truncated"))
+                foreign = self.read(repo_id="another-repo")
+                self.assertEqual((foreign["reason"], foreign["records"]), ("invalid_cursor", []))
+
     def test_job_page_limit(self):
         jobs = self.final_jobs()
         jobs[:] = [dict(jobs[0], id=str(i)) for i in range(101)]
