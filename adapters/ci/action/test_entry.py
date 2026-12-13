@@ -14,7 +14,11 @@ class ActionTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.workspace = Path(tmp.name)
         self.git("init", "-q", "-b", "base")
-        self.git("commit", "--allow-empty", "-qm", "base")
+        suite = self.workspace / "adapters/ci/action/fixture_suite.py"
+        suite.parent.mkdir(parents=True)
+        suite.write_bytes((ACTION / "fixture_suite.py").read_bytes())
+        self.git("add", "--", "adapters/ci/action/fixture_suite.py")
+        self.git("commit", "-qm", "base")
         self.git("switch", "-qc", "pr")
         self.git("commit", "--allow-empty", "-qm", "pr")
         self.pr = self.git("rev-parse", "HEAD")
@@ -48,8 +52,8 @@ class ActionTest(unittest.TestCase):
                             if line.strip().startswith("run: ")]
         job = subprocess.run(["bash", "-c",
                               action_command + ' || true\n' +
-                              'exec python3 -I "$GITHUB_ACTION_PATH/fixture_suite.py"'],
-                             env=env, capture_output=True, text=True, timeout=6)
+                              'exec python3 -I adapters/ci/action/fixture_suite.py'],
+                             cwd=self.workspace, env=env, capture_output=True, text=True, timeout=6)
         self.assertEqual(job.returncode, suite_status, job.stderr)
         self.assertIn("test_selected", job.stderr)
         self.assertIn("test_omitted", job.stderr)
@@ -74,6 +78,14 @@ class ActionTest(unittest.TestCase):
                 self.job(self.pr, json.dumps([bad]), (False, 0))
         self.job(self.pr, json.dumps([good]), (False, 0), attempt_head=self.merge)
         self.job(self.merge, json.dumps([good]), (False, 0))
+
+    def test_conflicting_delivery_preserves_observed_failure(self):
+        self.git("checkout", "-q", "--detach", self.pr)
+        failed = self.report(self.pr)
+        passed = {**failed, "events": [["fixture/omitted", 1, "passed"]]}
+        for deliveries in ([passed, failed, failed], [failed, failed, passed]):
+            with self.subTest(first_outcome=deliveries[0]["events"][-1][-1]):
+                self.job(self.pr, json.dumps(deliveries), (False, 1), suite_status=1)
 
     def test_error_missing_and_deadline(self):
         self.git("checkout", "-q", "--detach", self.pr)

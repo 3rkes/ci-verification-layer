@@ -69,7 +69,6 @@ def compare():
                 identity = (test, attempt)
                 if seen.setdefault(identity, outcome) != outcome:
                     complete = False
-                    continue
                 if outcome != "skipped":
                     executed.add(test)
                 if test not in SELECTED and outcome in ("failed", "error"):
