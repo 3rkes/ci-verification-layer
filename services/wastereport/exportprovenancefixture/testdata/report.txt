@@ -1,0 +1,5 @@
+As of UTC: 2026-12-01T00:00:00Z
+fake-run-2 / fake-job-9 | runner minutes: 12 | modeled cost units: 3
+fake-run-1 / fake-job-4 | missing: duration unavailable
+fake-run-1 / fake-job-8 | missing: source deleted
+Partial runner minutes: 12

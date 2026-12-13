@@ -1,0 +1,9 @@
+{
+  "as_of_utc": "2026-12-01T00:00:00Z",
+  "rows": [
+    {"run_id":"fake-run-2","job_id":"fake-job-9","runner_minutes":12,"modeled_cost_units":3},
+    {"run_id":"fake-run-1","job_id":"fake-job-4","missing_reason":"duration unavailable"},
+    {"run_id":"fake-run-1","job_id":"fake-job-8","missing_reason":"source deleted"}
+  ],
+  "partial_runner_minutes": 12
+}
