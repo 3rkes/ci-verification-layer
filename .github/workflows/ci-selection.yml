@@ -46,12 +46,27 @@ jobs:
               return 1
             fi
             echo "Running $dir"
-            local log="$RUNNER_TEMP/${dir##*/}-unittest.log"
-            python3 -B -m unittest discover -s "$dir" "$@" -v 2>&1 | tee "$log"
-            if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$log"; then
-              echo "::error::No positive unittest count for $dir"
-              return 1
-            fi
+            python3 -B - "$test_file" discover -s "$dir" "$@" -v <<'PY'
+          import sys
+          import unittest
+
+          expected_module = sys.argv.pop(1).removesuffix(".py")
+
+          class FixtureResult(unittest.TextTestResult):
+              named_passes = 0
+
+              def addSuccess(self, test):
+                  super().addSuccess(test)
+                  if type(test).__module__ == expected_module:
+                      self.named_passes += 1
+
+          runner = unittest.TextTestRunner(verbosity=2, resultclass=FixtureResult)
+          result = unittest.main(module=None, testRunner=runner, exit=False).result
+          print(f"{expected_module}: {result.named_passes} passing tests", flush=True)
+          if not result.named_passes:
+              print(f"::error::No passing test from {expected_module}")
+          sys.exit(0 if result.wasSuccessful() and result.named_passes else 1)
+          PY
           }
           run_fixture 139 featurefixture test_validate.py -p 'test_*.py'
           run_fixture 140 cohortfixture test_cohort.py
