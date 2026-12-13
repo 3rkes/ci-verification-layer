@@ -28,6 +28,14 @@ class Snapshot:
 
 
 @dataclass(frozen=True)
+class Terminal:
+    """Independent full-suite completion record with its executed attempt inventory."""
+    binding: Binding
+    minute: int
+    attempts: frozenset[tuple[str, int]]
+
+
+@dataclass(frozen=True)
 class Status:
     state: str
     alert_minute: int | None
@@ -38,13 +46,14 @@ class Status:
 
 
 def evaluate(binding: Binding, suite: frozenset[str], selected: frozenset[str],
-             deadline: int, minute: int, snapshots: tuple[Snapshot, ...]) -> Status:
-    """Count unique failed attempts and find the first full snapshot available by minute."""
+             deadline: int, minute: int, snapshots: tuple[Snapshot, ...],
+             terminal: Terminal | None = None) -> Status:
+    """Reconcile received attempts with an independently supplied terminal record."""
     if not suite or not selected <= suite or min(deadline, minute) < 0:
         raise ValueError("expected a nonempty suite, selected subset and nonnegative minutes")
 
     attempts = {}
-    first_complete = None
+    first_seen = {}
     received = False
     for snapshot in snapshots:
         if snapshot.binding != binding or snapshot.minute > minute:
@@ -52,25 +61,28 @@ def evaluate(binding: Binding, suite: frozenset[str], selected: frozenset[str],
         if snapshot.minute < 0:
             raise ValueError("negative arrival minute")
         received = True
-        covered = set()
         for result in snapshot.results:
             if (result.test not in suite or result.attempt < 1
                     or result.outcome not in {"pass", "fail"}):
                 raise ValueError("invalid test result in bound snapshot")
             key = (result.test, result.attempt)
-            if attempts.setdefault(key, result.outcome) != result.outcome:
-                raise ValueError("conflicting outcomes for the same test attempt")
-            covered.add(result.test)
-        if covered == suite and (first_complete is None or snapshot.minute < first_complete):
-            first_complete = snapshot.minute
+            attempts.setdefault(key, set()).add(result.outcome)
+            first_seen[key] = min(first_seen.get(key, snapshot.minute), snapshot.minute)
 
-    failures = [test for (test, _), outcome in attempts.items() if outcome == "fail"]
+    failures = [test for (test, _), outcomes in attempts.items() if outcomes == {"fail"}]
     hits = sum(test in selected for test in failures)
     misses = len(failures) - hits
-    if first_complete is not None:
-        late = first_complete > deadline
-        return Status("complete-late" if late else "complete", deadline if late else None,
-                      hits, misses, hits, misses)
+    if terminal and terminal.binding == binding and terminal.minute <= minute:
+        if terminal.minute < 0:
+            raise ValueError("negative terminal arrival minute")
+        received = True
+        if (terminal.attempts == attempts.keys()
+                and {test for test, _ in terminal.attempts} == suite
+                and all(len(outcomes) == 1 for outcomes in attempts.values())):
+            first_complete = max(terminal.minute, max(first_seen.values()))
+            late = first_complete > deadline
+            return Status("complete-late" if late else "complete", deadline if late else None,
+                          hits, misses, hits, misses)
 
     due = minute >= deadline
     state = "incomplete" if received else ("missing" if due else "pending")
