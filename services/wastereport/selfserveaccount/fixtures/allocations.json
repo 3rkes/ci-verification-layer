@@ -1,0 +1,21 @@
+{
+  "repo_id": "synthetic",
+  "from_utc": "2026-11-01T00:00:00Z",
+  "to_utc": "2026-11-03T00:00:00Z",
+  "jobs": [
+    {
+      "repo_id": "synthetic",
+      "run_id": "r",
+      "run_attempt_id": "1",
+      "job_id": "setup",
+      "kind": "fixed"
+    },
+    {
+      "repo_id": "synthetic",
+      "run_id": "r",
+      "run_attempt_id": "1",
+      "job_id": "suite",
+      "kind": "assigned"
+    }
+  ]
+}
