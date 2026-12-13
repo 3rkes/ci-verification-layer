@@ -1,0 +1,62 @@
+"""Offline outbox for already-confirmed, contract-valid miss.v1 snapshots."""
+
+import json
+import sqlite3
+from contextlib import closing, contextmanager
+
+
+IDENTITY = ("decision_id", "repo", "head_sha", "runner", "run_id",
+            "run_attempt_id", "test_id", "test_attempt")
+
+
+class Handoff:
+    def __init__(self, path):
+        self.path = path
+        with self._transaction() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS occurrences (
+                occurrence_key TEXT PRIMARY KEY NOT NULL,
+                record TEXT NOT NULL,
+                acknowledged INTEGER NOT NULL DEFAULT 0)""")
+
+    @contextmanager
+    def _transaction(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("PRAGMA synchronous = FULL")
+            with db:
+                yield db
+
+    def accept(self, miss):
+        """Return the stable key once the original snapshot is durable."""
+        if miss["version"] != "miss.v1":
+            raise ValueError("expected a confirmed miss.v1")
+        key = json.dumps([miss[field] for field in IDENTITY], separators=(",", ":"))
+        record = json.dumps(miss, sort_keys=True)
+        with self._transaction() as db:
+            db.execute("""INSERT INTO occurrences (occurrence_key, record)
+                          VALUES (?, ?) ON CONFLICT(occurrence_key) DO NOTHING""",
+                       (key, record))
+        return key
+
+    def pending(self):
+        with self._transaction() as db:
+            return [row[0] for row in db.execute(
+                "SELECT occurrence_key FROM occurrences WHERE acknowledged = 0 ORDER BY rowid")]
+
+    def occurrence(self, key):
+        with self._transaction() as db:
+            row = db.execute("SELECT record FROM occurrences WHERE occurrence_key = ?",
+                             (key,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def deliver(self, key, receive):
+        """Offer one pending occurrence. Consumer exceptions leave it retryable."""
+        with self._transaction() as db:
+            row = db.execute("""SELECT record FROM occurrences
+                                WHERE occurrence_key = ? AND acknowledged = 0""",
+                             (key,)).fetchone()
+        if row is None or receive(key, json.loads(row[0])) != key:
+            return False
+        with self._transaction() as db:
+            db.execute("UPDATE occurrences SET acknowledged = 1 WHERE occurrence_key = ?",
+                       (key,))
+        return True
