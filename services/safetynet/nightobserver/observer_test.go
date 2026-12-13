@@ -12,6 +12,12 @@ import (
 	"github.com/3rkes/ci-verification-layer/api/adapter"
 )
 
+// Literal assignments from the synthetic catalog in docs/event-id-safety.md.
+const (
+	selectedAlias = "civ_11111111111111111111111111111111"
+	omittedAlias  = "civ_22222222222222222222222222222222"
+)
+
 type run struct {
 	workflow  string
 	scheduled bool
@@ -59,8 +65,8 @@ func fixture(t *testing.T) (*Observer, *fake, run) {
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	target := adapter.Target{Repo: "org/repo", HeadSHA: strings.Repeat("b", 40), Runner: "go", WorkflowID: "night.yml", Start: start, End: start.Add(time.Hour)}
 	d := adapter.Decision{Change: adapter.Change{Repo: target.Repo, HeadSHA: target.HeadSHA, BaseSHA: strings.Repeat("a", 40), PR: "8"}, DecisionID: "d", InventoryID: "i", Runner: "go"}
-	inv := adapter.Inventory{Decision: d, TestIDs: []string{"omitted", "selected"}}
-	o, err := New(target, inv, []string{"selected"})
+	inv := adapter.Inventory{Decision: d, TestIDs: []string{omittedAlias, selectedAlias}}
+	o, err := New(target, inv, []string{selectedAlias})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,11 +115,11 @@ func TestWindowAndLateAmbiguity(t *testing.T) {
 		f.runs = append(f.runs, other)
 	}
 	check(t, o, f, 0, 0, false)
-	v.results.Events = []json.RawMessage{row(v.a, "omitted", 1, "failed"), row(v.a, "omitted", 2, "error"), row(v.a, "omitted", 3, "passed"), row(v.a, "selected", 1, "failed")}
-	f.terminals = []Terminal{f.fixed(v.a, Occurrence{"omitted", 1}, Occurrence{"omitted", 2}, Occurrence{"omitted", 3}, Occurrence{"selected", 1})}
+	v.results.Events = []json.RawMessage{row(v.a, omittedAlias, 1, "failed"), row(v.a, omittedAlias, 2, "error"), row(v.a, omittedAlias, 3, "passed"), row(v.a, selectedAlias, 1, "failed")}
+	f.terminals = []Terminal{f.fixed(v.a, Occurrence{omittedAlias, 1}, Occurrence{omittedAlias, 2}, Occurrence{omittedAlias, 3}, Occurrence{selectedAlias, 1})}
 	f.runs = []run{v, v}
 	receipt := check(t, o, f, 1, 2, true)
-	if receipt.ObservedMisses[0] != (Miss{v.a, "omitted", 1}) || receipt.ObservedMisses[1] != (Miss{v.a, "omitted", 2}) {
+	if receipt.ObservedMisses[0] != (Miss{v.a, omittedAlias, 1}) || receipt.ObservedMisses[1] != (Miss{v.a, omittedAlias, 2}) {
 		t.Fatal(receipt)
 	}
 	f.runs = nil
@@ -122,7 +128,7 @@ func TestWindowAndLateAmbiguity(t *testing.T) {
 	late.start = f.target.End.Add(-time.Nanosecond)
 	late.a.RunAttemptID = "two"
 	late.results.Attempt = late.a
-	late.results.Events = []json.RawMessage{row(late.a, "omitted", 1, "error"), row(late.a, "selected", 1, "passed")}
+	late.results.Events = []json.RawMessage{row(late.a, omittedAlias, 1, "error"), row(late.a, selectedAlias, 1, "passed")}
 	f.runs = []run{v, late}
 	check(t, o, f, 2, 3, false)
 	f.runs = []run{v}
@@ -132,9 +138,9 @@ func TestPartiallyWrongScope(t *testing.T) {
 	for _, field := range []string{"repo", "head_sha", "runner", "run_id", "run_attempt_id", "test_id"} {
 		t.Run(field, func(t *testing.T) {
 			o, f, v := fixture(t)
-			f.terminals = []Terminal{f.fixed(v.a, Occurrence{"selected", 1}, Occurrence{"omitted", 1})}
+			f.terminals = []Terminal{f.fixed(v.a, Occurrence{selectedAlias, 1}, Occurrence{omittedAlias, 1})}
 			var foreign map[string]any
-			if err := json.Unmarshal(row(v.a, "omitted", 2, "failed"), &foreign); err != nil {
+			if err := json.Unmarshal(row(v.a, omittedAlias, 2, "failed"), &foreign); err != nil {
 				t.Fatal(err)
 			}
 			foreign[field] = "other"
@@ -142,7 +148,7 @@ func TestPartiallyWrongScope(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			v.results.Events = []json.RawMessage{bad, row(v.a, "omitted", 1, "error"), row(v.a, "selected", 1, "passed")}
+			v.results.Events = []json.RawMessage{bad, row(v.a, omittedAlias, 1, "error"), row(v.a, selectedAlias, 1, "passed")}
 			f.runs = []run{v}
 			check(t, o, f, 1, 1, false)
 			v.results.Attempt.RunAttemptID = "foreign"
@@ -153,11 +159,11 @@ func TestPartiallyWrongScope(t *testing.T) {
 }
 func TestIncompleteRetriesAndZero(t *testing.T) {
 	o, f, v := fixture(t)
-	v.results.Events = []json.RawMessage{row(v.a, "selected", 1, "failed"), row(v.a, "omitted", 1, "skipped")}
+	v.results.Events = []json.RawMessage{row(v.a, selectedAlias, 1, "failed"), row(v.a, omittedAlias, 1, "skipped")}
 	f.runs = []run{v}
 	check(t, o, f, 1, 0, false)
-	f.terminals = []Terminal{f.fixed(v.a, Occurrence{"selected", 1}, Occurrence{"omitted", 1}, Occurrence{"omitted", 2})}
-	v.results.Events = append(v.results.Events, row(v.a, "omitted", 2, "passed"))
+	f.terminals = []Terminal{f.fixed(v.a, Occurrence{selectedAlias, 1}, Occurrence{omittedAlias, 1}, Occurrence{omittedAlias, 2})}
+	v.results.Events = append(v.results.Events, row(v.a, omittedAlias, 2, "passed"))
 	f.runs = []run{v}
 	check(t, o, f, 1, 0, true)
 	f.err = errors.New("partial observation")
@@ -167,20 +173,20 @@ func TestIncompleteRetriesAndZero(t *testing.T) {
 	f.runs = []run{v}
 	check(t, o, f, 1, 0, false)
 	v.results.DeliveryComplete = true
-	v.results.Events = append(v.results.Events, row(v.a, "omitted", 2, "failed"))
+	v.results.Events = append(v.results.Events, row(v.a, omittedAlias, 2, "failed"))
 	f.runs = []run{v}
 	check(t, o, f, 1, 1, false)
 }
 
 func TestFixedAttemptAndWindowComposition(t *testing.T) {
 	o, f, a := fixture(t)
-	terminal := f.fixed(a.a, Occurrence{"omitted", 1}, Occurrence{"omitted", 2}, Occurrence{"selected", 1})
+	terminal := f.fixed(a.a, Occurrence{omittedAlias, 1}, Occurrence{omittedAlias, 2}, Occurrence{selectedAlias, 1})
 	f.terminals = []Terminal{terminal}
 	// Both tests pass, but independent completion lists an earlier omitted attempt.
-	a.results.Events = []json.RawMessage{row(a.a, "omitted", 2, "passed"), row(a.a, "selected", 1, "passed")}
+	a.results.Events = []json.RawMessage{row(a.a, omittedAlias, 2, "passed"), row(a.a, selectedAlias, 1, "passed")}
 	f.runs = []run{a}
 	check(t, o, f, 1, 0, false)
-	failure := row(a.a, "omitted", 1, "failed")
+	failure := row(a.a, omittedAlias, 1, "failed")
 	a.results.Events = append(a.results.Events, failure, failure)
 	f.runs = []run{a}
 	f.terminals = nil
@@ -202,7 +208,7 @@ func TestFixedAttemptAndWindowComposition(t *testing.T) {
 	f.terminals = []Terminal{wrong, terminal}
 	check(t, o, f, 1, 1, false)
 	f.terminals = []Terminal{terminal}
-	expected := Miss{a.a, "omitted", 1}
+	expected := Miss{a.a, omittedAlias, 1}
 	if r := check(t, o, f, 1, 1, true); r.ObservedMisses[0] != expected {
 		t.Fatal(r)
 	}
@@ -215,6 +221,25 @@ func TestFixedAttemptAndWindowComposition(t *testing.T) {
 	b.results = adapter.Results{Attempt: b.a}
 	f.runs = []run{a, b}
 	if r := check(t, o, f, 2, 1, false); r.ObservedMisses[0] != expected {
+		t.Fatal(r)
+	}
+}
+
+func TestUnregisteredAliasPreservesConfirmedMiss(t *testing.T) {
+	o, f, v := fixture(t)
+	f.terminals = []Terminal{f.fixed(v.a, Occurrence{selectedAlias, 1}, Occurrence{omittedAlias, 1})}
+	v.results.Events = []json.RawMessage{row(v.a, selectedAlias, 1, "passed"), row(v.a, omittedAlias, 1, "failed")}
+	f.runs = []run{v}
+	confirmed := Miss{v.a, omittedAlias, 1}
+	if r := check(t, o, f, 1, 1, true); r.ObservedMisses[0] != confirmed {
+		t.Fatal(r)
+	}
+
+	// Correct run and valid alias spelling, but absent from the trusted inventory.
+	const unregisteredAlias = "civ_33333333333333333333333333333333"
+	v.results.Events = append(v.results.Events, row(v.a, unregisteredAlias, 1, "failed"))
+	f.runs = []run{v}
+	if r := check(t, o, f, 1, 1, false); r.ObservedMisses[0] != confirmed {
 		t.Fatal(r)
 	}
 }
