@@ -22,26 +22,31 @@ function sampleEvents() {
 function read(loadReceipt, prepared, events) {
   const receipt = loadReceipt();
   const aliases = new Set(prepared.aliases);
+  const ledgerAliases = new Set(ledger.map(row => row.alias));
   let complete = receipt?.run === run && prepared.run === run
     && receipt.revision === current.revision && prepared.revision === receipt.revision
     && aliases.size === prepared.aliases.length && aliases.size === receipt.aliases.length
     && new Set(receipt.aliases).size === aliases.size
+    && aliases.size === ledgerAliases.size && prepared.aliases.every(alias => ledgerAliases.has(alias))
     && receipt.aliases.every(alias => aliases.has(alias));
 
   const seen = new Map();
-  const misses = new Set();
   for (const event of events) {
     const slot = ledger.find(row => row.alias === event.alias && row.attempt === event.attempt);
     if (event.run !== run || !slot || !['passed', 'failed', 'error'].includes(event.outcome)) {
       complete = false;
       continue;
     }
-    if (seen.has(slot) && seen.get(slot) !== event.outcome) complete = false;
-    seen.set(slot, event.outcome);
-    if (slot.omitted && event.outcome !== 'passed') misses.add(slot);
+    if (!seen.has(slot)) seen.set(slot, new Set());
+    seen.get(slot).add(event.outcome);
+  }
+  let confirmed = 0;
+  for (const [slot, outcomes] of seen) {
+    if (outcomes.size > 1) complete = false;
+    if (slot.omitted && !outcomes.has('passed')) confirmed++;
   }
   complete = complete && seen.size === ledger.length;
-  return { complete, confirmed: misses.size, total: complete ? misses.size : null };
+  return { complete, confirmed, total: complete ? confirmed : null };
 }
 
 test('second read loses independent binding and retains two distinct omitted failures', () => {
@@ -69,4 +74,20 @@ test('foreign failure cannot certify a miss and incomplete evidence cannot certi
   assert.deepEqual(read(() => current, current, events), { complete: true, confirmed: 0, total: 0 });
   events.push({ ...events[0], run: 'other-attempt', outcome: 'failed' });
   assert.deepEqual(read(() => undefined, current, events), { complete: false, confirmed: 0, total: null });
+});
+
+test('matching inventories that disagree with the independent ledger withhold the total', () => {
+  for (const aliases of [['a', 'b'], ['a', 'b', 'd'], ['a', 'b', 'c', 'd']]) {
+    const prepared = { ...current, aliases };
+    assert.deepEqual(read(() => structuredClone(prepared), prepared, sampleEvents()),
+      { complete: false, confirmed: 2, total: null });
+  }
+});
+
+test('contradictory rows withhold the disputed miss and preserve a separate verified miss', () => {
+  const events = sampleEvents();
+  const disputedPass = { ...events[0], outcome: 'passed' };
+  for (const rows of [[...events, disputedPass, events[0]], [disputedPass, ...events]]) {
+    assert.deepEqual(read(() => current, current, rows), { complete: false, confirmed: 1, total: null });
+  }
 });
