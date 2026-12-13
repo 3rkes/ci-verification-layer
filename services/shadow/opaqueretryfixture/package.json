@@ -1,0 +1,8 @@
+{
+  "name": "shadow-opaque-retry-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "python3 -I test_transcript.py"
+  }
+}
