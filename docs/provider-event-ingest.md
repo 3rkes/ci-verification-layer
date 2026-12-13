@@ -1,6 +1,14 @@
 # Verified provider notifications v1 (proposed)
 
-Dot 3 projects a notification after authenticating the delivery. Dot 5 accepts it only in a trusted caller context bound to the provider, installation and authorized repository. A producer-supplied verification flag or an envelope alone cannot establish this context. The design covers an offline handoff under D8. Dot 3 and Dot 5 must agree on the binding and contract before forwarding in #16. Draft PR #74's callback already projects the subject IDs and SHA. It must also take the action from the verified payload and normalize the delivery ID before it can implement v1. A missing action has no default.
+Dot 3 authenticates the webhook body and projects a notification. Dot 5 accepts the projection only within an independently authorized scope. Under D8, both reviewers approved the offline receipt contract at `a6c0cfa`. The following integration checks remain open before #16 forwarding. [Dot 3 review](https://github.com/3rkes/ci-verification-layer/issues/85#issuecomment-7657012993) · [Dot 5 review](https://github.com/3rkes/ci-verification-layer/issues/85#issuecomment-7656660265)
+
+## Acceptance checks before forwarding
+
+1. **Authenticate and bind the subject.** Verify the body HMAC first. Derive the action, subject and revision from that same authenticated body. The event and delivery headers fall outside the body HMAC and cannot establish scope or execution. Draft #74 must reject missing actions and ambiguous or mismatched subjects before serialization. Unknown actions drop safely. Exercise each case and verify that nothing is forwarded.
+2. **Authorize the ordered scope.** Form the tuple `(provider, installation, repository)` using the adapter namespace and signed body IDs. Check it against an independently trusted installation-to-repository authorization before forwarding. Headers, forwarded envelopes and copies of incoming IDs cannot grant authorization. Test that a correctly signed delivery for an unauthorized pair is rejected.
+3. **Normalize and project.** Validate the delivery header as a UUID and normalize it to lowercase with hyphens. Verify that UUID case variants on redelivery yield the same scoped identity. Inspect the forwarded bytes in a fixture and verify that they contain only the bounded, allowlisted projection and exclude the raw body.
+4. **Test the reader-visible transaction outcome.** Race identical and conflicting projections for one scoped delivery at the receipt writer’s transaction boundary. Exactly one first binding must persist. Matching contenders are duplicates and differing contenders are conflicts. After commit, simulate loss of the acknowledgment and retry: the identical delivery must return duplicate and emit nothing further.
+5. **Keep execution evidence independent.** A completed notice and its redelivery cannot certify that tests ran. Verify that coverage and verified totals change only on independently validated runner observations bound to the exact run, attempt and revision.
 
 ## Envelope
 
