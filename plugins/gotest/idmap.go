@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"os"
 	"regexp"
-	"syscall"
 	"unicode/utf8"
 )
 
@@ -51,7 +49,7 @@ func stringField(raw json.RawMessage) string {
 
 func loadIDs(path string, meta identity) map[string]string {
 	const limit = 4 << 20
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := openIDMap(path)
 	if err != nil {
 		return nil
 	}

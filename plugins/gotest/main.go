@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -31,17 +30,19 @@ type event struct {
 	AttemptNumber int       `json:"test_attempt"`
 	Result        string    `json:"result"`
 	ObservedAt    time.Time `json:"observed_at"`
+	Coverage      *[]string `json:"coverage,omitempty"`
 	Duration      int64     `json:"duration_ms"`
 }
 
 // Bound memory and withhold incomplete artifacts while forwarding all stdout.
 type observer struct {
 	identity
-	out    io.Writer
-	ids    map[string]string
-	counts map[string]int
-	line   []byte
-	err    error
+	out      io.Writer
+	ids      map[string]string
+	children map[string]bool
+	counts   map[string]int
+	line     []byte
+	err      error
 }
 
 func (o *observer) Write(p []byte) (int, error) {
@@ -76,6 +77,12 @@ func (o *observer) record() {
 	if err := json.Unmarshal(o.line, &row); err != nil {
 		o.err = err
 		return
+	}
+	if parent, _, ok := strings.Cut(row.Test, "/"); ok && o.children != nil {
+		key := row.Package + ":" + parent
+		if o.ids[key] != "" {
+			o.children[key] = true
+		}
 	}
 	var result string
 	switch row.Action {
@@ -128,11 +135,16 @@ func run(args []string) int {
 			if f, err := os.CreateTemp(filepath.Dir(path), ".gotest-*"); err == nil {
 				defer os.Remove(f.Name())
 				obs := &observer{identity: meta, ids: ids, out: f, counts: make(map[string]int)}
+				if coverageEnabled(args) {
+					obs.children = make(map[string]bool)
+				}
 				cmd.Stdout = io.MultiWriter(os.Stdout, obs)
 				defer func() {
 					err := f.Close()
 					if err == nil && obs.err == nil && len(obs.line) == 0 && len(obs.counts) > 0 && cmd.ProcessState != nil {
-						_ = os.Rename(f.Name(), path)
+						if !enrich(f.Name(), path, obs) {
+							_ = os.Rename(f.Name(), path)
+						}
 					}
 				}()
 			}
@@ -144,10 +156,7 @@ func run(args []string) int {
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-			return 128 + int(status.Signal())
-		}
-		return exit.ExitCode()
+		return nativeExitCode(exit)
 	}
 	fmt.Fprintln(os.Stderr, err)
 	return 1

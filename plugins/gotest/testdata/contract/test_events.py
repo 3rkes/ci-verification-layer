@@ -124,3 +124,56 @@ exit "$status"
     with pytest.raises(IncompleteEvidence, match="conflicting observation"):
         consumer.observe(decision, 1, dict(event, coverage=[]))
     assert consumer.observations[tuple(event[k] for k in IDENTITY)] == event
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="isolated coverage requires Linux")
+@pytest.mark.parametrize("fail", [False, True])
+def test_isolated_coverage(tmp_path, fail):
+    wrapper = tmp_path / "gotest"
+    subprocess.run(["go", "build", "-o", wrapper, "."], cwd=PLUGIN, check=True)
+    fixture = PLUGIN / "testdata/isolated"
+    names = ["TestExact", "TestExactPrefix", "TestEmpty", "TestMeasurementFailure", "TestNativeFailure"]
+    tokens = ["civ_" + format(i, "032x") for i in range(len(names))]
+    head = "a" * 40
+    entries = [dict(native_id="example.invalid/isolated:" + name, test_id=token)
+               for name, token in zip(names, tokens)]
+    mapping = tmp_path / "private-map"
+    mapping.write_text(json.dumps(dict(version="civ-local-test-id-map.v1", repo="repo",
+                                       head_sha=head, runner="go", entries=entries)))
+    real_go = shutil.which("go")
+    shim = tmp_path / "go"
+    shim.write_text("""#!/bin/sh
+if [ "$*" = 'test -json -count=1 ./...' ]; then
+  "$REAL_GO" "$@" > "$CAPTURE/stdout" 2> "$CAPTURE/stderr"
+  status=$?
+  cat "$CAPTURE/stdout"
+  cat "$CAPTURE/stderr" >&2
+  exit "$status"
+fi
+exec "$REAL_GO" "$@"
+""")
+    shim.chmod(0o700)
+    artifact = tmp_path / "report"
+    env = dict(os.environ, GOTEST_ISOLATED_COVERAGE="customer-full-ci", GOFLAGS="",
+               GOTEST_EVENTS=str(artifact), GOTEST_REPO="repo", GOTEST_HEAD_SHA=head,
+               GOTEST_RUN_ID="run", GOTEST_ATTEMPT_ID="1", CIV_TEST_ID_MAP=str(mapping),
+               GOTEST_FIXTURE_FAIL=str(int(fail)), REAL_GO=real_go, CAPTURE=str(tmp_path),
+               PATH=str(tmp_path) + os.pathsep + os.environ["PATH"])
+    result = subprocess.run([wrapper, "-count=1", "./..."], cwd=fixture, env=env, capture_output=True)
+    assert result.returncode == int(fail)
+    assert result.stdout == (tmp_path / "stdout").read_bytes()
+    assert result.stderr == (tmp_path / "stderr").read_bytes()
+    records = [json.loads(line) for line in artifact.read_bytes().splitlines()]
+    for record in records:
+        EVENT.validate(record)
+    assert len(records) == len(tokens)
+    by_id = {row["test_id"]: row for row in records}
+    prefix = "plugins/gotest/testdata/isolated/"
+    assert by_id[tokens[0]]["coverage"] == [prefix + "value.go"]
+    assert by_id[tokens[1]]["coverage"] == [prefix + "empty.go"]
+    assert by_id[tokens[2]]["coverage"] == []
+    assert by_id[tokens[3]]["result"] == "passed" and "coverage" not in by_id[tokens[3]]
+    assert by_id[tokens[4]]["result"] == ("failed" if fail else "passed")
+    if fail:
+        assert "coverage" not in by_id[tokens[4]]
+    assert all(name.encode() not in artifact.read_bytes() for name in names)
