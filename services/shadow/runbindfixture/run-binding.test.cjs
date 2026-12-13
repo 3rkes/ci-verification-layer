@@ -1,0 +1,89 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const cart = 'civ_11111111111111111111111111111111';
+const login = 'civ_22222222222222222222222222222222';
+const catalog = [cart, login];
+const job = {
+  repo: 'example/widgets', head_sha: 'a'.repeat(40), runner: 'pytest',
+  inventory_id: 'inventory-7', decision_id: 'decision-7', pr: 17,
+  run_id: 'run-11', run_attempt_id: 'attempt-1'
+};
+// Independent coordinator ledger, including the passing retry of the skipped case.
+const expectedAttempts = [[cart, 1], [login, 1], [login, 2]];
+const key = (alias, attempt) => JSON.stringify([alias, attempt]);
+const expected = new Set(expectedAttempts.map(([alias, attempt]) => key(alias, attempt)));
+const bound = record => record && Object.keys(job).every(field => record[field] === job[field]);
+
+function sample() {
+  return {
+    prepared: { ...job, aliases: [login, cart] },
+    fullRun: { ...job, terminalFullSuite: true, deliveryComplete: true },
+    events: [
+      { ...job, test_id: cart, test_attempt: 1, outcome: 'passed' },
+      { ...job, test_id: login, test_attempt: 1, outcome: 'failed' },
+      { ...job, test_id: login, test_attempt: 2, outcome: 'passed' }
+    ]
+  };
+}
+
+// Test-only stand-in for the prepared inventory and full-run comparison.
+function compare({ prepared, fullRun, events }) {
+  const aliases = prepared?.aliases;
+  const inventoryMatches = bound(prepared) && Array.isArray(aliases)
+    && aliases.length === catalog.length && catalog.every(alias => aliases.includes(alias));
+  const seen = new Map();
+  let complete = inventoryMatches && bound(fullRun)
+    && fullRun.terminalFullSuite === true && fullRun.deliveryComplete === true;
+  let observedMisses = 0;
+  for (const event of events) {
+    const id = key(event.test_id, event.test_attempt);
+    if (!bound(event) || !expected.has(id) || !['passed', 'failed', 'error'].includes(event.outcome)) {
+      complete = false;
+      continue;
+    }
+    if (seen.has(id)) {
+      if (seen.get(id) !== event.outcome) complete = false;
+      continue;
+    }
+    seen.set(id, event.outcome);
+    if (event.test_id === login && event.outcome !== 'passed') observedMisses++;
+  }
+  return { observedMisses, total: complete && seen.size === expected.size ? observedMisses : null };
+}
+
+test('exact catalog and complete attempt ledger certify one miss across retry and redelivery', () => {
+  const data = sample();
+  data.events.push({ ...data.events[1] });
+  assert.deepEqual(compare(data), { observedMisses: 1, total: 1 });
+});
+
+for (const [name, change] of [
+  ['unregistered catalog alias', d => { d.prepared.aliases[0] = 'civ_' + '3'.repeat(32); }],
+  ['duplicate catalog alias', d => { d.prepared.aliases[0] = cart; }],
+  ['missing retry', d => { d.events.pop(); }],
+  ['foreign inner attempt', d => { d.events[2].run_attempt_id = 'attempt-2'; }],
+  ['missing inner attempt', d => { delete d.events[2].run_attempt_id; }],
+  ['foreign test attempt', d => { d.events[2].test_attempt = 3; }],
+  ['missing completion', d => { delete d.fullRun.terminalFullSuite; }],
+  ['incomplete delivery', d => { d.fullRun.deliveryComplete = false; }],
+  ['conflicting redelivery', d => { d.events.push({ ...d.events[1], outcome: 'passed' }); }],
+  ['shared stale inventory', d => { d.prepared.inventory_id = d.fullRun.inventory_id = 'old'; }]
+]) {
+  test(name + ' withholds total and retains independently bound miss', () => {
+    const data = sample();
+    change(data);
+    assert.deepEqual(compare(data), { observedMisses: 1, total: null });
+  });
+}
+
+test('foreign or missing run binding cannot certify even an apparent zero', () => {
+  for (const field of Object.keys(job)) {
+    for (const replacement of [undefined, 'foreign']) {
+      const data = sample();
+      data.events[1].outcome = 'passed';
+      for (const record of [data.fullRun, data.prepared, ...data.events]) record[field] = replacement;
+      assert.deepEqual(compare(data), { observedMisses: 0, total: null }, field);
+    }
+  }
+});
