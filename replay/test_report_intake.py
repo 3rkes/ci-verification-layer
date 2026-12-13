@@ -55,3 +55,32 @@ class ReportIntakeTest(unittest.TestCase):
         ]:
             with self.subTest(name=name, size=len(data)), self.assertRaises(ValueError):
                 normalize(data, binding(data, name), [("x", 1)])
+
+    def test_stream_ceiling_and_single_report_budget(self):
+        data = b'[{"test_id":"x","trial":1,"outcome":"passed","duration_ms":1}]'.ljust(MAX_BYTES)
+        meta = binding(data, "cases.json")
+        seen = {}
+        self.assertTrue(receive(seen, io.BytesIO(data), meta, [("x", 1)]))
+        second = io.BytesIO(data)
+        with self.assertRaises(ValueError):
+            receive(seen, second, meta | {"artifact": 12}, [("x", 1)])
+        self.assertEqual(second.tell(), 0)
+        over = io.BytesIO(data + b"  ")
+        with self.assertRaises(ValueError):
+            normalize(over, meta, [("x", 1)])
+        self.assertEqual(over.tell(), MAX_BYTES + 1)
+
+    def test_deflated_member_and_expansion_limit(self):
+        from zipfile import ZIP_DEFLATED
+        xml = b'<testsuite><testcase name="x" trial="1" time="0"/></testsuite>'
+        for padding in (0, 30_000):
+            stream = io.BytesIO()
+            with ZipFile(stream, "w", compression=ZIP_DEFLATED) as z:
+                z.writestr("case.xml", xml + b" " * padding)
+            data = stream.getvalue()
+            args = (io.BytesIO(data), binding(data, "case.xml"), [("x", 1)])
+            if padding:
+                with self.assertRaises(ValueError):
+                    normalize(*args)
+            else:
+                self.assertEqual(normalize(*args)["observations"][0]["outcome"], "passed")

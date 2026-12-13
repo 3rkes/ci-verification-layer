@@ -4,19 +4,52 @@ import io
 import json
 import re
 import stat
+import zlib
 from decimal import Decimal
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from survey import SOURCES
 
-MAX_BYTES = 256 * 1024
+MAX_BYTES = 5_000_000
+CHUNK = 64 * 1024
 MAX_TRIALS = 1000
 
 
 def require(condition):
     if not condition:
         raise ValueError("incomplete or unsupported report evidence")
+
+
+def bounded_read(source, limit):
+    data = bytearray()
+    while True:
+        size = min(CHUNK, limit - len(data) + 1)
+        part = source.read(size)
+        require(isinstance(part, bytes) and len(part) <= size)
+        if not part:
+            return data
+        data.extend(part)
+        require(len(data) <= limit)
+
+
+def read_member(stream, item):
+    # Validate the actual deflate end and expanded length independently of the ZIP directory.
+    remaining = item.compress_size
+    limit = min(MAX_BYTES, remaining * 32)
+    result = bytearray()
+    decoder = zlib.decompressobj(-15) if item.compress_type == ZIP_DEFLATED else None
+    while remaining:
+        chunk = stream.read(min(CHUNK, remaining))
+        require(chunk)
+        remaining -= len(chunk)
+        output = decoder.decompress(chunk, limit - len(result) + 1) if decoder else chunk
+        result.extend(output)
+        require(len(result) <= limit)
+    if decoder:
+        require(decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail)
+    require(len(result) == item.file_size and zlib.crc32(result) == item.CRC)
+    return result
 
 
 def positive(value):
@@ -54,7 +87,7 @@ def json_rows(text):
 
 def junit_rows(text):
     # UTF-8 text only, no declarations, entities, comments or processing instructions.
-    require("<!" not in text and "<?" not in text and "&" not in text)
+    require("\x00" not in text and "<!" not in text and "<?" not in text and "&" not in text)
     depth = 0
     counts = dict(tests=0, failures=0, errors=0, skipped=0)
     for event, el in ElementTree.iterparse(io.StringIO(text), events=("start", "end")):
@@ -84,7 +117,9 @@ def junit_rows(text):
 
 def normalize(payload, binding, inventory):
     """Caller independently verifies binding, report digest and complete trial roster."""
-    require(isinstance(payload, bytes) and 0 < len(payload) <= MAX_BYTES)
+    if not isinstance(payload, bytes):
+        payload = bounded_read(payload, MAX_BYTES)
+    require(0 < len(payload) <= MAX_BYTES)
     require(set(binding) == {"repository", "pr", "base", "head", "tested_sha", "run",
                              "attempt", "artifact", "filename", "sha256"})
     require(binding["repository"] in SOURCES and
@@ -99,17 +134,17 @@ def normalize(payload, binding, inventory):
     require(len(expected) == len(inventory))
     if payload.startswith(b"PK"):
         try:
-            with ZipFile(io.BytesIO(payload)) as archive:
+            stream = io.BytesIO(payload)
+            with ZipFile(stream) as archive:
                 require(len(archive.infolist()) == 1)
                 item = archive.infolist()[0]
                 require(item.orig_filename == filename and not item.flag_bits & 1 and
                         item.compress_type in (ZIP_STORED, ZIP_DEFLATED) and
                         stat.S_IFMT(item.external_attr >> 16) in (0, stat.S_IFREG) and
                         0 < item.file_size <= min(MAX_BYTES, 32 * item.compress_size))
-                with archive.open(item) as member:
-                    payload = member.read(MAX_BYTES + 1)
-                require(len(payload) == item.file_size)
-        except BadZipFile:
+                with archive.open(item):
+                    payload = read_member(stream, item)
+        except (BadZipFile, zlib.error):
             raise ValueError("invalid report archive") from None
     text = payload.decode("utf-8")
     rows = json_rows(text) if filename.endswith(".json") else junit_rows(text)
@@ -124,8 +159,11 @@ def normalize(payload, binding, inventory):
 
 
 def receive(deliveries, payload, binding, inventory):
-    report = normalize(payload, binding, inventory)
     key = tuple(binding[k] for k in ("repository", "run", "attempt", "artifact"))
+    for prior_key, prior in deliveries.items():
+        same_pr = all(prior["binding"][k] == binding[k] for k in ("repository", "pr"))
+        require(not same_pr or prior_key == key)
+    report = normalize(payload, binding, inventory)
     if key in deliveries:
         require(deliveries[key] == report)
         return False
