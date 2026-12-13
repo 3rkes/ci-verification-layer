@@ -65,7 +65,14 @@ func Resolve(ctx context.Context, req httpapi.Request, records []Registration, r
 	if found == nil || found.Revoked || strings.TrimSpace(found.Run) == "" || found.Attempt < 1 || found.Digest == ([sha256.Size]byte{}) || found.Measured.IsZero() || now == nil || maxAge <= 0 || read == nil {
 		return fail("missing_evidence")
 	}
-	fresh := func() bool { age := now().Sub(found.Measured); return age >= 0 && age <= maxAge }
+	fresh := func() bool {
+		current := now()
+		if current.IsZero() {
+			return false
+		}
+		age := current.Sub(found.Measured)
+		return age >= 0 && age < maxAge
+	}
 	if found.Inventory == nil || req.Inventory == nil || len(req.Inventory) != len(found.Inventory) || !fresh() {
 		return fail("missing_evidence")
 	}

@@ -13,7 +13,7 @@ import (
 )
 
 func TestTrustedSnapshotBinding(t *testing.T) {
-	for _, name := range []string{"measured-empty", "missing", "duplicate", "wrong-repo", "wrong-head", "wrong-runner", "wrong-inventory-id", "same-size-inventory", "duplicate-inventory", "revoked", "stale", "future", "missing-run", "missing-attempt", "missing-digest", "missing-time", "deadline", "cancel-during-read", "expires-during-read", "changed-bytes", "wrong-run", "wrong-attempt", "wrong-measurement", "wrong-payload-head", "unknown-row", "duplicate-row", "unmeasured"} {
+	for _, name := range []string{"measured-empty", "missing", "duplicate", "wrong-repo", "wrong-head", "wrong-runner", "wrong-inventory-id", "same-size-inventory", "duplicate-inventory", "revoked", "stale", "exact-expiry", "one-nanosecond-inside", "nil-clock", "zero-clock", "exact-expiry-during-read", "future", "missing-run", "missing-attempt", "missing-digest", "missing-time", "deadline", "cancel-during-read", "expires-during-read", "changed-bytes", "wrong-run", "wrong-attempt", "wrong-measurement", "wrong-payload-head", "unknown-row", "duplicate-row", "unmeasured"} {
 		t.Run(name, func(t *testing.T) {
 			clock := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 			req := httpapi.Request{Binding: httpapi.Binding{Version: "selection.v1", Repo: "team/toy", BaseSHA: strings.Repeat("a", 40), HeadSHA: strings.Repeat("b", 40), Runner: "go", InventoryID: "suite"}, Inventory: []string{"covered", "empty"}}
@@ -43,6 +43,7 @@ func TestTrustedSnapshotBinding(t *testing.T) {
 			records := []Registration{reg}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			now := func() time.Time { return clock }
 			wantReads := 0
 			switch name {
 			case "missing":
@@ -63,6 +64,15 @@ func TestTrustedSnapshotBinding(t *testing.T) {
 				records[0].Inventory = []string{"empty", "empty"}
 			case "revoked":
 				records[0].Revoked = true
+			case "exact-expiry":
+				clock = clock.Add(time.Hour)
+			case "one-nanosecond-inside":
+				clock = clock.Add(time.Hour - time.Nanosecond)
+				wantReads = 1
+			case "nil-clock":
+				now = nil
+			case "zero-clock":
+				clock = time.Time{}
 			case "stale":
 				clock = clock.Add(time.Hour + 1)
 			case "future":
@@ -91,17 +101,19 @@ func TestTrustedSnapshotBinding(t *testing.T) {
 				switch name {
 				case "cancel-during-read":
 					cancel()
+				case "exact-expiry-during-read":
+					clock = clock.Add(time.Hour)
 				case "expires-during-read":
 					clock = clock.Add(2 * time.Hour)
 				case "changed-bytes":
 					return append(raw, ' '), nil
 				}
 				return raw, nil
-			}, func() time.Time { return clock }, time.Hour)
+			}, now, time.Hour)
 			if reads != wantReads {
 				t.Fatalf("read count %d, want %d", reads, wantReads)
 			}
-			if name == "measured-empty" {
+			if name == "measured-empty" || name == "one-nanosecond-inside" {
 				if got.Fallback != nil || !reflect.DeepEqual(got.Rows, p.Rows) {
 					t.Fatalf("lost evidence: %+v", got)
 				}
