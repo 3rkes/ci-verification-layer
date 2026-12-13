@@ -66,7 +66,14 @@ func bounded(run coverageinput.FullRun, events [][]byte) bool {
 // Build writes only complete evidence. Identical measurements and binding
 // produce the same reference regardless of delivery or discovery order.
 func Build(ctx context.Context, store Store, run coverageinput.FullRun, events [][]byte) (Reference, error) {
-	if store == nil || ctx.Err() != nil || !bounded(run, events) {
+	if store == nil {
+		return Reference{}, errors.New("coverage build unavailable")
+	}
+	return build(ctx, store.Put, run, events)
+}
+
+func build(ctx context.Context, put func(context.Context, Reference, []byte) error, run coverageinput.FullRun, events [][]byte) (Reference, error) {
+	if ctx.Err() != nil || !bounded(run, events) {
 		return Reference{}, errors.New("coverage build unavailable")
 	}
 	e := coverageinput.Normalize(run, events)
@@ -78,7 +85,7 @@ func Build(ctx context.Context, store Store, run coverageinput.FullRun, events [
 		return Reference{}, errors.New("coverage object exceeds format limits")
 	}
 	ref := Reference{e.Repo, e.Head, sha256.Sum256(data)}
-	if err := store.Put(ctx, ref, data); err != nil {
+	if err := put(ctx, ref, data); err != nil {
 		return Reference{}, err
 	}
 	if err := ctx.Err(); err != nil {
