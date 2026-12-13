@@ -16,5 +16,11 @@ and absence of each nested private marker in stdout.
 
 This covers only the bundled input and local serialization. Production export,
 live publication, real miss rates and savings are outside its evidence.
-The shadow workflow's manifest-based runner does not discover this Python
-standard-library test. Run the command above directly.
+
+The shadow workflow discovers the private package manifest and runs the same
+Python test via `npm test`. The lockfile contains zero dependencies. To check
+manifest discovery and run the fixture offline from the repository root:
+
+```sh
+npm_config_offline=true bash .github/scripts/run-area-tests.sh services/shadow/exportfixture
+```
