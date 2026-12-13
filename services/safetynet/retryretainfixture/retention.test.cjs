@@ -12,8 +12,8 @@ function reconcile(events, updates = []) {
   const misses = [];
   let incomplete = false;
   for (const event of events) {
-    if (event.attempt === null) {
-      history.push({ ...event });
+    if (event.attempt == null) {
+      history.push({ ...event, attempt: null });
       incomplete = true;
       continue;
     }
@@ -63,4 +63,14 @@ test('conflicting redelivery cannot replace an earlier failure or remove later a
   assert.deepEqual(result.history, [failure, retry, later]);
   assert.deepEqual(result.misses, [{ ...failure, ...attribution }, { ...later, culprit: null, attributedAt: null }]);
   assert.equal(result.incomplete, true);
+});
+
+test('a passing event with an omitted attempt leaves evidence incomplete after late attribution', () => {
+  const pass = { outcome: 'passed', observedAt: retry.observedAt };
+  const result = reconcile([failure, pass], [attribution]);
+  assert.deepEqual(result, {
+    history: [failure, { ...pass, attempt: null }],
+    misses: [{ ...failure, ...attribution }],
+    incomplete: true
+  });
 });
