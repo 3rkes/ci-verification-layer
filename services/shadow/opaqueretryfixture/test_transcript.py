@@ -30,7 +30,7 @@ TRANSCRIPT = [
 
 def compare(rows, completed):
     seen = {}
-    misses = set()
+    conflicts = set()
     valid = True
     for row in rows:
         attempt = row["run_attempt_id"]
@@ -45,13 +45,14 @@ def compare(rows, completed):
             valid = False
             continue
         if seen.setdefault(key, row) != row:
-            valid = False
-        if case == OMITTED and row["result"] in {"error", "failed"}:
-            misses.add(key)
+            conflicts.add(key)
 
+    misses = {key for key, row in seen.items()
+              if key not in conflicts and row["test_id"] == OMITTED
+              and row["result"] in {"error", "failed"}}
     report = {"omitted_failure_lower_bound": len(misses)}
     expected = {(a, case, n) for a, cases in EXPECTED.items() for case, n in cases}
-    if valid and set(completed) == EXPECTED.keys() and seen.keys() == expected:
+    if valid and not conflicts and set(completed) == EXPECTED.keys() and seen.keys() == expected:
         report.update(comparison_prs=1, affected_prs=int(bool(misses)))
     return misses, report
 
@@ -79,10 +80,22 @@ class StoredTranscript(unittest.TestCase):
         for rows, completed in [
             (TRANSCRIPT[:-1], ["01", "1"]),
             (TRANSCRIPT, ["1"]),
-            (TRANSCRIPT + [dict(ERROR, result="passed")], ["01", "1"]),
         ]:
             self.assertEqual(compare(rows, completed)[1],
                              {"omitted_failure_lower_bound": 2})
+
+    def test_contradictory_slot_is_unconfirmed_in_both_orders(self):
+        # Supply complete inventory and completion markers in every case.
+        # Only the other opaque CI attempt can independently confirm a miss.
+        for other_result in ("passed", "failed"):
+            other = dict(TRANSCRIPT[3], result=other_result)
+            independent = {self.second} if other_result == "failed" else set()
+            for pair in ((ERROR, dict(ERROR, result="passed")),
+                         (dict(ERROR, result="passed"), ERROR)):
+                with self.subTest(first=pair[0]["result"], other=other_result):
+                    rows = [*pair, pair[0].copy(), TRANSCRIPT[2], other, *TRANSCRIPT[4:]]
+                    self.assertEqual(compare(rows, EXPECTED),
+                                     (independent, {"omitted_failure_lower_bound": len(independent)}))
 
     def test_unbound_or_noncanonical_row_cannot_supply_missing_failure(self):
         for change in (dict(run_attempt_id=1), dict(run_id="other"),
