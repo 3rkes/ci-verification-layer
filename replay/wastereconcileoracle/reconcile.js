@@ -8,7 +8,7 @@ export function reconcile(pages, modeledSeconds = null) {
     }
   }
 
-  const measured = {};
+  const measured = new Map();
   const missing = [];
   const conflicts = [];
   let observedSeconds = 0;
@@ -19,10 +19,10 @@ export function reconcile(pages, modeledSeconds = null) {
     else if (values.size > 1) conflicts.push(job);
     else {
       const [seconds] = values;
-      measured[job] = seconds;
+      measured.set(job, seconds);
       observedSeconds += seconds;
     }
   }
-  return { roster, measured, timedCount: Object.keys(measured).length,
+  return { roster, measured, timedCount: measured.size,
     observedSeconds, missing, conflicts, modeledSeconds };
 }
