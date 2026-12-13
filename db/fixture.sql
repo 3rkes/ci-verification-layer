@@ -20,7 +20,9 @@ VALUES (1, 1, 'fixture-run', 1, 'fixture-v1', now(), 60, 80),
        (1, 1, 'fixture-run', 2, 'fixture-v2', now(), 100, 80);
 DO $$
 BEGIN
-    IF (SELECT mode FROM repository_config WHERE repository_id = 1) <> 'shadow'
+    IF (SELECT mode FROM repository_config WHERE repository_id = 1) IS DISTINCT FROM 'disabled'
+       OR (SELECT mode FROM effective_repository_mode WHERE repository_id = 1) IS DISTINCT FROM 'disabled'
+       OR (SELECT mode FROM effective_repository_mode WHERE repository_id = 2) IS DISTINCT FROM 'disabled'
        OR (SELECT array_agg(saved_ms ORDER BY revision) FROM billing_measurements) <> ARRAY[-20, 20]::bigint[] THEN
         RAISE EXCEPTION 'unexpected settings or savings';
     END IF;
@@ -37,4 +39,7 @@ BEGIN
     EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
     END;
 END $$;
+-- Opt-in is an explicit write. The migration rerun must preserve both modes.
+UPDATE repository_config SET mode = 'shadow' WHERE repository_id = 1;
+INSERT INTO repository_config (repository_id, mode) VALUES (2, 'selection');
 COMMIT;

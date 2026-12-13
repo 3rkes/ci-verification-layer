@@ -49,4 +49,24 @@ CREATE TRIGGER billing_append_only BEFORE UPDATE OR DELETE OR TRUNCATE
     ON public.billing_measurements FOR EACH STATEMENT EXECUTE FUNCTION public.reject_billing_rewrite();
 INSERT INTO public.schema_migrations (version) VALUES (1);
 \endif
+
+-- Upgrade v1 installations and finish fresh installs before the transaction commits.
+SELECT NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = 2) AS mode_pending \gset
+\if :mode_pending
+-- Keep the original value as historical data. The active column starts disabled
+-- for every existing row; v1 recorded neither consent nor replay eligibility.
+ALTER TABLE public.repository_config RENAME COLUMN mode TO legacy_mode;
+ALTER TABLE public.repository_config
+    ALTER COLUMN legacy_mode DROP DEFAULT,
+    ALTER COLUMN legacy_mode DROP NOT NULL,
+    ADD COLUMN mode text NOT NULL DEFAULT 'disabled'
+        CHECK (mode IN ('disabled', 'shadow', 'selection'));
+
+CREATE VIEW public.effective_repository_mode AS
+SELECT r.id AS repository_id, COALESCE(c.mode, 'disabled') AS mode
+FROM public.repositories AS r
+LEFT JOIN public.repository_config AS c ON c.repository_id = r.id;
+
+INSERT INTO public.schema_migrations (version) VALUES (2);
+\endif
 COMMIT;

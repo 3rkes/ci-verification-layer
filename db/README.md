@@ -11,6 +11,8 @@ Reapplying the migration preserves existing rows. The down script uses the same 
 
 `bash db/test.sh` runs synthetic checks in a disposable Compose project and removes its volume. The platform workflow discovers the same test through the component manifest.
 
+Read `public.effective_repository_mode` for each registered repository. At upgrade, both historical modes are retained in `repository_config.legacy_mode` for audit. Every active `mode` starts at `disabled` (full suite only). A missing config also resolves to `disabled`. Only an explicit post-upgrade write to the active column records a new mode choice. Shadow opt-in remains subject to D6's replay gate. Version 1 recorded neither consent nor evidence of that gate, including for rows set to selection.
+
 Billing inputs are integer milliseconds per repository and source run. Preserve a stable source reference and calculation-method version for reconciliation. Corrections append a higher revision for the same run. Use only the highest revision per repository/run when aggregating. Negative savings remain visible. Pricing and invoice generation are outside this migration.
 
 ## Event storage fixture
