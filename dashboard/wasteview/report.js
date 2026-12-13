@@ -1,0 +1,55 @@
+import { readFileSync } from 'node:fs';
+
+const cases = JSON.parse(readFileSync(
+  new URL('../testdata/waste-report/cases.json', import.meta.url), 'utf8'
+));
+
+const titles = {
+  complete: 'Measured totals',
+  partial_rates: 'Partial price coverage',
+  missing_history: 'Missing history',
+  known_empty: 'Known empty window'
+};
+
+function escapeHtml(value) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function group(title, metrics) {
+  const rows = metrics.map(([label, value]) =>
+    `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`
+  ).join('\n');
+  return `<h3>${title}</h3><dl>${rows}</dl>`;
+}
+
+function panel([name, { expected: values }]) {
+  const tests = values.flaky_tests;
+  const observed = group('Observed', [
+    ['CI minutes', values.measured_ci],
+    ['Unrelated-test minutes', values.unrelated_tests],
+    ['Agent-written changes', values.agent_share],
+    ['Flaky retry time', values.flaky_time],
+    ['Flaky tests', tests === null ? 'Unknown' : tests.join(', ') || 'None recorded']
+  ]);
+  const estimated = group('Estimated', [
+    ['CI cost', values.estimated_cost],
+    ['Potential savings', values.estimated_savings]
+  ]);
+  return `<section><h2>${titles[name]}</h2>${observed}${estimated}</section>`;
+}
+
+console.log(`<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI waste report · Synthetic fixtures</title>
+<style>
+* { box-sizing: border-box }
+body { margin: auto; max-width: 68rem; padding: 2rem 1rem; font: 1rem/1.5 system-ui; color: #172e33; background: #f4f7f6 }
+article { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,26rem),1fr)); gap: 1rem }
+section { padding: 1.3rem; background: white; border: 1px solid #bacbc7; border-radius: .5rem }
+h2 { margin: 0 } h3 { color: #315c52; margin-bottom: .4rem }
+dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .4rem 1rem }
+dd { margin: 0; font-variant-numeric: tabular-nums }
+</style>
+<main><h1>CI waste report</h1><p>Synthetic evidence · November 1–30, 2026 UTC</p>
+<article>${Object.entries(cases).map(panel).join('\n')}</article></main></html>`);

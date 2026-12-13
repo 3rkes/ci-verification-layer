@@ -12,6 +12,7 @@
 | D7 | Adopt the six choices in the [working stack](#working-stack). Approved by owner, 2026-12-13. | Resolves O1. Provider, region, provisioning and spend remain open under O4. |
 | D8 | Use only the [repository permissions](#github-app-repository-permissions) below. Customers schedule the [nightly full suite](#nightly-full-suite). Approved by owner, 2026-12-13. | The App observes runs and writes only its own check summaries. Customer scheduling requires no App dispatch or organization grant. |
 | D9 | For [#44](https://github.com/3rkes/ci-verification-layer/issues/44), use public open-source PR history and published CI evidence through the public GitHub API, read-only. Approved by owner, 2026-12-13. | Retain only normalized provenance, PR and run identities, changed paths, per-test outcomes and durations, and available coverage. Exclude private data, secrets, source blobs and raw logs. No external contact, posting to source repositories, or execution of their code. D6 governs when replay is required. |
+| D10 | Adopt the [provider-neutral CI adapter contract](ci-adapter.md) reviewed in [#2](https://github.com/3rkes/ci-verification-layer/issues/2). Under D8, the adapter reads revision-bound PR diffs and run-attempt results, observes customer-scheduled full runs, and writes only the App’s own advisory check for the exact decision and head. | Customers retain control of execution. Missing or ambiguous evidence keeps the comparison incomplete. |
 
 ## Open
 | # | Question | Notes |
