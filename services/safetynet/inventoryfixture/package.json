@@ -1,0 +1,7 @@
+{
+  "name": "safetynet-inventory-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test inventory.test.cjs"
+  }
+}
