@@ -42,3 +42,29 @@ func TestCoverageFreshnessDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestFreshnessAcrossLocalMidnight(t *testing.T) {
+	offset := time.FixedZone("synthetic", 2*60*60)
+	clock := time.Date(2030, 1, 2, 0, 0, 30, 0, offset)
+	limit := time.Minute
+
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+		want string
+	}{
+		{"equal_instant", 0, "usable"},
+		{"just_inside_expiry", limit - time.Nanosecond, "usable"},
+		{"exact_expiry", limit, "expired"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			localEvidence := clock.Add(-tc.age)
+			utcEvidence := localEvidence.UTC()
+			utcClock := clock.UTC()
+			if string(freshnessdiag.Project(&clock, &utcEvidence, limit)) != tc.want ||
+				string(freshnessdiag.Project(&utcClock, &localEvidence, limit)) != tc.want {
+				t.Errorf("both zone representations must report exactly %q", tc.want)
+			}
+		})
+	}
+}
