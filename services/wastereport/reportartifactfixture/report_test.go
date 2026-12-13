@@ -1,9 +1,11 @@
 package reportartifactfixture
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -25,7 +27,49 @@ type completeRow struct {
 	TotalMinutes int64
 }
 
+// Walk the raw fixture before Unmarshal can replace an earlier field.
+func checkFixtureKeys(dec *json.Decoder) error {
+	token, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	switch token {
+	case json.Delim('{'):
+		seen := make(map[string]bool)
+		for dec.More() {
+			key, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			// Struct decoding also matches field names case-insensitively.
+			name := strings.ToUpper(key.(string))
+			if seen[name] {
+				return fmt.Errorf("duplicate fixture key %q", key)
+			}
+			seen[name] = true
+			if err := checkFixtureKeys(dec); err != nil {
+				return err
+			}
+		}
+	case json.Delim('['):
+		for dec.More() {
+			if err := checkFixtureKeys(dec); err != nil {
+				return err
+			}
+		}
+	default:
+		return nil
+	}
+	_, err = dec.Token()
+	return err
+}
+
 func readFixture(data []byte) (*completeRow, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if err := checkFixtureKeys(dec); err != nil {
+		return nil, err
+	}
 	var e envelope
 	if err := json.Unmarshal(data, &e); err != nil {
 		return nil, err
@@ -94,6 +138,25 @@ func TestReportArtifact(t *testing.T) {
 	t.Run("missing_total", func(t *testing.T) {
 		checkRow(t, []byte(fmt.Sprintf(`{"version":1,"evidence":"verified_empty","waste":%s}`, operand)), nil)
 	})
+}
+
+func TestDuplicateFixtureKeys(t *testing.T) {
+	const zero = `{"minutes":0,"denominator":"workflow_run"}`
+	for _, tc := range []struct {
+		name     string
+		evidence string
+		total    string
+	}{
+		{"unknown_then_verified", `"evidence":"unknown","evidence":"verified"`, zero},
+		{"verified_then_unknown", `"evidence":"verified","evidence":"unknown"`, zero},
+		{"case_variant", `"Evidence":"unknown","evidence":"verified"`, zero},
+		{"contradictory_minutes", `"evidence":"verified_empty"`, `{"minutes":7,"minutes":0,"denominator":"workflow_run"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := fmt.Sprintf(`{"version":1,%s,"waste":%s,"total":%s}`, tc.evidence, zero, tc.total)
+			checkRow(t, []byte(data), nil)
+		})
+	}
 }
 
 func checkRow(t *testing.T, data []byte, want *completeRow) {
