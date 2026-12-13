@@ -124,6 +124,9 @@ for (const runner of ['jest', 'vitest']) {
     const invalidSink = path.join(tmp, 'invalid-events')
     const failedBaseline = run(1, 'invalid')
     for (const invalid of [
+      JSON.stringify(mapping).replace('"repo":', '"repo":"other","repo":'),
+      JSON.stringify(mapping).replace('"test_id":', '"test_id":"ignored","test_\\u0069d":'),
+      { ...mapping, entries: [{ ...entries[0], test_id: entries[0].test_id + '\n' }] },
       undefined, '{', ' '.repeat(1024 * 1024 + 1),
       { ...mapping, repo: 'other' }, { ...mapping, head_sha: 'b'.repeat(40) },
       { ...mapping, runner: isJest ? 'vitest' : 'jest' }, { ...mapping, version: 'unknown' },

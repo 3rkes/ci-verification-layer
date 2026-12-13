@@ -13,7 +13,7 @@ function record(mapping, runner, project, file, names, result, test_attempt, dur
   const { CVL_ROOT: root, CVL_EVENTS_DIR: dir, CVL_REPO_ID: repo,
     CVL_HEAD_SHA: head_sha, CVL_RUN_ID: run_id, CVL_ATTEMPT_ID: run_attempt_id } = process.env
   if (!mapping || mapping.repo !== repo || mapping.head_sha !== head_sha || !root || !dir || ![repo, run_id, run_attempt_id].every(safeId) ||
-      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head_sha) || !result ||
+      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})(?![\s\S])/.test(head_sha) || !result ||
       !Number.isSafeInteger(test_attempt) || test_attempt < 1 ||
       !Number.isFinite(duration) || duration < 0) return
   const relative = path.relative(root, file)

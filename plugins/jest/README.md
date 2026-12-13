@@ -55,7 +55,8 @@ reads the map once at initialization. An absent, malformed, duplicate or
 incorrectly bound map disables event emission. Unmapped cases and identical
 title paths within one module are omitted, even if the ambiguous key has a
 mapping. Duplicate titles in different files can be mapped independently.
-Only the approved token enters the event.
+Repeated JSON member names invalidate the whole map, including names that
+decode to the same string. Only the approved token enters the event.
 
 The caller must compare observed evidence with the expected inventory and
 mark absent expected evidence incomplete. An empty or partial event directory
@@ -70,7 +71,11 @@ rounded to the nearest integer. A declared skip or todo has result
 `skipped` and zero execution time. Missing required execution metadata or
 invalid job identity suppresses the observation. Per-test coverage is
 unavailable through these reporter hooks, including on full runs. The
-coverage field is absent. An empty array requires an isolated measurement.
+coverage field is absent. An empty array requires an isolated measurement. Adding a separate JS coverage
+run requires a Lead-approved collection design and a customer opt-in. The
+native run remains authoritative for outcomes and exit status. A Vitest
+worker callback can precede teardown failure, so it cannot certify a final
+attempt result.
 
 ## Contract verification
 
