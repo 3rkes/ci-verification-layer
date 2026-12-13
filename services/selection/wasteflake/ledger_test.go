@@ -1,6 +1,9 @@
 package wasteflake
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestRetryAttribution(t *testing.T) {
 	k := Key{"example/widgets", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "pytest", "run-11", "attempt-1", "tests/test_user.py::test_login", 1}
@@ -37,5 +40,43 @@ func TestRetryAttribution(t *testing.T) {
 	r = Attribute([]Observation{missing}, classified)
 	if !r.Incomplete || len(r.MissingIdentity) != 1 || r.MissingIdentity[0].Result != "failed" {
 		t.Fatalf("missing identity: %+v", r)
+	}
+}
+
+func TestSubtotalBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		extra    int64
+		overflow bool
+	}{
+		{"exact", 1, false}, {"overflow", 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			large := int64(math.MaxInt64 - 1)
+			first := Observation{Key: Key{"example/widgets", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "pytest", "run-11", "attempt-1", "tests/test_user.py::test_login", 1}, Result: "failed", ObservedAt: "2026-11-01T10:00:00Z", DurationMS: &large}
+			second := first
+			second.TestAttempt++
+			second.DurationMS = &tc.extra
+			classifications := map[Key]string{first.Key: "flaky", second.Key: "flaky"}
+			for _, events := range [][]Observation{{first, second}, {second, first}} {
+				r := Attribute(events, classifications)
+				if len(r.Entries) != 2 || r.Incomplete != tc.overflow {
+					t.Fatalf("unexpected report: %+v", r)
+				}
+				for _, ev := range events {
+					entry := r.Entries[ev.Key]
+					if entry == nil || len(entry.Observations) != 1 || entry.Observations[0].Result != "failed" {
+						t.Fatalf("missing failure for %v", ev.Key)
+					}
+				}
+				if tc.overflow {
+					if r.KnownFlakyMS != nil {
+						t.Fatalf("overflow produced %d", *r.KnownFlakyMS)
+					}
+				} else if r.KnownFlakyMS == nil || *r.KnownFlakyMS != math.MaxInt64 {
+					t.Fatal("exact MaxInt64 subtotal required")
+				}
+			}
+		})
 	}
 }

@@ -2,6 +2,7 @@
 package wasteflake
 
 import (
+	"math"
 	"reflect"
 	"slices"
 )
@@ -30,12 +31,14 @@ type Report struct {
 	Entries         map[Key]*Entry
 	MissingIdentity []Observation
 	// KnownFlakyMS is the subtotal of unambiguous, independently classified observations.
-	// Nil means there is no attributable measurement.
+	// Nil means no eligible measurement or an unrepresentable subtotal.
 	KnownFlakyMS *int64
 	Incomplete   bool
 }
 
 // Attribute takes validated event fields and independently supplied occurrence classifications.
+// The caller must bind both inputs to one exact job execution before calling Attribute.
+// Matrix jobs may share all seven event-key fields.
 // No classification is inferred from the order or outcomes of retries.
 func Attribute(events []Observation, classifications map[Key]string) Report {
 	r := Report{Entries: make(map[Key]*Entry), Incomplete: len(events) == 0}
@@ -66,6 +69,11 @@ func Attribute(events []Observation, classifications map[Key]string) Report {
 		}
 		switch classifications[k] {
 		case "flaky":
+			if *ev.DurationMS > math.MaxInt64-total {
+				r.KnownFlakyMS = nil
+				r.Incomplete = true
+				return r // All occurrence rows were retained before summing.
+			}
 			total += *ev.DurationMS
 			r.KnownFlakyMS = &total
 		case "non_flaky":
