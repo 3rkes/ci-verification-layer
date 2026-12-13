@@ -23,6 +23,12 @@
 | O4 | Which cloud provider and region, what spend, and when to provision? | Each requires a separate owner decision. |
 | O5 | Product name | "Sieve" is a placeholder |
 
+## D13 — Waste report first; shadow mode second
+
+**Owner-delegated go-to-market decision, 2026-12-14.** Prioritize a standalone, free, self-serve waste report as the January entry point. A team can use read-only GitHub Actions history, covering at least 30 days, to obtain a correct report in under 15 minutes without changing its CI. This is an acceptance target, not a claim that current fixtures meet it. Distinguish observed activity, modeled opportunities, actual billing, and unknown or incomplete evidence.
+
+Next, prepare shadow mode for **3–5 design partners in Q1**. D6 and [#44](https://github.com/3rkes/ci-verification-layer/issues/44) still gate shadow activation and any selector-savings claims. Keep the report and shadow mode independent; no customer code runs on our infrastructure, no permissions are expanded, and uncertainty fails safe. Nothing is launched, activated, published to customers, or used for outreach without separate owner approval. The repository merge hold remains in effect.
+
 ## Working stack
 
 | Component | Working choice | Status |
