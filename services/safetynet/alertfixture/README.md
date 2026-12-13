@@ -16,5 +16,10 @@ night has an unknown miss total.
 The fixture models one repository and takes the overdue night and attribution
 as given. It writes local stdout only. These examples verify payload shape and
 occurrence counting. Detection timing, causal inference, delivery and real miss
-rates require separate evidence. Shadow CI discovers component manifests and
-does not invoke this standalone fixture.
+rates require separate evidence. Shadow CI discovers the package manifest and runs
+the same byte comparison using Node's built-in test runner. To reproduce
+that check offline from the repository root:
+
+```bash
+npm_config_offline=true bash .github/scripts/run-area-tests.sh services/safetynet/alertfixture
+```
