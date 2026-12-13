@@ -1,11 +1,13 @@
 # Synthetic 30-day waste-report benchmark
 
-From the repository root, run with Python 3.9+ (standard library only):
+From the repository root, run with Go 1.23 (standard library only):
 
 ```sh
 cd services/wastereport/selfservebenchmark
-python3 -B -m unittest -v
-python3 -B benchmark.py
+export GOPROXY=off GOTOOLCHAIN=local
+go vet ./...
+go test -race -count=1 -v ./...
+go run .
 ```
 
 The fixture models November 2026 UTC, using the pinned job-start window and
@@ -23,7 +25,7 @@ A late page is discarded. Timeout, call exhaustion and a truncated listing
 retain previously accepted observations and mark coverage incomplete.
 The clock covers acquisition, identity deduplication and duration accounting,
 and JSON report serialization. End-to-end elapsed runs from the first read
-setup through serialized report availability. Fixture construction, interpreter
+setup through serialized report availability. Fixture construction, process
 startup, timing metadata and stdout are outside the measurement.
 
 A complete traversal yields 2,400 deliveries, 1,920 distinct jobs, 960
