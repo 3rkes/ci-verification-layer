@@ -1,0 +1,48 @@
+export type Minutes =
+  | { state: 'known', value: number }
+  | { state: 'missing' }
+  | { state: 'unavailable' };
+
+const explanations = {
+  roster_gap: 'The list of CI runs is incomplete.',
+  missing_duration: 'Some run durations are missing.',
+  unavailable_duration: 'Some run durations are unavailable.',
+  conflicting_evidence: 'The run list is empty, but the measured CI subtotal is positive.'
+} as const;
+
+export type Summary = {
+  coverage: 'partial' | 'complete',
+  reasons: readonly (keyof typeof explanations)[],
+  observedRuns: number,
+  observedMinutes: Minutes
+};
+
+function minutesText(minutes: Minutes): string {
+  switch (minutes.state) {
+    case 'known': return String(minutes.value);
+    case 'missing': return 'Missing';
+    case 'unavailable': return 'Unavailable';
+  }
+}
+
+export function render(summary: Summary): string {
+  const reasons = new Set(summary.reasons);
+  const minutes = summary.observedMinutes;
+  if (minutes.state === 'missing') reasons.add('missing_duration');
+  if (minutes.state === 'unavailable') reasons.add('unavailable_duration');
+  if (summary.observedRuns === 0 && minutes.state === 'known' && minutes.value > 0) {
+    reasons.add('conflicting_evidence');
+  }
+  const complete = summary.coverage === 'complete' && reasons.size === 0;
+  const observed = minutesText(summary.observedMinutes);
+  const verifiedEmpty = complete && summary.observedRuns === 0 &&
+    summary.observedMinutes.state === 'known' && summary.observedMinutes.value === 0;
+
+  return [
+    'Coverage: ' + (verifiedEmpty ? 'Verified empty' : complete ? 'Complete' : 'Partial'),
+    ...Array.from(reasons, reason => explanations[reason]),
+    'Observed runs: ' + summary.observedRuns,
+    'Observed CI minutes (subtotal): ' + observed,
+    'Whole-window CI minutes (total): ' + (complete ? observed : 'Unknown')
+  ].join('\n');
+}
