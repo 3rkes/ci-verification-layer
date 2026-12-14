@@ -1,0 +1,14 @@
+{
+  "repo": "r",
+  "start_inclusive": "2026-11-01T00:00:00Z",
+  "end_exclusive": "2026-12-01T00:00:00Z",
+  "traversal": "partial",
+  "observed_rows": 4,
+  "timed_among_observed_rows": "2/4",
+  "priced_among_observed_rows": "0/4",
+  "observed_seconds": 63,
+  "observed_retry_seconds": 2,
+  "full_cohort_total": null,
+  "full_duration_seconds": null,
+  "actual_billing": null
+}

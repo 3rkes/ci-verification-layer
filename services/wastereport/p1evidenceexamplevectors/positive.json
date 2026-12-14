@@ -1,0 +1,15 @@
+{
+  "version":"rehearsal-1",
+  "capture":{"scope":{"repo":"r","start_inclusive":"2026-11-01T00:00:00Z","end_exclusive":"2026-12-01T00:00:00Z"},"traversal":"partial","reason":"synthetic page limit","rows":[
+      {"run":"old","attempt":"first","job":"build","seconds":61,"priced":false,"role":"first"},
+      {"run":"old","attempt":"second","job":"build","seconds":2,"priced":false,"role":"retry"},
+      {"run":"old","attempt":"first","job":"missing","seconds":null,"priced":false,"role":"first"},
+      {"run":"old","attempt":"first","job":"reversed","seconds":null,"priced":false,"role":"first"}
+    ]},
+  "projection":{"scope":{"repo":"r","start_inclusive":"2026-11-01T00:00:00Z","end_exclusive":"2026-12-01T00:00:00Z"},"traversal":"partial","reason":"synthetic page limit","rows":[
+      {"run":"old","attempt":"first","job":"build","seconds":61,"priced":false,"role":"first"},
+      {"run":"old","attempt":"second","job":"build","seconds":2,"priced":false,"role":"retry"},
+      {"run":"old","attempt":"first","job":"missing","seconds":null,"priced":false,"role":"first"},
+      {"run":"old","attempt":"first","job":"reversed","seconds":null,"priced":false,"role":"first"}
+    ]}
+}

@@ -1,0 +1,11 @@
+Repository: r
+UTC window: [2026-11-01T00:00:00Z, 2026-12-01T00:00:00Z)
+Traversal: partial
+Observed rows: 4
+Timed among observed rows: 2/4
+Priced among observed rows: 0/4
+Observed seconds: 63
+Observed retry seconds: 2
+Full cohort total: unknown
+Full duration (seconds): unknown
+Actual billing: unknown
