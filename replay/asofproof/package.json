@@ -1,0 +1,6 @@
+{
+  "name": "replay-asofproof",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "test": "python3 -B -m unittest -v" }
+}
