@@ -1,0 +1,8 @@
+Cohort: complete
+Observed rows: 4
+Full cohort total: 4
+Observed seconds: 63
+Full duration (seconds): unknown
+Actual billing: unknown
+Timed among observed rows: 2/4
+Priced among observed rows: 0/4

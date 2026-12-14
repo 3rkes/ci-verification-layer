@@ -1,0 +1,8 @@
+Cohort: verified empty
+Observed rows: 0
+Full cohort total: 0
+Observed seconds: 0
+Full duration (seconds): 0
+Actual billing: unknown
+Timed among observed rows: not applicable
+Priced among observed rows: not applicable
