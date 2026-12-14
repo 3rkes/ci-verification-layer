@@ -9,6 +9,7 @@ All counts below are synthetic. The commit roster contains three observed agent 
 | Mixed | change | 1 | 0 | 0 | 1 | 0 |
 | Unresolved squash | change | 1 | 0 | 0 | 0 | 1 |
 | Missing source observation | change | 1 | 0 | 0 | 0 | 1 |
+| Agent, human and unobserved source | change | 1 | 0 | 0 | 0 | 1 |
 
 Run offline from the repository root.
 

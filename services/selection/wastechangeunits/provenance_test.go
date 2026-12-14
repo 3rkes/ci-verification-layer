@@ -30,7 +30,7 @@ func (c change) provenance(observed map[string]string) string {
 	if !c.resolved || len(c.members) == 0 {
 		return "unknown"
 	}
-	var agent, human, missing bool
+	var agent, human bool
 	for _, id := range c.members {
 		switch observed[id] {
 		case "agent":
@@ -38,14 +38,12 @@ func (c change) provenance(observed map[string]string) string {
 		case "human":
 			human = true
 		default:
-			missing = true
+			return "unknown"
 		}
 	}
 	switch {
 	case agent && human:
 		return "mixed"
-	case missing:
-		return "unknown"
 	case agent:
 		return "agent"
 	default:
@@ -77,6 +75,7 @@ func TestCommitVsChangeProvenance(t *testing.T) {
 		{"mixed", []change{{true, []string{"a", "d"}}}, counts{unit: "change", total: 1, mixed: 1}},
 		{"unresolved squash", []change{{false, []string{"a", "b"}}}, counts{unit: "change", total: 1, unknown: 1}},
 		{"missing source observation", []change{{true, []string{"a", "unobserved"}}}, counts{unit: "change", total: 1, unknown: 1}},
+		{"agent human and unobserved source", []change{{true, []string{"a", "d", "unobserved"}}}, counts{unit: "change", total: 1, unknown: 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want := [2]counts{{unit: "commit", total: 4, agent: 3, human: 1}, tc.want}
