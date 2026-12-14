@@ -20,7 +20,7 @@ const ledger = {
   runnerMismatch: ['cedar'], missingBasis: ['dune'],
 };
 
-function summarize() {
+function summarize(skipped = []) {
   const run = {
     pr: 'synthetic/477', run_id: 'paper', complete: true,
     suite: rows.map(row => row.id),
@@ -29,15 +29,14 @@ function summarize() {
       outcome: 'passed', flaky: false,
     })),
     before: rows.map(row => ({ test_id: row.id, action: 'run' })),
-    after: rows.map(row => ({
-      test_id: row.id, action: 'skip', reason: 'Synthetic disjoint coverage',
-    })),
+    after: rows.map(row => skipped.includes(row.id)
+      ? { test_id: row.id, action: 'skip', reason: 'Synthetic disjoint coverage' }
+      : { test_id: row.id, action: 'run' }),
   };
-  // All four observations are omitted in the hypothetical decision, so the
-  // replay duration here spans the entire synthetic inventory.
   const report = replay({ version: 1, runs: [run] });
+  const observedMs = run.results.reduce((sum, result) => sum + result.duration_ms, 0);
   const totals = {
-    observedMinutes: report.after.estimated_saved_ms / 60000, pricedUsageMinutes: 0,
+    observedMinutes: observedMs / 60000, pricedUsageMinutes: 0,
     modeledCents: 0, actualBilledCents: null, priced: [], runnerMismatch: [], missingBasis: [],
   };
   for (const row of rows) {
@@ -49,14 +48,23 @@ function summarize() {
       totals.modeledCents += row.usage * centsPerUsageMinute.get(row.runner);
     }
   }
-  return totals;
+  return { totals, estimatedSavedMs: report.after.estimated_saved_ms };
 }
 
 function audit(claim) {
   assert.deepEqual(claim, ledger);
 }
 
-test('partial fictional pricing preserves all observed time', () => audit(summarize()));
+test('partial fictional pricing preserves all observed time', () => audit(summarize().totals));
+
+test('changing a hypothetical skip changes the estimate while preserving the observed and pricing ledger', () => {
+  const runAll = summarize();
+  const skipBirch = summarize(['birch']);
+  assert.equal(runAll.estimatedSavedMs, 0);
+  assert.equal(skipBirch.estimatedSavedMs, 180000);
+  audit(runAll.totals);
+  audit(skipBirch.totals);
+});
 
 for (const [name, field, value] of [
   ['same cost with observed time as priced denominator', 'pricedUsageMinutes', 14],
@@ -68,7 +76,7 @@ for (const [name, field, value] of [
   ['incorrect fictional rate total', 'modeledCents', 19],
 ]) {
   test('rejects ' + name, () => {
-    const claim = summarize();
+    const claim = summarize().totals;
     audit(claim);
     claim[field] = value;
     assert.throws(() => audit(claim), assert.AssertionError);
