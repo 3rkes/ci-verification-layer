@@ -1,0 +1,140 @@
+"""Offline synthetic #20 -> #28 acceptance fixture. All jobs start together."""
+import unittest
+from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    sku: str
+    # Each tuple contains (test ID, duration in seconds).
+    tests: tuple
+
+    @property
+    def seconds(self):
+        return sum(seconds for _, seconds in self.tests)
+
+
+SHARDS = tuple(
+    Job(f"shard-{i}", "synthetic-standard", (("keep", 61), ("omit", 58)))
+    for i in range(1, 8)
+)
+CRITICAL = Job("critical", "synthetic-standard", (("always", 120),))
+FULL = SHARDS + (CRITICAL,)
+SELECTED = tuple(replace(job, tests=job.tests[:1]) for job in SHARDS) + (CRITICAL,)
+NIGHTLY = (Job("nightly", "synthetic-standard", (("suite", 960),)),)
+
+
+# Expected identities come from the synthetic suite and selection decision,
+# independently of either observed report. The final job is the critical job.
+FULL_PLAN = (("keep", "omit"),) * 7 + (("always",),)
+SELECTED_PLAN = (("keep",),) * 7 + (("always",),)
+JOB_NAMES = tuple(f"shard-{i}" for i in range(1, 8)) + ("critical",)
+
+
+def matches_plan(jobs, plan):
+    expected = dict(zip(JOB_NAMES, plan))
+    if len(jobs) != len(expected) or {job.name for job in jobs} != set(expected):
+        return False
+    for job in jobs:
+        observed = sorted(test for test, _ in job.tests)
+        if job.sku != "synthetic-standard" or observed != sorted(expected[job.name]):
+            return False
+    return True
+
+
+def metered_minutes(jobs):
+    return sum((job.seconds + 59) // 60 for job in jobs)
+
+
+@dataclass(frozen=True)
+class Comparison:
+    pr: int
+    selected: tuple = SELECTED
+    full: tuple = FULL
+    complete: bool = True
+    selected_plan: tuple = SELECTED_PLAN
+
+
+def measured_work(comparison):
+    if not comparison.complete or not matches_plan(comparison.full, FULL_PLAN):
+        return None
+    if not matches_plan(comparison.selected, comparison.selected_plan):
+        return None
+    selected_tests = {(j.name, test) for j in comparison.selected for test, _ in j.tests}
+    return sum(seconds for j in comparison.full for test, seconds in j.tests
+               if (j.name, test) not in selected_tests)
+
+
+def observed_baseline_minutes(comparisons):
+    by_pr = {row.pr: metered_minutes(row.full) for row in comparisons
+             if matches_plan(row.full, FULL_PLAN)}
+    return sum(by_pr.values())
+
+
+def summarize(comparisons):
+    work_by_pr = {}
+    for comparison in comparisons:
+        work = measured_work(comparison)
+        if work is not None:
+            work_by_pr[comparison.pr] = work
+    return len(work_by_pr), sum(work_by_pr.values())
+
+
+class SyntheticMeterTest(unittest.TestCase):
+    def test_parallel_jobs_and_meter(self):
+        self.assertEqual([j.seconds for j in FULL], [119] * 7 + [120])
+        self.assertEqual([j.seconds for j in SELECTED], [61] * 7 + [120])
+        for jobs in (FULL, SELECTED):
+            self.assertEqual(max(job.seconds for job in jobs), 120)
+            self.assertEqual(metered_minutes(jobs), 16)
+        self.assertEqual(measured_work(Comparison(1)), 406)
+
+    def test_ten_prs_and_nightly(self):
+        prs = [Comparison(n) for n in range(1, 11)]
+        self.assertEqual(summarize(prs), (10, 4060))
+        baseline = observed_baseline_minutes(prs)
+        selected = sum(metered_minutes(pr.selected) for pr in prs)
+        nightly = metered_minutes(NIGHTLY)
+        self.assertEqual((baseline, selected, nightly), (160, 160, 16))
+        for existing, expected_delta in ((False, 16), (True, 0)):
+            with self.subTest(existing_nightly=existing):
+                before = baseline + (nightly if existing else 0)
+                after = selected + nightly
+                self.assertEqual(after - before, expected_delta)
+
+    def test_incomplete_comparisons(self):
+        valid = Comparison(1)
+        for incomplete in (
+            Comparison(2, complete=False),
+            Comparison(2, full=FULL[:-1]),
+            Comparison(2, selected=SELECTED[:-1]),
+            Comparison(2, selected=SELECTED[:-1] + (SELECTED[0],)),
+            Comparison(2, selected=SELECTED[:-1] + (replace(CRITICAL, sku="other"),)),
+        ):
+            with self.subTest(incomplete=incomplete):
+                self.assertIsNone(measured_work(incomplete))
+                self.assertEqual(summarize([valid, valid, incomplete]), (1, 406))
+
+    def test_missing_keep_with_job_present(self):
+        missing = replace(SELECTED[0], tests=())
+        incomplete = Comparison(2, selected=(missing,) + SELECTED[1:])
+        with self.subTest("omitted work unavailable"):
+            self.assertIsNone(measured_work(incomplete))
+        with self.subTest("only complete comparisons count"):
+            self.assertEqual(summarize([Comparison(1), incomplete]), (1, 406))
+
+        self.assertEqual(observed_baseline_minutes([incomplete]), 16)
+        self.assertEqual(observed_baseline_minutes([Comparison(1), incomplete]), 32)
+
+    def test_full_report_missing_omit(self):
+        incomplete = Comparison(1, full=(replace(FULL[0], tests=(("keep", 61),)),) + FULL[1:])
+        self.assertIsNone(measured_work(incomplete))
+        self.assertEqual(summarize([incomplete]), (0, 0))
+
+    def test_complete_pr_with_no_omissions_counts(self):
+        self.assertEqual(summarize([Comparison(1, selected=FULL, selected_plan=FULL_PLAN)]), (1, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
