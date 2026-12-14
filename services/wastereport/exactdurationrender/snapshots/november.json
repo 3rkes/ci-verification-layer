@@ -1,4 +1,10 @@
 {
+  "scope": {
+    "repo": "r",
+    "start_inclusive_utc": "2026-11-01T00:00:00Z",
+    "end_exclusive_utc": "2026-12-01T00:00:00Z"
+  },
+  "observed_retry_seconds": 2,
   "cohort": "partial",
   "observed_rows": 4,
   "full_cohort_total": null,

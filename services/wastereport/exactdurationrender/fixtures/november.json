@@ -1,11 +1,13 @@
 {
   "repo": "r",
   "window": ["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"],
+  "observed_retry_seconds": 2,
+  "retry_basis": "verified_execution_roster",
   "complete": false,
   "jobs": [
-    {"run":"old","attempt":"first","job":"build","seconds":61,"priced":false},
-    {"run":"old","attempt":"second","job":"build","seconds":2,"priced":false},
-    {"run":"old","attempt":"first","job":"missing","seconds":null,"priced":false},
-    {"run":"old","attempt":"first","job":"reversed","seconds":null,"priced":false}
+    {"run":"old","attempt":"first","is_retry":false,"job":"build","seconds":61,"priced":false},
+    {"run":"old","attempt":"second","is_retry":true,"job":"build","seconds":2,"priced":false},
+    {"run":"old","attempt":"first","is_retry":false,"job":"missing","seconds":null,"priced":false},
+    {"run":"old","attempt":"first","is_retry":false,"job":"reversed","seconds":null,"priced":false}
   ]
 }

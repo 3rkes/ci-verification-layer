@@ -6,3 +6,7 @@ Full duration (seconds): 8
 Actual billing: unknown
 Timed among observed rows: 1/1
 Priced among observed rows: 0/1
+Repository: unknown
+Window start (UTC, inclusive): unknown
+Window end (UTC, exclusive): unknown
+Observed retry seconds: unknown

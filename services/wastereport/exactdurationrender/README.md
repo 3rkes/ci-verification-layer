@@ -16,3 +16,13 @@ GOTOOLCHAIN=local GOPROXY=off GOFLAGS='-v' .github/scripts/run-area-tests.sh ser
 ```
 
 Discovery runs Go vet and race-enabled tests. TestSnapshots covers the partial November capture, a separate synthetic verified-complete case, both empty states, and partial observed rows with an untimed pricing flag. TestRejectChangedSnapshots checks that both views reject altered seconds, per-job minute rounding, and dropping an unknown execution.
+
+### Local projection binding (#392)
+
+For the verified November views, append `r 2026-11-01T00:00:00Z 2026-12-01T00:00:00Z` to either CLI command above. These three expected values come from the independent fixture control. The Go equivalent is `RenderScoped(p, expected)`. The existing two-argument CLI and `Render(p)` render unbound scope and retry as unknown.
+
+After #391 validates traversal, exact execution identities, and accounting scope, map its measured scope to `repo` and `window: [from_utc, to_utc]`. The local identifier is an opaque ASCII token starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. Endpoints are canonical RFC3339Nano UTC Z strings, start inclusive and end exclusive. Compare both endpoints and the repository exactly with the independent expected scope.
+
+Keep the existing `complete`, `jobs[].seconds` and `jobs[].priced`. Set `jobs[].is_retry` on every validated row using its verified execution identity (the synthetic second attempt is the retry). Supply `retry_basis: "verified_execution_roster"` and nullable integer `observed_retry_seconds` from the reconciled roster. The renderer cross-checks this amount against the sum of timed retry rows. A measured zero requires explicit evidence. The observed duration includes all measured rows regardless of retry evidence. Identity, duplicate delivery and traversal checks remain with the driver before projection.
+
+JSON adds nullable `scope` with `repo`, `start_inclusive_utc`, and `end_exclusive_utc`, plus nullable `observed_retry_seconds`. Text appends the same values as Repository, Window start (UTC, inclusive), Window end (UTC, exclusive), and Observed retry seconds. Missing evidence displays as unknown.

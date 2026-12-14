@@ -1,4 +1,6 @@
 {
+  "scope": null,
+  "observed_retry_seconds": null,
   "cohort": "verified empty",
   "observed_rows": 0,
   "full_cohort_total": 0,
