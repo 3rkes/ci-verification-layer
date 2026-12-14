@@ -1,0 +1,6 @@
+{
+  "name": "p1-duration-reasons-guard",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": { "test": "node --test control.test.cjs" }
+}
