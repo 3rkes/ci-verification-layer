@@ -16,7 +16,17 @@ def instant(value):
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
 
 
-def project(capture):
+# Independent fixture evidence. Only these two control captures have proof.
+def synthetic_proof(case):
+    rosters = {
+        "verified-empty": set(),
+        "three-jobs": {("w", "old", "first", job) for job in ("build", "missing", "reversed")},
+    }
+    return dict(capture_id=case, scope=SCOPE.copy(), roster=rosters[case],
+                exhaustive=True, retention_verified=True)
+
+
+def project(capture, proof=None):
     if capture["scope"] != SCOPE or capture["draft"] != "waste-history.v1-draft":
         raise ValueError("scope")
     if capture["price_model"] is not None:
@@ -27,6 +37,11 @@ def project(capture):
     for row in capture["deliveries"]:
         if instant(START) <= instant(row["start"]) < instant(STOP):
             records[tuple(row["id"])].append(row)
+    if capture["traversal"] == "complete":
+        if (proof is None or proof["capture_id"] != capture["capture_id"]
+                or proof["scope"] != capture["scope"] or proof["roster"] != set(records)
+                or proof["exhaustive"] is not True or proof["retention_verified"] is not True):
+            raise ValueError("missing or unbound completion proof")
     timed = {}
     completed = 0
     for key, rows in records.items():
@@ -43,9 +58,9 @@ def project(capture):
                 seconds = int((instant(row["end"]) - instant(row["start"])).total_seconds())
                 if seconds < 0:
                     raise ValueError("unnormalized interval")
-                values.add(seconds)
+                values.add((row["start"], row["end"], seconds))
         if len(values) == 1 and None not in values:
-            timed[key] = values.pop()
+            timed[key] = values.pop()[2]
     total = sum(timed.values())
     full = total if capture["traversal"] == "complete" and len(timed) == len(records) else None
     return set(records), timed, completed, total, full
@@ -99,27 +114,49 @@ class Contract(unittest.TestCase):
             project(dict(self.c, traversal="complete"))
         self.assertEqual(project(dict(self.c, deliveries=self.rows[:3]))[-2:], (63, None))
 
+    def test_cleared_reason_requires_proof(self):
+        claimed = dict(self.c, traversal="complete", traversal_reason=None)
+        for rows in (self.rows, []):
+            with self.assertRaisesRegex(ValueError, "completion proof"):
+                project(dict(claimed, deliveries=rows))
+        empty = dict(claimed, capture_id="verified-empty", deliveries=[])
+        valid = synthetic_proof("verified-empty")
+        for change in (dict(capture_id="other"), dict(scope={}), dict(roster={("other",)}),
+                       dict(exhaustive=False), dict(retention_verified=False)):
+            with self.assertRaisesRegex(ValueError, "completion proof"):
+                project(empty, dict(valid, **change))
+
+    def test_shifted_equal_duration_conflicts(self):
+        original = self.rows[0]
+        shifted = dict(original, start="2026-11-01T00:00:01Z", end="2026-11-01T00:01:02Z")
+        for order in ([original, shifted], [shifted, original]):
+            keys, timed, _, total, full = project(dict(self.c, deliveries=order + self.rows[2:]))
+            self.accept_roster(keys)
+            self.assertEqual((timed, total, full), ({tuple(self.rows[2]["id"]): 2}, 2, None))
+
     def test_empty(self):
         for state, reason, full in (("partial","unknown_retention",None), ("complete",None,0)):
-            result = project(dict(self.c, deliveries=[], expected_roster=[], traversal=state,
-                                  traversal_reason=reason))
+            result = project(dict(self.c, capture_id="verified-empty", deliveries=[], expected_roster=[],
+                                  traversal=state, traversal_reason=reason),
+                             synthetic_proof("verified-empty") if state == "complete" else None)
             self.assertEqual(result, (set(), {}, 0, 0, full))
 
     def test_three_jobs_and_conflict_orders(self):
         a = dict(self.rows[0], end="2026-11-01T00:01:00Z")
         b = dict(self.rows[-2], end=START, duration_reason=None)
         c = self.rows[-1]
-        capture = dict(self.c, traversal="complete", traversal_reason=None)
+        capture = dict(self.c, capture_id="three-jobs", traversal="complete", traversal_reason=None)
+        proof = synthetic_proof("three-jobs")
         # Separate exhaustive example with a genuinely absent end.
         c = dict(c, duration_reason="missing_end")
-        base = project(dict(capture, deliveries=[a,b,c,a]))
+        base = project(dict(capture, deliveries=[a,b,c,a]), proof)
         self.assertEqual((len(base[0]),len(base[1]),base[3:]), (3,2,(60,None)))
-        false_zero = project(dict(capture, deliveries=[a,b,dict(c,end=START,duration_reason=None)]))
+        false_zero = project(dict(capture, deliveries=[a,b,dict(c,end=START,duration_reason=None)]), proof)
         self.assertEqual(false_zero[3:], (60,60))
         self.assertNotEqual(base, false_zero)
         seven = dict(b, end="2026-11-01T00:00:07Z")
         for order in ([b,seven], [seven,b]):
-            result = project(dict(capture, deliveries=[a,c,*order]))
+            result = project(dict(capture, deliveries=[a,c,*order]), proof)
             self.assertEqual((result[0],result[1],result[3:]), (base[0],{tuple(a["id"]):60},(60,None)))
 
 

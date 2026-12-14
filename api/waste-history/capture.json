@@ -9,6 +9,7 @@
     "to": "2026-12-01T00:00:00Z",
     "blob": "afed28c20367ec4b3e35a30bf7068bef6f284b97"
   },
+  "capture_id": "pinned-transcript",
   "traversal": "partial",
   "traversal_reason": "invalid_interval",
   "price_model": null,
