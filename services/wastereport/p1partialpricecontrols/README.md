@@ -27,3 +27,15 @@ PY
 ```
 
 The [exact-duration fixture](https://github.com/3rkes/ci-verification-layer/blob/963b64ac7cd5a4301f150ea1ff37e120350ff167/services/wastereport/exactdurationrender/README.md) supplies the observed-row coverage convention. The [self-serve output model](https://github.com/3rkes/ci-verification-layer/blob/963b64ac7cd5a4301f150ea1ff37e120350ff167/services/wastereport/selfserveoutput/main.go#L87-L112) distinguishes a measured zero estimate from absent pricing evidence. This worksheet supplies its own quantities and rates. It exercises neither renderer nor acquisition and supplies no D14 or production evidence.
+
+### Run the four fixture tests
+
+From the repository root run the owning Platform dispatcher:
+
+```sh
+.github/scripts/run-area-tests.sh services/wastereport/p1partialpricecontrols
+```
+
+The component manifest invokes Python's standard-library unittest and SQLite.
+Each named test checks its complete SQL row against the corresponding CSV row.
+The suite also checks the column names and requires exactly one row per case.
