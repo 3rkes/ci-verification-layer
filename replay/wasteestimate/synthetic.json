@@ -1,0 +1,10 @@
+{
+  "source": "synthetic",
+  "job": { "attempt": 1, "start": 0, "end": 90 },
+  "tests": [
+    { "name": "A", "start": 15, "end": 75 },
+    { "name": "B", "start": 30, "end": 90 }
+  ],
+  "retry": { "attempt": 2, "start": 110, "end": 140 },
+  "remainingTest": "B"
+}
