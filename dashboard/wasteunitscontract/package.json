@@ -1,0 +1,6 @@
+{
+  "name": "waste-units-contract",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test report.test.js" }
+}
