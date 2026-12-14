@@ -1,7 +1,7 @@
 {
   "repo": "r",
   "window": ["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"],
-  "complete": true,
+  "complete": false,
   "jobs": [
     {"run":"old","attempt":"first","job":"build","seconds":61,"priced":false},
     {"run":"old","attempt":"second","job":"build","seconds":2,"priced":false},

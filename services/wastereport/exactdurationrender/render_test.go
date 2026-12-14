@@ -45,6 +45,7 @@ func TestSnapshots(t *testing.T) {
 		p    Projection
 	}{
 		{"november", november(t)},
+		{"synthetic-verified-complete", Projection{Complete: true, Jobs: []Job{{Seconds: &eight}}}},
 		{"verified-empty", Projection{Complete: true, Jobs: []Job{}}},
 		{"partial-empty", Projection{Jobs: []Job{}}},
 		// Only the timed row can contribute pricing coverage.
@@ -59,6 +60,7 @@ func TestRejectChangedSnapshots(t *testing.T) {
 		name   string
 		mutate func(*Projection)
 	}{
+		{"false-completeness", func(p *Projection) { p.Complete = true }},
 		{"altered-subtotal", func(p *Projection) { *p.Jobs[0].Seconds++ }},
 		{"per-job-minute-rounding", func(p *Projection) {
 			for _, j := range p.Jobs {

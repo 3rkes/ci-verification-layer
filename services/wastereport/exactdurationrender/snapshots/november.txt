@@ -1,6 +1,6 @@
-Cohort: complete
+Cohort: partial
 Observed rows: 4
-Full cohort total: 4
+Full cohort total: unknown
 Observed seconds: 63
 Full duration (seconds): unknown
 Actual billing: unknown
