@@ -23,7 +23,12 @@ type Query struct {
 }
 type Job struct{ ID, Status, Start, End, Runner string }
 type Key struct{ Run, Attempt, Job int }
+type DurationReason string
+
+const InvalidInterval DurationReason = "invalid_interval"
+
 type Observation struct {
+	DurationReason DurationReason
 	Repo, Workflow string
 	Key            Key
 	Job            Job
@@ -215,7 +220,7 @@ func ListJobAttempts(ctx context.Context, q Query, t http.RoundTripper, retained
 					return
 				}
 				k := Key{id, a, jid}
-				v := Observation{repo, r.Workflow, k, j}
+				v := Observation{Repo: repo, Workflow: r.Workflow, Key: k, Job: j}
 				if old, ok := rows[k]; ok && old != v {
 					bad[k] = true
 					w.partial("conflict")
@@ -248,13 +253,15 @@ func ListJobAttempts(ctx context.Context, q Query, t http.RoundTripper, retained
 		inWindow := !start.Before(q.From) && start.Before(q.To)
 		if j.End != "" {
 			end, err := time.Parse(time.RFC3339Nano, j.End)
-			if err != nil || !strings.HasSuffix(j.End, "Z") {
+			malformedEnd := err != nil || !strings.HasSuffix(j.End, "Z")
+			if !inWindow && malformedEnd {
 				w.partial("malformed")
 				continue
 			}
-			if inWindow && end.Before(start) {
-				w.partial("invalid_interval")
-				continue
+			if inWindow && (malformedEnd || end.Before(start)) {
+				v.DurationReason = InvalidInterval
+				v.Job.End = ""
+				w.partial(string(InvalidInterval))
 			}
 		}
 		if inWindow {
