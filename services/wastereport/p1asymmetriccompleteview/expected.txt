@@ -1,0 +1,12 @@
+Repository: synthetic/worksheet
+UTC window: [2026-11-01T00:00:00Z, 2026-12-01T00:00:00Z)
+Traversal: partial
+Observed rows: 2
+Timed among observed rows: 2/2
+Priced among observed rows: 0/2
+Observed seconds: 18
+Observed retry seconds: 5
+Full cohort total: unknown
+Full duration (seconds): unknown
+Full retry seconds: unknown
+Actual billing: unknown
