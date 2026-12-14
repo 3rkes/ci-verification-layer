@@ -1,5 +1,6 @@
 {
   "partial": {"original":19,"retry":7,"overall":26,"timedRetries":1,"retries":2,"retryCoverage":"incomplete","verifiedRetrySeconds":null},
   "zero": {"original":19,"retry":0,"overall":19,"timedRetries":1,"retries":1,"retryCoverage":"complete","verifiedRetrySeconds":0},
-  "unknown": {"original":19,"retry":0,"overall":19,"timedRetries":0,"retries":1,"retryCoverage":"incomplete","verifiedRetrySeconds":null}
+  "unknown": {"original":19,"retry":0,"overall":19,"timedRetries":0,"retries":1,"retryCoverage":"incomplete","verifiedRetrySeconds":null},
+  "undelivered": {"original":19,"retry":0,"overall":19,"timedRetries":1,"retries":2,"retryCoverage":"incomplete","verifiedRetrySeconds":null}
 }

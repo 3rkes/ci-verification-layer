@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 
-export function ledger(deliveries) {
+export function ledger(deliveries, terminalAttempt) {
+  assert.ok(Number.isSafeInteger(terminalAttempt) && terminalAttempt >= 1);
   const attempts = new Map();
   let original = 0;
   let retry = 0;
   let timedRetries = 0;
   for (const row of deliveries) {
     const {attempt, start, end} = row;
-    assert.ok(Number.isSafeInteger(attempt) && attempt > 0);
+    assert.ok(Number.isSafeInteger(attempt) && attempt > 0 && attempt <= terminalAttempt);
     if (attempts.has(attempt)) {
       assert.deepEqual(row, attempts.get(attempt), 'conflicting redelivery');
       continue;
@@ -23,10 +24,7 @@ export function ledger(deliveries) {
     }
   }
   assert.ok(attempts.has(1));
-  const retries = attempts.size - 1;
-  for (let attempt = 1; attempt <= attempts.size; attempt++) {
-    assert.ok(attempts.has(attempt), 'missing attempt');
-  }
+  const retries = terminalAttempt - 1;
   const overall = original + retry;
   assert.ok(Number.isSafeInteger(overall));
   const complete = timedRetries === retries;
