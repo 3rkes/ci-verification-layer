@@ -1,0 +1,111 @@
+// Command unassignedsummary reads one local JSON document from standard input.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+)
+
+type attempt struct {
+	Repository string `json:"repository"`
+	Revision   string `json:"tested_revision"`
+	Run        string `json:"run"`
+	Attempt    int    `json:"attempt"`
+	Job        string `json:"job"`
+}
+
+func (a attempt) exact() bool {
+	return a.Repository != "" && a.Revision != "" && a.Run != "" && a.Attempt > 0 && a.Job != ""
+}
+
+type row struct {
+	attempt
+	Seconds *int64 `json:"seconds"`
+}
+
+type input struct {
+	Jobs        []row `json:"jobs"`
+	Allocations []row `json:"allocations"`
+}
+
+type measuredSeconds struct {
+	ObservedSeconds        int64 `json:"observed_seconds"`
+	AssignedSeconds        int64 `json:"assigned_seconds"`
+	UnassignedSeconds      int64 `json:"unassigned_seconds"`
+	UnassignedRetrySeconds int64 `json:"unassigned_retry_seconds"`
+}
+
+type summary struct {
+	MeasuredSubset *measuredSeconds `json:"measured_subset"`
+	UntimedJobs    int              `json:"untimed_jobs"`
+}
+
+func summarize(in input) (summary, error) {
+	var out summary
+	// Multiple claims for one attempt cannot establish a single measured amount.
+	claims := make(map[attempt]*int64)
+	for _, allocation := range in.Allocations {
+		if _, exists := claims[allocation.attempt]; exists {
+			claims[allocation.attempt] = nil
+		} else {
+			claims[allocation.attempt] = allocation.Seconds
+		}
+	}
+	seen := make(map[attempt]bool)
+	for _, job := range in.Jobs {
+		if !job.exact() || seen[job.attempt] {
+			return summary{}, errors.New("missing or duplicate job identity")
+		}
+		seen[job.attempt] = true
+		if job.Seconds == nil {
+			out.UntimedJobs++
+			continue
+		}
+		if out.MeasuredSubset == nil {
+			out.MeasuredSubset = &measuredSeconds{}
+		}
+		measured := out.MeasuredSubset
+		duration := *job.Seconds
+		if duration < 0 || duration > math.MaxInt64-measured.ObservedSeconds {
+			return summary{}, errors.New("invalid observed duration")
+		}
+		measured.ObservedSeconds += duration
+		unassigned := duration
+		if amount := claims[job.attempt]; amount != nil && *amount > 0 && *amount <= duration {
+			measured.AssignedSeconds += *amount
+			unassigned -= *amount
+		}
+		measured.UnassignedSeconds += unassigned
+		if job.Attempt > 1 {
+			measured.UnassignedRetrySeconds += unassigned
+		}
+	}
+	return out, nil
+}
+
+func report(r io.Reader, w io.Writer) error {
+	var in input
+	decoder := json.NewDecoder(r)
+	if err := decoder.Decode(&in); err != nil || in.Jobs == nil {
+		return errors.New("expected a JSON object with a jobs array")
+	}
+	if decoder.Decode(new(json.RawMessage)) != io.EOF {
+		return errors.New("unexpected trailing input")
+	}
+	out, err := summarize(in)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(w).Encode(out)
+}
+
+func main() {
+	if err := report(os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
