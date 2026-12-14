@@ -1,0 +1,10 @@
+{
+  "repository_id": "00042",
+  "start_inclusive": "2026-11-01T00:00:00Z",
+  "end_exclusive": "2026-12-01T00:00:00Z",
+  "jobs": [
+    {"run_id": "9007199254740993", "job_id": "00071"},
+    {"run_id": "9007199254740992", "job_id": "00072"}
+  ],
+  "total_minutes": 9
+}
