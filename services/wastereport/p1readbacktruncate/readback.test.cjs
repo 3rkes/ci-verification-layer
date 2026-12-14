@@ -60,12 +60,26 @@ test('synthetic healthy reopened pair replaces previous pair', t => {
   checkCurrent(root, 'candidate', newPair)
 })
 
-test('synthetic truncated JSON is rejected and previous pair retained', t => {
+test('synthetic final newline deletion preserves JSON but fails the byte receipt', t => {
   const { root, receipts } = fixture(t)
   const path = join(root, 'candidate', 'json')
   assert.deepEqual(fs.readFileSync(path), newPair.json)
   fs.truncateSync(path, newPair.json.length - 1)
   assert.deepEqual(JSON.parse(fs.readFileSync(path)), { observed: 7 })
+  assert.throws(() => accept(root, 'candidate', receipts, newPair),
+    { message: 'reopened json mismatch' })
+  checkCurrent(root, 'previous', oldPair)
+})
+
+test('synthetic missing closing brace makes JSON invalid and retains previous pair', t => {
+  const { root, receipts } = fixture(t)
+  checkCurrent(root, 'previous', oldPair)
+  const path = join(root, 'candidate', 'json')
+  assert.deepEqual(fs.readFileSync(path), newPair.json)
+  fs.truncateSync(path, newPair.json.length - 2)
+  const reopened = fs.readFileSync(path)
+  assert.deepEqual(reopened, Buffer.from('{"observed":7'))
+  assert.throws(() => JSON.parse(reopened), SyntaxError)
   assert.throws(() => accept(root, 'candidate', receipts, newPair),
     { message: 'reopened json mismatch' })
   checkCurrent(root, 'previous', oldPair)
