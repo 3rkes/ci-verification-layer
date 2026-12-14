@@ -1,0 +1,6 @@
+{
+  "name": "synthetic-p1-duplicate-field-guard",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "test": "node --test guard.test.cjs" }
+}
