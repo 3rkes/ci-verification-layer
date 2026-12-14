@@ -1,0 +1,1 @@
+{"name":"synthetic-waste-report-assembly","version":"1.0.0","private":true,"scripts":{"test":"python3 assembly.py"}}
