@@ -1,0 +1,73 @@
+{
+  "parallel": [
+    {
+      "runnerSeconds": 60,
+      "start": 0,
+      "end": 60
+    },
+    {
+      "runnerSeconds": 60,
+      "start": 0,
+      "end": 60
+    }
+  ],
+  "sequential": [
+    {
+      "runnerSeconds": 60,
+      "start": 0,
+      "end": 60
+    },
+    {
+      "runnerSeconds": 60,
+      "start": 60,
+      "end": 120
+    }
+  ],
+  "gap": [
+    {
+      "runnerSeconds": 60,
+      "start": 90,
+      "end": 150
+    },
+    {
+      "runnerSeconds": 60,
+      "start": 0,
+      "end": 60
+    }
+  ],
+  "missingStart": [
+    {
+      "runnerSeconds": 60,
+      "start": 0,
+      "end": 60
+    },
+    {
+      "runnerSeconds": 60,
+      "end": 150
+    }
+  ],
+  "missingEnd": [
+    {
+      "runnerSeconds": 60,
+      "start": 90
+    },
+    {
+      "runnerSeconds": 60,
+      "start": 0,
+      "end": 60
+    }
+  ],
+  "zero": [
+    {
+      "runnerSeconds": 0,
+      "start": 0,
+      "end": 0
+    }
+  ],
+  "missingDuration": [
+    {
+      "start": 0,
+      "end": 0
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "pr": "synthetic-pr",
+      "run_id": "synthetic-suite",
+      "complete": true,
+      "suite": [
+        "example"
+      ],
+      "results": [
+        {
+          "test_id": "example",
+          "observation_id": "example-1",
+          "outcome": "failed",
+          "duration_ms": 10,
+          "flaky": false
+        }
+      ],
+      "before": [
+        {
+          "test_id": "example",
+          "action": "skip",
+          "reason": "synthetic rule"
+        }
+      ],
+      "after": [
+        {
+          "test_id": "example",
+          "action": "skip",
+          "reason": "synthetic rule"
+        }
+      ]
+    }
+  ]
+}

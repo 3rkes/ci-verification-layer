@@ -1,0 +1,21 @@
+{
+  "retention": {
+    "repository": "synthetic/rehearsal",
+    "start": "2026-04-01T00:00:00Z",
+    "end": "2026-05-01T00:00:00Z",
+    "retained": true
+  },
+  "roster": {
+    "repository": "synthetic/rehearsal",
+    "start": "2026-04-01T00:00:00Z",
+    "end": "2026-05-01T00:00:00Z",
+    "jobs": [
+      "audit/a1/1/scan",
+      "build/b1/1/compile",
+      "build/b1/1/lint",
+      "build/b1/2/compile",
+      "build/b1/2/lint",
+      "check/c1/1/unit"
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "safetynet-latencybounds-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test latencybounds.test.cjs"
+  }
+}

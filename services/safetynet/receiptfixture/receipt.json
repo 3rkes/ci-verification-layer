@@ -1,0 +1,13 @@
+{
+  "version": "receipt.v1",
+  "repo": "example/widgets",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "runner": "pytest",
+  "run_id": "run-11",
+  "run_attempt_id": "attempt-1",
+  "test_id": "tests/test_user.py::test_login",
+  "test_attempt": 1,
+  "observed_at": "2026-11-01T10:00:00Z",
+  "decision_id": "decision-7",
+  "pr": 17
+}

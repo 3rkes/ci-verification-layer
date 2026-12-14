@@ -1,0 +1,6 @@
+{
+  "name": "synthetic-waste-action-comparison",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test investigation.test.js" }
+}

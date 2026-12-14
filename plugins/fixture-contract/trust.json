@@ -1,0 +1,23 @@
+{
+  "event_version": "test-events.v1",
+  "scope": {
+    "repo": "example/widgets",
+    "head_sha": "1111111111111111111111111111111111111111",
+    "runner": "pytest",
+    "inventory_id": "inventory-7",
+    "decision_id": "decision-7",
+    "pr": 17,
+    "run_id": "run-11",
+    "run_attempt_id": "attempt-1"
+  },
+  "catalog": {
+    "civ_11111111111111111111111111111111": "selected",
+    "civ_22222222222222222222222222222222": "skipped"
+  },
+  "terminal": true,
+  "attempts": [
+    {"test_id": "civ_11111111111111111111111111111111", "test_attempt": 1, "result": "passed"},
+    {"test_id": "civ_22222222222222222222222222222222", "test_attempt": 1, "result": "passed"},
+    {"test_id": "civ_22222222222222222222222222222222", "test_attempt": 2, "result": "failed"}
+  ]
+}

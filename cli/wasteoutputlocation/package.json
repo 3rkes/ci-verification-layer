@@ -1,0 +1,7 @@
+{
+  "name": "waste-output-location-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-reporter=tap locator.test.cjs"
+  }
+}

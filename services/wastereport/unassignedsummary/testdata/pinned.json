@@ -1,0 +1,8 @@
+{
+  "jobs": [
+    {"repository":"r","run":"old","attempt":1,"job":"build","seconds":61},
+    {"repository":"r","run":"old","attempt":2,"job":"build","seconds":2},
+    {"repository":"r","run":"old","attempt":1,"job":"missing","duration_reason":"missing_end"},
+    {"repository":"r","run":"old","attempt":1,"job":"reversed","duration_reason":"invalid_interval"}
+  ]
+}

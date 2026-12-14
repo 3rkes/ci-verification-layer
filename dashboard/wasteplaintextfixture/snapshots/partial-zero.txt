@@ -1,0 +1,8 @@
+Simulated CI waste report | November 1-3, 2026 UTC
+History: 2/3 days observed
+Status: Incomplete history
+Observed CI minutes: 0 min (partial, 2/3 days observed)
+Observed unrelated-test time: 0 min (partial, 2/3 days observed)
+Changes with a recorded agent signal: N/A (no observed changes) (partial, 2/3 days observed)
+Observed flaky retry time: 0 min (partial, 2/3 days observed)
+Observed flaky tests: None recorded on observed days (partial, 2/3 days observed)

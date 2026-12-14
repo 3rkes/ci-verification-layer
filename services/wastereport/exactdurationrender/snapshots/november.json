@@ -1,0 +1,10 @@
+{
+  "cohort": "partial",
+  "observed_rows": 4,
+  "full_cohort_total": null,
+  "observed_seconds": 63,
+  "full_duration_seconds": null,
+  "actual_billing": null,
+  "timed_among_observed_rows": "2/4",
+  "priced_among_observed_rows": "0/4"
+}

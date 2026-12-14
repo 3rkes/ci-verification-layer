@@ -1,0 +1,31 @@
+{
+  "invocationId": "synthetic-report-1",
+  "connectionSetupMs": 1200000,
+  "phases": [
+    {
+      "name": "start",
+      "invocationId": "synthetic-report-1",
+      "atMs": 1000
+    },
+    {
+      "name": "first-read",
+      "invocationId": "synthetic-report-1",
+      "atMs": 5000
+    },
+    {
+      "name": "text-durable",
+      "invocationId": "synthetic-report-1",
+      "atMs": 900998
+    },
+    {
+      "name": "json-durable",
+      "invocationId": "synthetic-report-1",
+      "atMs": 900999
+    },
+    {
+      "name": "end",
+      "invocationId": "synthetic-report-1",
+      "atMs": 900999
+    }
+  ]
+}

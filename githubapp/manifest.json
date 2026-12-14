@@ -1,0 +1,8 @@
+{
+  "name": "CI verification layer",
+  "url": "https://example.invalid",
+  "hook_attributes": {"url": "https://example.invalid/webhook", "active": true},
+  "public": false,
+  "default_permissions": {"pull_requests": "read", "actions": "read", "checks": "write"},
+  "default_events": ["pull_request", "workflow_run"]
+}

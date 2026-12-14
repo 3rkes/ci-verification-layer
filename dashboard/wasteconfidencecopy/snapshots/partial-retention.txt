@@ -1,0 +1,6 @@
+30-day waste report
+History membership partial.
+Jobs observed so far: 2.
+Jobs with measured duration observed so far: 2.
+Measured job minutes observed so far: 3.
+Full duration unknown.

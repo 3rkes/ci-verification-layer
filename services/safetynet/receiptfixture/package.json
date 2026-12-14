@@ -1,0 +1,5 @@
+{
+  "name": "immutable-miss-receipt-fixture",
+  "private": true,
+  "scripts": { "test": "node --test receipt.test.cjs" }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "waste-evidence-sidebar-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test sidebar.test.ts",
+    "preview": "node --experimental-strip-types sidebar.ts"
+  }
+}

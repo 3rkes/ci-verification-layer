@@ -1,0 +1,9 @@
+{
+  "name": "waste-coverage-explanation-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test report.test.ts",
+    "show": "node --experimental-strip-types show.ts"
+  }
+}
