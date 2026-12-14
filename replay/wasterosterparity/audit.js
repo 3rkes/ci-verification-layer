@@ -15,9 +15,9 @@ export function audit(scope, roster, retention, deliveries) {
     if (streams.has(name) || !id(pageCount) || !integer(jobs) || jobs < 0) covered = false;
     streams.set(name, {pageCount, jobs, pages: new Map(), ids: new Set()});
   }
-  expect([], roster.allPages, roster.allJobs);
+  if (roster) expect([], roster.allPages, roster.allJobs);
   const parents = new Set();
-  for (const parent of roster.parents) {
+  for (const parent of roster?.parents ?? []) {
     if (!id(parent.run) || parents.has(parent.run) || !id(parent.latest) ||
         parent.attempts.length !== parent.latest) covered = false;
     parents.add(parent.run);
@@ -27,25 +27,28 @@ export function audit(scope, roster, retention, deliveries) {
     }
   }
   const listings = [new Map(), new Map()];
+  const observations = new Map();
+  const inside = new Set();
+  const outside = new Set();
   let conflict = false;
   for (const page of deliveries) {
     const stream = streams.get(key(page.path));
-    if (!scoped(page, scope) || !stream) {
+    if (!scoped(page, scope) || (roster && !stream)) {
       covered = false;
       continue;
     }
-    if (!id(page.number) || page.number > stream.pageCount ||
-        page.last !== (page.number === stream.pageCount)) covered = false;
+    if (!id(page.number) || page.number > stream?.pageCount ||
+        page.last !== (page.number === stream?.pageCount)) covered = false;
     const listing = listings[Number(page.path.length !== 0)];
     const contents = new Set();
     for (const [run, attempt, job, state, start, end] of page.rows) {
-      if (![run, attempt, job].every(id) || !streams.has(key([run, attempt])) ||
+      if (![run, attempt, job].every(id) || (roster && !streams.has(key([run, attempt]))) ||
           (page.path.length && (run !== page.path[0] || attempt !== page.path[1]))) {
         covered = false;
         continue;
       }
       const identity = key([run, attempt, job]);
-      stream.ids.add(identity);
+      stream?.ids.add(identity);
       const status = typeof state === 'string' ? state.trim().toLowerCase() : '';
       if (!['success', 'failure', 'cancelled'].includes(status) ||
           !integer(start) || !integer(end) || end < start) {
@@ -54,13 +57,18 @@ export function audit(scope, roster, retention, deliveries) {
       }
       const value = key([status, start, end]);
       contents.add(key([identity, value]));
-      if (start < scope.from || start >= scope.until) continue;
-      if (listing.has(identity) && listing.get(identity) !== value) conflict = true;
+      if (observations.has(identity) && observations.get(identity) !== value) conflict = true;
+      observations.set(identity, value);
+      if (start < scope.from || start >= scope.until) {
+        outside.add(identity);
+        continue;
+      }
+      inside.add(identity);
       listing.set(identity, value);
     }
     const signature = key([...contents].sort());
-    if (stream.pages.has(page.number) && stream.pages.get(page.number) !== signature) covered = false;
-    stream.pages.set(page.number, signature);
+    if (stream?.pages.has(page.number) && stream.pages.get(page.number) !== signature) covered = false;
+    stream?.pages.set(page.number, signature);
   }
   for (const stream of streams.values()) {
     if (stream.pages.size !== stream.pageCount || stream.ids.size !== stream.jobs) covered = false;
@@ -69,5 +77,5 @@ export function audit(scope, roster, retention, deliveries) {
   const parity = !conflict && all.size === attempts.size &&
     [...all].every(([identity, value]) => attempts.get(identity) === value);
   return {parity, complete: Boolean(covered && parity),
-    knownJobs: new Set([...all.keys(), ...attempts.keys()]).size};
+    knownJobs: [...inside].filter(identity => !outside.has(identity)).length};
 }

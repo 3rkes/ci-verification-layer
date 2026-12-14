@@ -55,3 +55,17 @@ test('matching truncated listings and shared retention gaps preserve known rows 
     [roster, {...retention, from: 11}], [{...roster, until: 21}, retention],
   ]) assert.deepEqual(check(fixture(), expected, retained), {complete: false, parity: true, knownJobs: 2});
 });
+test('conflicting starts on different pages straddle the exclusive end and preserve the agreed sibling', () => {
+  const pages = fixture();
+  pages[1].rows.push([1,2,8,'failure',20,22]);
+  const partial = {complete: false, parity: false, knownJobs: 1};
+  assert.deepEqual(check(pages), partial);
+  assert.deepEqual(check(pages.reverse()), partial);
+});
+test('absent roster or retention evidence preserves observations with incomplete coverage', () => {
+  for (const absent of [null, undefined]) {
+    const partial = {complete: false, parity: true, knownJobs: 2};
+    assert.deepEqual(audit(scope, absent, retention, fixture()), partial);
+    assert.deepEqual(audit(scope, roster, absent, fixture()), partial);
+  }
+});
