@@ -1,0 +1,7 @@
+{
+  "name": "nightobserver-tests",
+  "private": true,
+  "scripts": {
+    "test": "go test -v -race -count=1 ./..."
+  }
+}
