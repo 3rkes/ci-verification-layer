@@ -1,0 +1,6 @@
+{
+  "name": "p1-sync-failure-control",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": { "test": "node --test sync.test.cjs" }
+}
