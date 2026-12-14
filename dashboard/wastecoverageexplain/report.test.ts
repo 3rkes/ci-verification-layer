@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fixtures } from './fixtures.ts';
+import { render } from './report.ts';
+
+test('Partial empty shows observed zero and explains the unknown total', () => {
+  assert.equal(render(fixtures['Partial, no runs observed']), `Coverage: Partial
+The list of CI runs is incomplete.
+Observed runs: 0
+Observed CI minutes (subtotal): 0
+Whole-window CI minutes (total): Unknown`);
+});
+
+test('Partial known retains measured minutes alongside both coverage reasons', () => {
+  assert.equal(render(fixtures['Partial, measured runs']), `Coverage: Partial
+The list of CI runs is incomplete.
+Some run durations are missing.
+Observed runs: 3
+Observed CI minutes (subtotal): 17.5
+Whole-window CI minutes (total): Unknown`);
+});
+
+test('Complete known shows the measured whole-window total', () => {
+  assert.equal(render(fixtures['Complete, measured runs']), `Coverage: Complete
+Observed runs: 2
+Observed CI minutes (subtotal): 12
+Whole-window CI minutes (total): 12`);
+});
+
+test('Complete empty roster verifies a zero total', () => {
+  assert.equal(render(fixtures['Confirmed empty roster']), `Coverage: Verified empty
+Observed runs: 0
+Observed CI minutes (subtotal): 0
+Whole-window CI minutes (total): 0`);
+});
+
+test('A roster gap overrides a complete claim for empty and measured observations', () => {
+  for (const name of ['Partial, no runs observed', 'Partial, measured runs'] as const) {
+    const partial = fixtures[name];
+    assert.equal(render({ ...partial, coverage: 'complete' }), render(partial));
+  }
+});
+
+test('Complete claim with missing minutes explains partial coverage exactly once', () => {
+  const summary = fixtures['Missing measurement'];
+  const expected = `Coverage: Partial
+Some run durations are missing.
+Observed runs: 1
+Observed CI minutes (subtotal): Missing
+Whole-window CI minutes (total): Unknown`;
+  assert.equal(render(summary), expected);
+  assert.equal(render({ ...summary, reasons: ['missing_duration'] }), expected);
+});
+
+test('Complete claim with unavailable minutes explains partial coverage exactly once', () => {
+  const summary = fixtures['Unavailable measurement'];
+  const expected = `Coverage: Partial
+Some run durations are unavailable.
+Observed runs: 1
+Observed CI minutes (subtotal): Unavailable
+Whole-window CI minutes (total): Unknown`;
+  assert.equal(render(summary), expected);
+  assert.equal(render({ ...summary, reasons: ['unavailable_duration'] }), expected);
+});
+
+test('Empty roster with positive minutes preserves only the observed subtotal', () => {
+  assert.equal(render(fixtures['Empty roster with measured minutes']), `Coverage: Partial
+The run list is empty, but the measured CI subtotal is positive.
+Observed runs: 0
+Observed CI minutes (subtotal): 4.5
+Whole-window CI minutes (total): Unknown`);
+});
