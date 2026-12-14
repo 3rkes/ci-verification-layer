@@ -1,0 +1,6 @@
+{
+  "name": "waste-action-cue-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test cue.test.js" }
+}
