@@ -1,0 +1,34 @@
+{
+  "before": {
+    "skipped_tests": 1,
+    "skips": [
+      {
+        "pr": "synthetic/471-b",
+        "run_id": "fixture-run",
+        "test_id": "cache",
+        "reason": "Synthetic uncovered path"
+      }
+    ],
+    "misses": [
+      {
+        "pr": "synthetic/471-b",
+        "run_id": "fixture-run",
+        "observation_id": "first",
+        "test_id": "cache",
+        "flaky": true
+      }
+    ],
+    "estimated_saved_ms": 30000,
+    "estimated_minutes_saved": 0.5,
+    "miss_count": 1
+  },
+  "after": {
+    "skipped_tests": 0,
+    "skips": [],
+    "misses": [],
+    "estimated_saved_ms": 0,
+    "estimated_minutes_saved": 0,
+    "miss_count": 0
+  },
+  "new_misses": []
+}

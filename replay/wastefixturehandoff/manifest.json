@@ -1,0 +1,13 @@
+{
+  "provider_cohort": "unverified",
+  "views": {
+    "alpha": {
+      "input": "f5c005dc9c674fc216f78d0b87a13b0da08f535b13248d1797cb7cf28ef5f42a",
+      "output": "3218add8ca8c45a79e223537a45e309ef07468c0a0b049e256d9550e0867cad6"
+    },
+    "beta": {
+      "input": "7a65c0febad970259772493f9473e8f835c96c60683f2d4214560d434ff182f6",
+      "output": "1139e0fa6dfa08213866ee32a2656f1a651f9d1055d1b3f80ff2a9c229ae3d4c"
+    }
+  }
+}
