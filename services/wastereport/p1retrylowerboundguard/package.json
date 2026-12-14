@@ -1,0 +1,6 @@
+{
+  "name": "synthetic-p1-retry-lower-bound",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": { "test": "node --test guard.test.cjs" }
+}
