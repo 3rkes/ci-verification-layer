@@ -1,0 +1,72 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const { createHash } = require('node:crypto')
+
+const formats = ['txt', 'json']
+const digest = bytes => createHash('sha256').update(bytes).digest('hex')
+
+function stage(root, generation, source) {
+  const dir = join(root, generation)
+  fs.mkdirSync(dir)
+  const bytes = {
+    txt: Buffer.from('observed=' + source.observed + '\n'),
+    json: Buffer.from(JSON.stringify(source) + '\n')
+  }
+  const receipts = {}
+  for (const format of formats) {
+    fs.writeFileSync(join(dir, format), bytes[format])
+    receipts[format] = { generation, format, digest: digest(bytes[format]) }
+  }
+  return receipts
+}
+
+function accept(root, generation, receipts, expected) {
+  for (const format of formats) {
+    const bytes = fs.readFileSync(join(root, generation, format))
+    const receipt = receipts[format]
+    if (receipt.generation !== generation || receipt.format !== format ||
+        receipt.digest !== digest(bytes) || !bytes.equals(expected[format])) {
+      throw new Error('reopened ' + format + ' mismatch')
+    }
+  }
+  fs.symlinkSync(generation, join(root, 'next'))
+  fs.renameSync(join(root, 'next'), join(root, 'current'))
+}
+
+// Independent source expectations for the two synthetic generations.
+const oldPair = { txt: Buffer.from('observed=2\n'), json: Buffer.from('{"observed":2}\n') }
+const newPair = { txt: Buffer.from('observed=7\n'), json: Buffer.from('{"observed":7}\n') }
+
+function fixture(t) {
+  const root = fs.mkdtempSync(join(tmpdir(), 'synthetic-p1-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  accept(root, 'previous', stage(root, 'previous', { observed: 2 }), oldPair)
+  return { root, receipts: stage(root, 'candidate', { observed: 7 }) }
+}
+
+function checkCurrent(root, generation, pair) {
+  assert.equal(fs.readlinkSync(join(root, 'current')), generation)
+  for (const format of formats) {
+    assert.deepEqual(fs.readFileSync(join(root, 'current', format)), pair[format])
+  }
+}
+
+test('synthetic healthy reopened pair replaces previous pair', t => {
+  const { root, receipts } = fixture(t)
+  accept(root, 'candidate', receipts, newPair)
+  checkCurrent(root, 'candidate', newPair)
+})
+
+test('synthetic truncated JSON is rejected and previous pair retained', t => {
+  const { root, receipts } = fixture(t)
+  const path = join(root, 'candidate', 'json')
+  assert.deepEqual(fs.readFileSync(path), newPair.json)
+  fs.truncateSync(path, newPair.json.length - 1)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path)), { observed: 7 })
+  assert.throws(() => accept(root, 'candidate', receipts, newPair),
+    { message: 'reopened json mismatch' })
+  checkCurrent(root, 'previous', oldPair)
+})
