@@ -1,0 +1,5 @@
+30-day waste report
+History membership complete.
+Jobs with measured duration: 1 of 2.
+Measured job minutes: 3.
+Full duration unknown.
