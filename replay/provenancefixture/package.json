@@ -1,0 +1,6 @@
+{
+  "name": "synthetic-replay-provenance",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "test": "node --test provenance.test.cjs" }
+}

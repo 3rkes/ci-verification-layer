@@ -1,0 +1,11 @@
+{
+  "checkoutTree": "1111111111111111111111111111111111111111",
+  "eventBase": "2222222222222222222222222222222222222222",
+  "eventHead": "3333333333333333333333333333333333333333",
+  "runner": "go-test",
+  "runId": "synthetic-run-8",
+  "attemptId": "2",
+  "inventoryOrigin": "synthetic-full-suite-inventory-v3",
+  "jobId": "synthetic-job-12",
+  "shardId": "linux/01"
+}
