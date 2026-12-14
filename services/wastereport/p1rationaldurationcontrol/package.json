@@ -1,0 +1,6 @@
+{
+  "name": "p1-rational-duration-control",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": { "test": "node --test control.test.cjs" }
+}
