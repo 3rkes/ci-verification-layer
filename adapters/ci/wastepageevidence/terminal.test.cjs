@@ -21,8 +21,13 @@ function assess(pages, roster) {
       continue;
     }
 
+    // This synthetic fixture accepts only the compact JSON emitted by terminal().
+    // Parsing collapses duplicate keys; encoding the decoded fields once and
+    // comparing the original text exposes that loss, including escaped aliases.
     if (page.next !== null || !Array.isArray(body?.jobs) ||
-        body.declared !== body.jobs.length || validated.has(page.attempt)) {
+        body.declared !== body.jobs.length ||
+        page.body !== JSON.stringify({ declared: body.declared, jobs: body.jobs }) ||
+        validated.has(page.attempt)) {
       intact = false;
       continue;
     }
@@ -84,5 +89,24 @@ test('clean terminal missing a roster attempt leaves retry total unknown', () =>
 test('clean later terminal contributes its one retry row', () => {
   assert.deepEqual(assess([first, terminal(2, ['build'])], roster), {
     status: 'complete', rows: [...known, [2, 'build']], retryRows: 1,
+  });
+});
+
+test('conflicting declared counts ending in zero cannot verify zero retries', () => {
+  checkDamage({ ...empty, body: '{"declared":1,"declared":0,"jobs":[]}' });
+});
+
+test('conflicting declared counts in reverse order leave the total unknown', () => {
+  checkDamage({ ...empty, body: '{"declared":0,"declared":1,"jobs":[]}' });
+});
+
+test('escaped duplicate declared key cannot verify zero retries', () => {
+  checkDamage({ ...empty, body: '{"declared":1,"\\u0064eclared":0,"jobs":[]}' });
+});
+
+test('declared count text inside a job name preserves its retry row', () => {
+  const job = '"declared":0';
+  assert.deepEqual(assess([first, terminal(2, [job])], roster), {
+    status: 'complete', rows: [...known, [2, job]], retryRows: 1,
   });
 });
