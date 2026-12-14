@@ -38,6 +38,7 @@ func TestPublicSubjectPreflight(t *testing.T) {
 	}{
 		{"verified", expectedID, subjectFixture{"fixture-id-001", approvedLabel}, approvedLabel},
 		{"colliding_alias", expectedID, subjectFixture{"fixture-id-002", approvedLabel}, "unavailable"},
+		{"matching_id_unbound_slug", expectedID, subjectFixture{expectedID, "paper-moon-fixture/copper-comet"}, "unavailable"},
 		{"wrong_expected_id", "fixture-id-002", subjectFixture{"fixture-id-001", approvedLabel}, "unavailable"},
 		{"missing_id", expectedID, subjectFixture{"", approvedLabel}, "unavailable"},
 		{"missing_expected_id", "", subjectFixture{"fixture-id-001", approvedLabel}, "unavailable"},
