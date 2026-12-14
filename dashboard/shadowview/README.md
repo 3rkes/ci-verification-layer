@@ -1,0 +1,3 @@
+From this directory, run `npm run --silent preview -- partial > shadow.html` and open the file in a browser. Choose `complete`, `partial`, or `missing`. Use Node 22.6+ with type stripping. Run `npm test` for fixture checks.
+
+All values describe a synthetic repository. The miss rate counts individual missed failures per compared PR, so multiple failures on one PR each count. The fallback share counts PRs. Each ratio preserves its exact numerator and denominator. The comparison status describes miss evidence. Savings and latency fields independently show the available observations. Settings are display-only. Live results and settings integration depend on #27 and #20.
