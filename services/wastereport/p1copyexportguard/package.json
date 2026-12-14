@@ -1,0 +1,6 @@
+{
+  "name": "synthetic-p1-copy-export-guard",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "test": "node --test boundary.test.cjs" }
+}

@@ -1,0 +1,6 @@
+{
+  "synthetic": true,
+  "reportId": "invented-p1-728",
+  "artifactFormats": ["text", "json"],
+  "acceptanceEvidence": ["report.text", "report.json"]
+}
