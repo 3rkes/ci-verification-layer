@@ -16,7 +16,7 @@ const proof = {
   repositoryId: 40501, workflows: ['lint', 'build'],
   start: Date.UTC(2026, 3, 1), end: Date.UTC(2026, 4, 1),
   partitions: ['lint', 'build'].flatMap(workflow =>
-    days.map(date => ({ workflow, start: date, end: date + day }))),
+    days.map(date => ({ workflow, start: date, end: date + day, expectedRows: 1 }))),
 };
 
 test('30-day roster remains partial with one uncovered retention day', () => {
@@ -48,4 +48,31 @@ test('receipt alone, another immutable repo, or either shifted endpoint remains 
     { ...proof, start: start - 1 }, { ...proof, end: end + 1 }]) {
     assert.equal(auditCoverage(request, roster, other).status, 'partial');
   }
+});
+
+test('unchanged full proof rejects disjoint roster workflow at equal subtotal', () => {
+  const swapped = roster.map(row => row.workflow === 'lint' ? { ...row, workflow: 'docs' } : row);
+  assert.deepEqual(auditCoverage(request, swapped, proof),
+    { status: 'partial', reason: 'roster differs from certified workflow-day counts', subtotal: 90 });
+});
+
+test('unchanged proof rejects a roster row moved between covered days', () => {
+  const shifted = roster.map(row => row.workflow === 'lint' && row.date === start
+    ? { ...row, date: start + day } : row);
+  assert.equal(auditCoverage(request, shifted, proof).status, 'partial');
+});
+
+test('absent row requires a certified zero count for that workflow-day', () => {
+  const absent = roster.filter(row => row.workflow !== 'lint' || row.date !== start);
+  assert.equal(auditCoverage(request, absent, proof).status, 'partial');
+  const partitions = proof.partitions.map(p => p.workflow === 'lint' && p.start === start
+    ? { ...p, expectedRows: 0 } : p);
+  assert.deepEqual(auditCoverage(request, absent, { ...proof, partitions }),
+    { status: 'complete', subtotal: 89 });
+});
+
+test('matching header without partitions remains partial', () => {
+  const { partitions, ...header } = proof;
+  assert.deepEqual(auditCoverage(request, roster, header),
+    { status: 'partial', reason: 'missing coverage partitions', subtotal: 90 });
 });
