@@ -13,8 +13,11 @@ jobs:
   platform:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PRODUCER_PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}  # Detect previously introduced suites even after removal.
       - uses: actions/setup-go@v5
         with: {go-version: '1.23'}
       - uses: actions/setup-python@v5
@@ -22,3 +25,111 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: .github/scripts/run-area-tests.sh services/wastereport services/ingest dashboard infra db
+      - name: Prepare offline fixture checks
+        run: |
+          cat > "$RUNNER_TEMP/platform-fixture.sh" <<'SH'
+          # Each step stages only reviewed blobs from the tested tree for offline execution.
+          fixture() {
+            repo=$PWD
+            local producer=$1 directory=$2
+            local history
+            history=$(git log -1 --full-history --format=%H HEAD -- "$directory")
+            if [[ -z $history && $PRODUCER_PR != "$producer" && $producer != 90 ]]; then
+              echo "#$producer $directory: not present in tested tree"
+              exit 0
+            fi
+            cd "$(mktemp -d)"
+            export PYTHONNOUSERSITE=1 PYTHONPATH=
+          }
+          stage() {
+            local path=$1 reviewed=$2 entry
+            entry=$(git -C "$repo" ls-tree HEAD -- "$path")
+            if [[ $entry != "100644 blob $reviewed"$'\t'"$path" ]]; then
+              echo "::error::Missing or changed reviewed fixture file: $path"
+              exit 1
+            fi
+            mkdir -p "$(dirname "$path")"
+            git -C "$repo" cat-file blob "$reviewed" > "$path"
+          }
+          evidence() {
+            local suite=$1 module=$2
+            shift 2
+            local test name
+            for test do
+              name="test_$test"
+              grep -Fx "$name ($module.$suite.$name) ... ok" results >/dev/null
+            done
+            local noun=tests
+            if [[ $# == 1 ]]; then noun=test; fi
+            grep -Ex "Ran $# $noun in [0-9.]+s" results >/dev/null
+            grep -Fx OK results >/dev/null
+          }
+          SH
+      - name: Nightly display (PR 206)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/platform-fixture.sh"
+          fixture 206 dashboard/nightfixture
+          stage dashboard/nightfixture/test_display.py 239ab92e2e24c624ff6cb6409656bc7c921aa8c5
+          stage dashboard/nightfixture/index.html ad2a6bbbad06afef3d1cfb8ccb18333888aa4ca7
+          python3 dashboard/nightfixture/test_display.py -v 2>&1 | tee results
+          evidence TestNightDisplay __main__ visible_evidence_and_counts
+      - name: Waste attribution window (PR 207)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/platform-fixture.sh"
+          fixture 207 services/wastereport/windowfixture
+          stage services/wastereport/windowfixture/test_window.py 8f7f24f07abe97362ff8657fdf6db05c17b1b63e
+          python3 -I -B services/wastereport/windowfixture/test_window.py -v 2>&1 | tee results
+          evidence WindowFixture __main__ utc_edges_and_redelivery unassigned_minutes_reconcile conflicting_redelivery
+      - name: Migration repeatability (PR 214)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/platform-fixture.sh"
+          fixture 214 db/migrationfixture
+          stage db/migrationfixture/test_repeatability.py ac531a4962fef8bb45659b92aae4f57234ce2b4f
+          python3 -B -m unittest discover -s db/migrationfixture -p 'test_*.py' -v 2>&1 | tee results
+          evidence RepeatabilityTests test_repeatability pre_state interrupted_between_rows interrupted_before_version_update already_complete
+      - name: Ingest counters (PR 215)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/platform-fixture.sh"
+          fixture 215 services/ingest/countfixture
+          stage services/ingest/countfixture/check.py 2b3bd2e17a71f4d1c284ef655af91b95200437df
+          python3 -B services/ingest/countfixture/check.py -v 2>&1 | tee results
+          evidence IngestCounters __main__ every_prefix replay conflict unsupported_label
+      - name: Local readiness checklist (PR 218)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/platform-fixture.sh"
+          fixture 218 infra/localcheck
+          stage infra/localcheck/checklist.py c13a9d42d60be6b3a3f96d105ece4942b3769234
+          stage infra/localcheck/test_checklist.py 40f2bff6b86afbf7b5b474dc11c974569d45162f
+          stage infra/localcheck/fixture.json 3492473efd15bd1dcb487a0e52343a8e11718ba8
+          python3 -B infra/localcheck/checklist.py | tee checklist.out
+          diff -u - checklist.out <<'EXPECTED'
+          Synthetic service readiness checklist
+          postgres: missing_input
+          clickhouse: offline
+          object_storage: evidence_unavailable
+          EXPECTED
+          python3 -B -m unittest discover -s infra/localcheck -v 2>&1 | tee results
+          evidence ChecklistTests test_checklist bundled_entry_point observed_outcomes invalid_input
+      - name: Provider event API contract (PR 90)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/platform-fixture.sh"
+          fixture 90 api/provider-events
+          stage api/provider-events/test_contract.py 06b37b467eb135404d2163b4f89948fe50124e31
+          python3 api/provider-events/test_contract.py -v 2>&1 | tee results
+          evidence Contract __main__ allowed_actions_and_projection conflicts_preserve_first_binding scope_is_trusted_and_partitions_delivery missing_malformed_and_cross_kind future_values_and_bad_wire
+      - name: Local receipt writer (PR 227)
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/platform-fixture.sh"
+          fixture 227 services/ingest/receipts
+          stage services/ingest/receipts/test_writer.py d01e63f6f1bdb050c2348c4da22b69e031c29e14
+          stage services/ingest/receipts/writer.py 2ddf7cfd2eb55b1a2bbf9d303452502a7bdb1c1c
+          stage api/provider-events/test_contract.py 06b37b467eb135404d2163b4f89948fe50124e31
+          python3 -B services/ingest/receipts/test_writer.py -v 2>&1 | tee results
+          evidence Receipts __main__ racing_identical_and_conflicting_writers ack_lost_after_commit authorization_and_scope_partitions
