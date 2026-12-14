@@ -1,0 +1,59 @@
+{
+  "window": [
+    "2026-10-01T00:00:00Z",
+    "2026-11-01T00:00:00Z"
+  ],
+  "captures": [
+    {
+      "repo": "synthetic/a",
+      "revision": 1,
+      "pageCount": 2
+    },
+    {
+      "repo": "synthetic/b",
+      "revision": 1,
+      "pageCount": 2
+    },
+    {
+      "repo": "synthetic/a",
+      "revision": 2,
+      "pageCount": 2
+    }
+  ],
+  "pages": [
+    {
+      "repo": "synthetic/a",
+      "revision": 1,
+      "page": 1,
+      "jobSeconds": [
+        60,
+        90
+      ]
+    },
+    {
+      "repo": "synthetic/b",
+      "revision": 1,
+      "page": 2,
+      "jobSeconds": [
+        600
+      ]
+    },
+    {
+      "repo": "synthetic/a",
+      "revision": 2,
+      "page": 2,
+      "jobSeconds": [
+        120
+      ]
+    },
+    {
+      "repo": "synthetic/a",
+      "revision": 2,
+      "page": 1,
+      "jobSeconds": [
+        60,
+        75
+      ]
+    }
+  ]
+}
