@@ -1,0 +1,8 @@
+{
+  "name": "wastebudgetpartitions",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-reporter=spec fixture.test.cjs"
+  }
+}
