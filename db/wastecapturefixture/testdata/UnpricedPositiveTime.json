@@ -1,0 +1,14 @@
+{
+  "binding": {
+    "repo": "synthetic/demo",
+    "window_start": "2026-01-01T00:00:00Z",
+    "window_end": "2026-02-01T00:00:00Z",
+    "capture": "UnpricedPositiveTime",
+    "mode": "standalone"
+  },
+  "window_exhausted": true,
+  "complete": true,
+  "observed_runs": 1,
+  "full_minutes": 17,
+  "full_estimated_cents": null
+}
