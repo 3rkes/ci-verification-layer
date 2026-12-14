@@ -1,0 +1,8 @@
+Cohort: partial
+Observed rows: 2
+Full cohort total: unknown
+Observed seconds: 8
+Full duration (seconds): unknown
+Actual billing: unknown
+Timed among observed rows: 1/2
+Priced among observed rows: 1/2

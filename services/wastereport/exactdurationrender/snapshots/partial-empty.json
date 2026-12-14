@@ -1,0 +1,10 @@
+{
+  "cohort": "partial empty",
+  "observed_rows": 0,
+  "full_cohort_total": null,
+  "observed_seconds": null,
+  "full_duration_seconds": null,
+  "actual_billing": null,
+  "timed_among_observed_rows": "unknown",
+  "priced_among_observed_rows": "unknown"
+}
