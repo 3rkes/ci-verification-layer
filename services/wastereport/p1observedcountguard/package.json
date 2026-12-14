@@ -1,0 +1,6 @@
+{
+  "name": "p1-observed-count-guard",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "test": "node --test --test-reporter=tap guard.test.cjs" }
+}
