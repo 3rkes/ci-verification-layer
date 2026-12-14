@@ -1,0 +1,16 @@
+{
+  "partial": [
+    {"attempt":1,"outcome":"failed","start":100,"end":119},
+    {"attempt":2,"outcome":"successful","start":130,"end":137},
+    {"attempt":3,"outcome":"failed","start":150,"end":null},
+    {"attempt":2,"outcome":"successful","start":130,"end":137}
+  ],
+  "zero": [
+    {"attempt":1,"outcome":"failed","start":100,"end":119},
+    {"attempt":2,"outcome":"successful","start":130,"end":130}
+  ],
+  "unknown": [
+    {"attempt":1,"outcome":"failed","start":100,"end":119},
+    {"attempt":2,"outcome":"successful","start":130,"end":null}
+  ]
+}
