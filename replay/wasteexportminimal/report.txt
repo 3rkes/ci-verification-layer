@@ -1,0 +1,4 @@
+Scope: fictional-orchard/build
+Job ID | Runner seconds | Missing reason
+orchard-17 | 0 | none
+orchard-18 | unknown | end timestamp absent
