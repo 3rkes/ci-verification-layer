@@ -1,0 +1,5 @@
+{
+  "name": "safetynet-attribution-fixture",
+  "private": true,
+  "scripts": { "test": "node --test fixture.test.cjs" }
+}
