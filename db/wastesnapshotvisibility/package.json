@@ -1,0 +1,5 @@
+{
+  "name": "waste-snapshot-visibility-fixture",
+  "private": true,
+  "scripts": { "test": "node --test fixture.test.js" }
+}
