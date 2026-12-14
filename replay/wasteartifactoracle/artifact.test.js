@@ -117,16 +117,18 @@ Traversal: ${state}
 Observed jobs: 0
 Timed: 0/0
 Priced: 0/0
-Observed seconds: 0
-Observed retry seconds: 0
+Observed seconds: ${total}
+Observed retry seconds: ${total}
 Full-window jobs: ${total}
 Full-window seconds: ${total}
 Actual billing: unknown`, {...summary, traversal: state, observed_jobs: 0,
-    timed: '0/0', priced: '0/0', observed_seconds: 0, retry_seconds: 0,
+    timed: '0/0', priced: '0/0', observed_seconds: complete ? 0 : null, retry_seconds: complete ? 0 : null,
     full_jobs: complete ? 0 : null, full_seconds: complete ? 0 : null}];
 }
 test('verified empty permits zero full-window jobs and seconds only with bound evidence', () => {
   const [text, json] = emptyExpectations(verifiedEmpty);
+  assert.match(text, /Observed seconds: 0\nObserved retry seconds: 0/);
+  assert.deepEqual([json.observed_seconds, json.retry_seconds], [0, 0]);
   assert.match(text, /Full-window jobs: 0\nFull-window seconds: 0/);
   assert.deepEqual([json.full_jobs, json.full_seconds, json.actual_billing], [0, 0, null]);
   const partial = emptyExpectations(partialEmpty);
@@ -138,6 +140,24 @@ test('unproven partial empty keeps full-window jobs and seconds unknown in both 
   const [text, json] = emptyExpectations(partialEmpty);
   assert.match(text, /Full-window jobs: unknown\nFull-window seconds: unknown/);
   assert.deepEqual([json.full_jobs, json.full_seconds, json.actual_billing], [null, null, null]);
-  assert.deepEqual(verdict(text.replace('seconds: unknown', 'seconds: 0'),
+  assert.deepEqual(verdict(text.replace('Full-window seconds: unknown', 'Full-window seconds: 0'),
     JSON.stringify({...json, full_seconds: 0}), text, json), [false, false]);
 });
+
+for (const [label, field] of [
+  ['Observed seconds', 'observed_seconds'],
+  ['Observed retry seconds', 'retry_seconds'],
+]) {
+  test('unproven partial empty rejects numeric zero for ' + field + ' in either format', () => {
+    const [text, json] = emptyExpectations(partialEmpty);
+    assert.ok(text.split('\n').includes('Observed jobs: 0'));
+    assert.equal(json.observed_jobs, 0);
+    const unknown = label + ': unknown';
+    assert.ok(text.split('\n').includes(unknown));
+    assert.equal(json[field], null);
+    assert.deepEqual(verdict(text.replace(unknown, label + ': 0'), JSON.stringify(json),
+      text, json), [false, true]);
+    assert.deepEqual(verdict(text, JSON.stringify({...json, [field]: 0}),
+      text, json), [true, false]);
+  });
+}
