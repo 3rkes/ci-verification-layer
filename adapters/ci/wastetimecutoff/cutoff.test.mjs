@@ -14,7 +14,11 @@ const expected = new Map([
   ['runs/older/attempts/1/jobs', []],
 ]);
 
-function fixture({ creationFilter = false, unresolved = false, cap = 7 } = {}) {
+function fixture({
+  creationFilter = false, unresolved = false, cap = 7,
+  queuedStart = { started: '2026-01-02T00:00:00Z' },
+  todayStart = { started: '2026-01-03T00:00:00Z' },
+} = {}) {
   const runs = [
     { id: 'queued', created: '2026-01-01T22:00:00Z' },
     { id: 'today', created: '2026-01-02T01:00:00Z' },
@@ -26,9 +30,9 @@ function fixture({ creationFilter = false, unresolved = false, cap = 7 } = {}) {
       return lower <= time && time < upper;
     }) : runs],
     ['runs/queued/attempts', [{ id: '1' }]],
-    ['runs/queued/attempts/1/jobs', [{ id: 'at-lower', started: '2026-01-02T00:00:00Z' }]],
+    ['runs/queued/attempts/1/jobs', [{ id: 'at-lower', ...queuedStart }]],
     ['runs/today/attempts', [{ id: '1' }]],
-    ['runs/today/attempts/1/jobs', [{ id: 'at-upper', started: '2026-01-03T00:00:00Z' }]],
+    ['runs/today/attempts/1/jobs', [{ id: 'at-upper', ...todayStart }]],
     ['runs/older/attempts', unresolved ? undefined : [{ id: '1' }]],
     ['runs/older/attempts/1/jobs', []],
   ]);
@@ -73,3 +77,26 @@ test('request cap before the final jobs path preserves partial evidence', () => 
   assert.deepEqual(result.reasons, [Reason.cap]);
   assert.equal(result.complete, false);
 });
+
+test('matching roster with a missing start cannot certify an empty window', () => {
+  const result = fixture({ queuedStart: {} });
+  assert.deepEqual(result.requests, [...expected.keys()]);
+  assert.deepEqual(result.jobs, []);
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.reasons, [Reason.start]);
+});
+
+for (const [name, value] of [
+  ['malformed start', 'invalid'],
+  ['impossible UTC date', '2026-02-30T00:00:00Z'],
+  ['noncanonical UTC offset', '2026-01-02T00:00:00+00:00'],
+]) {
+  test(name + ' leaves membership unresolved and preserves a later known job', () => {
+    const result = fixture({ queuedStart: { started: value },
+      todayStart: { started: '2026-01-02T12:00:00Z' } });
+    assert.deepEqual(result.requests, [...expected.keys()]);
+    assert.deepEqual(result.jobs, ['at-upper']);
+    assert.equal(result.complete, false);
+    assert.deepEqual(result.reasons, [Reason.start]);
+  });
+}
