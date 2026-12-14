@@ -1,0 +1,37 @@
+# Who can authorize a subset when confidence is low?
+
+No layer can authorize a subset below its applicable cutoff. The service validates the typed decision, the provisional CLI checks its own configured threshold, and the CI caller owns the final dispatch. The required outcome on uncertainty, error or a three-second timeout is the full suite. A production default cutoff remains open. [Product rules](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/docs/product.md#L22-L35) · [CLI threshold configuration](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/README.md#L3-L6)
+
+## Typed service decision
+
+Start with the checked-in pytest request and response. The inventory contains the cart and login tests. The decision selects cart, skips login with an outside-coverage rule, and reports 0.99. The handler test supplies a cutoff of 0.8. Read each row as a separate substitution into that fixture. [Request](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/api/examples/request.json#L1-L20) · [Response](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/api/examples/selection.json#L1-L26) · [Handler fixture and expectations](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/services/selection/httpapi/handler_test.go#L49-L74)
+
+| Candidate decision | Result by source inspection |
+| --- | --- |
+| Subset with 0.99, or exactly 0.8 | Passes the numeric gate. The handler accepts the example only with matching binding, response kind, decision ID, runner-specific IDs, complete disjoint inventory partition and a valid reason per skip. Removing login from the skipped list at 0.8 fails validation. |
+| Subset with confidence absent or null | A nil score fails the unit-range check. An absent cutoff also invalidates the subset, even with 0.99. The ordinary handler fallback reason is `invalid_data`. |
+| Subset with malformed confidence | A JSON string such as `"0.99"` fails the numeric schema and cannot be a typed float input to the validator. A representable out-of-range value such as 1.1 fails typed validation and produces `invalid_data`. |
+| Subset with valid 0.1 | Below 0.8, the candidate fails validation. The checked-in handler test expects a bound full-suite response with `invalid_data`. |
+| Explicit full suite with `fallback_reason: "low_confidence"` | With the same valid binding, kind and decision ID, use empty selected and skipped arrays and omit confidence. The validator accepts this representation even without a cutoff. Attaching the low score to that decision invalidates it. |
+
+The handler writes a valid selector result as supplied. For an invalid candidate it constructs a full-suite decision with empty arrays. Selector errors and deadline expiry have separate reasons, with timeout taking precedence when the context has expired. [Schema for full-suite decisions](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/api/selection.v1.schema.json#L135-L171) · [Subset confidence type and bounds](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/api/selection.v1.schema.json#L207-L215) · [Typed validation](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/services/selection/httpapi/contract.go#L181-L215) · [Fallback construction](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/services/selection/httpapi/handler.go#L28-L38) · [Handler dispatch](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/services/selection/httpapi/handler.go#L96-L115)
+
+## Provisional caller
+
+Use the CLI fixture with tests `["z","a"]`, skip reason `{"middle":"unchanged"}`, `full_suite:false`, confidence 0.9 and caller minimum 0.9. The following cases trace the source by hand. [Fixture](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/main_test.go#L27-L39) · [Parser](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/main.go#L137-L188) · [Negative cases](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/main_test.go#L81-L105)
+
+| Change to the fixture | Provisional CLI output |
+| --- | --- |
+| Omit confidence or use null | The score pointer stays nil. Emit `{"full_suite":true}`. |
+| Use `"0.9"`, repeat the key, or supply 1.1 | Numeric decoding, duplicate-key detection, or the upper bound fails respectively. Emit the same full instruction. |
+| Use 0.89 | Valid number, below the configured minimum. Emit the same full instruction without a fallback reason. |
+| Keep 0.9 | Equality passes the comparison. With the valid fixture the output selects sorted IDs `a,z` and carries the reason for `middle`. A selected/skipped overlap still forces full even at equality. |
+| Omit the configured minimum, use a malformed flag value, zero, or a value above one | Argument validation selects full before issuing a request. An explicit full-suite response also selects full regardless of score. |
+
+The caller must reconcile the entire local inventory and store every skip reason before dispatch. In the checked-in example, substituting an unknown skip ID still produces a CLI subset candidate, but the simulated caller chooses the full inventory. Transport, response and deadline failures independently select full. [Argument checks](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/main.go#L48-L72) · [Transport and deadline](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/main.go#L101-L132) · [Caller obligations](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/README.md#L19-L27) · [Equality and unknown-ID examples](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/main_test.go#L119-L135)
+
+## Production acceptance
+
+These are separate interfaces. The provisional POST carries changed paths. The typed request binds version, kind, inventory ID, inventory and structured changes. The provisional parser expects tests and a reason map and rejects unknown fields, while the typed response uses bound selected and skipped records. Matching numeric cutoffs alone cannot connect these contracts. Caller/service wiring and acceptance belong to [#6](https://github.com/3rkes/ci-verification-layer/issues/6). [Provisional contract](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/cli/README.md#L29-L37) · [Typed request](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/api/examples/request.json#L1-L20) · [Typed response](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/api/examples/selection.json#L1-L26)
+
+Evidence consists of checked-in source and written fixture substitutions only. Recorded replay under [#44](https://github.com/3rkes/ci-verification-layer/issues/44) remains required before shadow use or savings claims. [Replay decision](https://github.com/3rkes/ci-verification-layer/blob/c893b0069666f665b67d029fe51c7fa282ba550a/docs/decisions.md#L10-L15)
