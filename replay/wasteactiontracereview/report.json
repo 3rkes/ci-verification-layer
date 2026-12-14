@@ -1,0 +1,11 @@
+{
+  "group": "atlas",
+  "suggestion": "Review duplicate setup steps",
+  "jobs": [
+    {"id":"atlas-1","name":"atlas linux","observedSeconds":60},
+    {"id":"atlas-2","name":"atlas docs","observedSeconds":0},
+    {"id":"atlas-3","name":"atlas mac","observedSeconds":null}
+  ],
+  "knownObservedSeconds": 60,
+  "limitation": "Synthetic observations only. The effect of this suggestion has not been measured."
+}

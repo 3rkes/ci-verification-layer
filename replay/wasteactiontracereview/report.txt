@@ -1,0 +1,7 @@
+Group: atlas
+Suggestion: Review duplicate setup steps
+Job: atlas-1 | atlas linux | 60 s
+Job: atlas-2 | atlas docs | 0 s
+Job: atlas-3 | atlas mac | unknown
+Known observed time: 60 s
+Limitation: Synthetic observations only. The effect of this suggestion has not been measured.
