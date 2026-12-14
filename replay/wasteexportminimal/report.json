@@ -1,0 +1,7 @@
+{
+  "scope": "fictional-orchard/build",
+  "jobs": [
+    {"job_id": "orchard-17", "runner_seconds": 0, "missing_reason": null},
+    {"job_id": "orchard-18", "runner_seconds": null, "missing_reason": "end timestamp absent"}
+  ]
+}
