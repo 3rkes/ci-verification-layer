@@ -1,4 +1,5 @@
 'use strict';
+const { createHash } = require('node:crypto');
 
 function present(value) {
   return typeof value === 'string' && value.trim() === value && value.length > 0;
@@ -18,8 +19,8 @@ function rejected(reason) {
   return { report: null, reason };
 }
 
-// Inputs are decoded offline descriptors. Each return value replaces the prior handoff.
-function bindCapture(request, capture) {
+// The caller supplies proof from its trusted store separately from the capture.
+function bindCapture(request, capture, proof) {
   if (!present(request?.repositoryId) || !present(capture?.repositoryId))
     return rejected('missing_repository_id');
   if (request.repositoryId !== capture.repositoryId) return rejected('repository_mismatch');
@@ -33,10 +34,25 @@ function bindCapture(request, capture) {
     return rejected('invocation_mismatch');
   if (!present(request.captureId) || request.captureId !== capture.captureId)
     return rejected('capture_mismatch');
-  if (capture.verified !== true || !Object.hasOwn(capture, 'report') || capture.report == null)
+  if (proof?.repositoryId !== request.repositoryId || utc(proof.start) !== start ||
+      utc(proof.end) !== end || proof.invocationHash !== request.invocationHash ||
+      proof.captureId !== request.captureId)
     return rejected('unverified_capture');
 
-  return { report: capture.report, reason: null };
+  // Accept only losslessly round-trippable JSON text. Hash and decode the same
+  // immutable string, rejecting ill-formed UTF-16 before encoding it as UTF-8.
+  const source = capture.report;
+  if (typeof source !== 'string' || !source.isWellFormed() ||
+      createHash('sha256').update(source, 'utf8').digest('hex') !== proof.sha256)
+    return rejected('unverified_capture');
+  try {
+    const report = JSON.parse(source);
+    if (report !== null && JSON.stringify(report) === source)
+      return { report, reason: null };
+  } catch {
+    // Malformed JSON carries the same fixed diagnosis as unusable proof.
+  }
+  return rejected('unverified_capture');
 }
 
 module.exports = { bindCapture };
