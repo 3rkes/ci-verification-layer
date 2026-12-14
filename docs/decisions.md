@@ -60,3 +60,11 @@ GitHub maps REST operations and event subscriptions to permissions separately. [
 **Customer-owned schedule. Approved by owner, 2026-12-13.** The customer configures a nightly GitHub Actions workflow on the default branch. It runs the full suite independently of selection. The App observes completion and associates results with the tested SHA. A late, missing or incomplete run leaves safety-net evidence outstanding and cannot count as zero misses. Only owner-approved limits apply. [Scheduled workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
 **App-triggered runs excluded. Approved by owner, 2026-12-13.** The App has no Actions write or Contents access and uses neither `workflow_dispatch` nor `repository_dispatch`. [Workflow dispatch permissions](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) · [Repository dispatch permissions](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
+
+## D14 — One public waste-report acceptance run
+
+**Approved by owner, 2026-12-14.** Once #391 and #392 are ready, run the standalone waste report exactly once using anonymous, read-only requests to the public GitHub REST API. Use one large public open-source repository, preferably one already screened under #44, and use this repository as the control. Fix one 30-day UTC window before collection and use the same bounds for both repositories.
+
+Keep the capture local and never commit it. Retain only normalized run, attempt and job IDs, statuses and conclusions, timestamps, and runner labels. Exclude names, logins, messages and logs. Do not authenticate, install software or an app, contact maintainers, write to either selected repository, execute OSS code or use paid tooling.
+
+Independently recount the run, attempt and job roster for each repository within the fixed window. Mark any mismatch unknown. The only run information permitted in the issue or PR is P1 Done-when pass/fail and timing. Keep all underlying data and results private. Existing replay approvals keep their current scope, and the merge hold remains in effect.
