@@ -1,0 +1,7 @@
+{
+  "name": "wastereportcapture",
+  "private": true,
+  "scripts": {
+    "test": "GOPROXY=off GOTOOLCHAIN=local python3 acceptance.py"
+  }
+}
