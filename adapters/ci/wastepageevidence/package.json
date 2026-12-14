@@ -1,0 +1,7 @@
+{
+  "name": "waste-page-evidence-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-reporter=tap terminal.test.cjs"
+  }
+}
