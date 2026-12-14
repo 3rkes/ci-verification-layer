@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	history "github.com/3rkes/ci-verification-layer/adapters/ci/wastehistoryfetch"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -138,12 +139,39 @@ func intervalSnapshot(rows ...history.Job) history.Result {
 }
 
 func TestReversedEndIsPartialAndPreservesSibling(t *testing.T) {
+	checkInvalidEnd(t, from.Add(-time.Nanosecond).Format(time.RFC3339Nano))
+}
+
+func TestMalformedAndNonUTCEnds(t *testing.T) {
+	for _, tc := range []struct{ name, end string }{
+		{"malformed", "invalidZ"},
+		{"non_UTC", "2026-11-01T02:00:01+02:00"},
+	} {
+		t.Run(tc.name+"/in_window", func(t *testing.T) { checkInvalidEnd(t, tc.end) })
+		t.Run(tc.name+"/outside_window", func(t *testing.T) {
+			j := item("1", window.To.Format(time.RFC3339))
+			j.End = tc.end
+			r := intervalSnapshot(j)
+			if r.Complete || r.Reason != "malformed" || len(r.Records) != 0 {
+				t.Fatal(r)
+			}
+		})
+	}
+}
+
+func checkInvalidEnd(t *testing.T, end string) {
+	t.Helper()
 	invalid := item("1", from.Format(time.RFC3339))
-	invalid.End = from.Add(-time.Nanosecond).Format(time.RFC3339Nano)
+	invalid.End = end
 	sibling := item("2", invalid.Start)
 	sibling.End = from.Add(time.Second).Format(time.RFC3339)
-	r := intervalSnapshot(invalid, sibling)
-	if r.Complete || r.Reason != "invalid_interval" || len(r.Records) != 1 || r.Records[0].Job != sibling {
+	r := intervalSnapshot(invalid, invalid, sibling)
+	invalid.End = ""
+	want := []history.Observation{
+		{Repo: repo, Workflow: "wf", Key: history.Key{Run: 1, Attempt: 1, Job: 1}, Job: invalid, DurationReason: history.InvalidInterval},
+		{Repo: repo, Workflow: "wf", Key: history.Key{Run: 1, Attempt: 1, Job: 2}, Job: sibling},
+	}
+	if r.Complete || r.Reason != "invalid_interval" || !slices.Equal(r.Records, want) {
 		t.Fatal(r)
 	}
 }
@@ -151,7 +179,7 @@ func TestReversedEndIsPartialAndPreservesSibling(t *testing.T) {
 func TestAbsentEndRemainsUnmeasured(t *testing.T) {
 	j := item("1", from.Format(time.RFC3339))
 	r := intervalSnapshot(j)
-	if !r.Complete || r.Reason != "" || len(r.Records) != 1 || r.Records[0].Job != j || r.Records[0].Job.End != "" {
+	if !r.Complete || r.Reason != "" || len(r.Records) != 1 || r.Records[0].DurationReason != "" || r.Records[0].Job != j || r.Records[0].Job.End != "" {
 		t.Fatal(r)
 	}
 }
@@ -160,7 +188,7 @@ func TestEqualValidatedTimesRepresentMeasuredZero(t *testing.T) {
 	j := item("1", from.Format(time.RFC3339))
 	j.End = from.Format("2006-01-02T15:04:05.000Z")
 	r := intervalSnapshot(j)
-	if !r.Complete || r.Reason != "" || len(r.Records) != 1 || r.Records[0].Job != j {
+	if !r.Complete || r.Reason != "" || len(r.Records) != 1 || r.Records[0].DurationReason != "" || r.Records[0].Job != j {
 		t.Fatal(r)
 	}
 	start, errStart := time.Parse(time.RFC3339Nano, r.Records[0].Job.Start)
@@ -188,4 +216,66 @@ func TestReaderRequiresInjectedTransport(t *testing.T) {
 	if r.Complete || r.Reason != "missing_transport" || r.Calls != 0 {
 		t.Fatal(r)
 	}
+}
+
+// Model the five #283 deliveries in the reader's numeric identity space.
+func TestPinnedCaptureRoster(t *testing.T) {
+	start := from.Format(time.RFC3339)
+	build := item("1", start)
+	build.End = from.Add(61 * time.Second).Format(time.RFC3339)
+	missing := item("2", start)
+	reversed := item("3", start)
+	reversed.End = from.Add(-time.Second).Format(time.RFC3339)
+	retried := item("1", window.To.Add(-time.Second).Format(time.RFC3339))
+	retried.End = window.To.Add(time.Second).Format(time.RFC3339)
+	f := transport{
+		root + "?page=1":                   pg(0, 0, 1, true, []run{{1, 2, "wf", "2026-10-20T00:00:00Z"}}),
+		first:                              pg(1, 1, 1, false, []history.Job{build}),
+		root + "/1/attempts/1/jobs?page=2": pg(1, 1, 2, true, []history.Job{build, missing, reversed}),
+		retry:                              pg(1, 2, 1, true, []history.Job{retried}),
+	}
+	result := history.ListJobAttempts(context.Background(), window, f, true, limits)
+	reversed.End = ""
+	want := []history.Observation{
+		{Repo: repo, Workflow: "wf", Key: history.Key{Run: 1, Attempt: 1, Job: 1}, Job: build},
+		{Repo: repo, Workflow: "wf", Key: history.Key{Run: 1, Attempt: 1, Job: 2}, Job: missing},
+		{Repo: repo, Workflow: "wf", Key: history.Key{Run: 1, Attempt: 1, Job: 3}, Job: reversed, DurationReason: history.InvalidInterval},
+		{Repo: repo, Workflow: "wf", Key: history.Key{Run: 1, Attempt: 2, Job: 1}, Job: retried},
+	}
+	if result.Complete || result.Reason != "invalid_interval" || !slices.Equal(result.Records, want) {
+		t.Fatalf("partial traversal and exact roster: %+v", result)
+	}
+	summarize := func(rows []history.Observation) (timed int, observed, retryTime time.Duration) {
+		for _, row := range rows {
+			if row.Job.End == "" {
+				continue
+			}
+			begin, err := time.Parse(time.RFC3339Nano, row.Job.Start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			end, err := time.Parse(time.RFC3339Nano, row.Job.End)
+			if err != nil {
+				t.Fatal(err)
+			}
+			elapsed := end.Sub(begin)
+			timed++
+			observed += elapsed
+			if row.Key.Attempt == 2 {
+				retryTime += elapsed
+			}
+		}
+		return
+	}
+	timed, observed, retryTime := summarize(result.Records)
+	if timed != 2 || observed != 63*time.Second || retryTime != 2*time.Second {
+		t.Fatalf("timed=%d observed=%v retry=%v", timed, observed, retryTime)
+	}
+	t.Run("dropping_reversed_preserves_seconds_but_fails_roster", func(t *testing.T) {
+		dropped := slices.Delete(slices.Clone(result.Records), 2, 3)
+		_, seconds, _ := summarize(dropped)
+		if seconds != observed || slices.Equal(dropped, want) {
+			t.Fatal(dropped, seconds)
+		}
+	})
 }
