@@ -149,7 +149,7 @@ def captured_controls(capture):
     controls(list(unique.values()), dict(Complete=not invalid, Reason="invalid_interval" if invalid else ""))
 
 
-def render(result, records, scope, report):
+def render(result, records, scope, report, driver_head):
     revision = "58bf6bac6c8b1681f9c119df41ced1bc6f25a820"
     component = "services/wastereport/exactdurationrender"
     directory = source("RENDER_CHECKOUT", revision, component, ["go.mod","render.go"])
@@ -206,6 +206,9 @@ Priced among observed rows: 0/4
                        ("missing_end" if row["ended_at"] is None else None))
                   for row, reason in records]
     evidence = dict(kind="synthetic assembly evidence", artifact_sha256=digests,
+                    driver_head=driver_head,
+                    driver_sha256={name: hashlib.sha256((here/name).read_bytes()).hexdigest()
+                                   for name in ("assembly.py", "testdata/reader_fixture.go")},
                     transcript_git_blob=blob, base_revision=base, scope=scope,
                     revisions=dict(reader=reader, accounting=account, renderer=revision),
                     observed_identities=identities, traversal=expected["cohort"],
@@ -228,10 +231,11 @@ def acceptance():
         captured_controls(capture)
         print("Default fixture controls do not execute the approved reader, accounting or renderer.")
         return
-    check.assertEqual(run(main,"git","rev-parse","HEAD").strip(),base)
+    driver_head = run(main, "git", "rev-parse", "HEAD").strip()
+    run(main, "git", "merge-base", "--is-ancestor", base, driver_head)
     reader_dir = source("READER_CHECKOUT",reader,"adapters/ci/wastehistoryfetch",["go.mod","reader.go"])
     account_dir = source("ACCOUNT_CHECKOUT",account,"services/wastereport/selfserveaccount",["go.mod","main.go"])
-    result = json.loads(run(reader_dir,"go","run",str(here/"reader_fixture.go"),data=json.dumps(translated)))
+    result = json.loads(run(reader_dir,"go","run",str(here/"testdata"/"reader_fixture.go"),data=json.dumps(translated)))
     records = project(result)
     controls(records, result)
     scope = {k:capture["request"][k] for k in ("repo_id","from_utc","to_utc")}
@@ -245,7 +249,7 @@ def acceptance():
     check.assertEqual((report["measured_jobs"],report["missing_duration_jobs"],report["conflicting_identities"],
                        report["unknown_start_jobs"],report["full_window_minutes"],report["cost"]), (2,2,0,0,None,None))
     check.assertEqual(len(report["incomplete_days"]),30)
-    render(result, records, scope, report)
+    render(result, records, scope, report, driver_head)
     print(f"Synthetic acceptance entry through artifact fsync: {time.monotonic()-started:.3f} seconds")
     print("Synthetic PASS: 5 deliveries, 4 identities, 2 timed, 63 seconds, 2 retry seconds; both negatives rejected.")
     print("Synthetic accounting: unknown full duration and cost. No per-job prices supplied.")

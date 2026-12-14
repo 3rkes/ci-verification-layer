@@ -8,7 +8,7 @@ npm_config_offline=true bash .github/scripts/run-area-tests.sh cli/wastereportas
 
 The default checks the pinned November transcript mapping, a dropped unknown-duration job with an unchanged 63-second subtotal, and a false complete label. These named controls use fixture data alone. They do not execute the approved components.
 
-For the full run, apply this patch to a checkout at 967065433d320730ae1d9904b14d894bfbefae89. Supply three local checkouts and a local Go 1.23+ toolchain on PATH. The output directory must be new and its parent must already exist. Replace these example paths with your local checkouts at the pinned revisions: reader 948b2ec9e117fe8e8396d9ad3cd643615c7c2ec5, accounting ebe32a057575611771020bc410bbf87b6da92a5d, and renderer 58bf6bac6c8b1681f9c119df41ced1bc6f25a820.
+For the full run, use the patched base 967065433d320730ae1d9904b14d894bfbefae89 or a committed descendant. The pinned base and ancestry to the driver HEAD must be available in local Git history. The manifest records the actual HEAD and hashes of the Python driver and Go bridge. Supply three local checkouts and a local Go 1.23+ toolchain on PATH. The output directory must be new and its parent must already exist. Replace these example paths with your local checkouts at the pinned revisions: reader 948b2ec9e117fe8e8396d9ad3cd643615c7c2ec5, accounting ebe32a057575611771020bc410bbf87b6da92a5d, and renderer 58bf6bac6c8b1681f9c119df41ced1bc6f25a820.
 
 ```sh
 READER_CHECKOUT=/path/to/pinned-reader \
