@@ -1,0 +1,37 @@
+import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+
+function fixture(name) {
+  return JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
+}
+
+const [format = 'text', recordFile] = process.argv.slice(2);
+if (!['text', 'json'].includes(format) || process.argv.length > 4) {
+  throw new Error('Usage: node investigation.js [text|json] [run-equivalence.json]');
+}
+
+const jobs = fixture('jobs.json');
+const report = {
+  title: 'Synthetic job investigation',
+  jobs,
+  action: 'Compare the triggers for these two job records.'
+};
+if (recordFile) {
+  const record = JSON.parse(readFileSync(recordFile, 'utf8'));
+  const runs = jobs.map(({run, attempt}) => ({run, attempt}));
+  if (record?.finding === 'equivalent' && typeof record.id === 'string' && record.id.trim() &&
+      (isDeepStrictEqual(record.runs, runs) || isDeepStrictEqual(record.runs, [...runs].reverse()))) {
+    report.finding = `Duplicate run work established by ${record.id}.`;
+  }
+}
+
+if (format === 'json') {
+  console.log(JSON.stringify(report, null, 2));
+} else {
+  console.log(report.title);
+  for (const {name, run, attempt, job, event, ref} of jobs) {
+    console.log(`${name} | ${run} attempt ${attempt} | ${job} | ${event} ${ref}`);
+  }
+  console.log(report.action);
+  if (report.finding) console.log(report.finding);
+}

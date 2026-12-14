@@ -1,0 +1,4 @@
+[
+  {"run":"synthetic-run-11","attempt":1,"job":"job-41","name":"Unit tests","event":"push","ref":"refs/heads/fixture"},
+  {"run":"synthetic-run-12","attempt":1,"job":"job-42","name":"Unit tests","event":"pull_request","ref":"refs/pull/7/merge"}
+]
