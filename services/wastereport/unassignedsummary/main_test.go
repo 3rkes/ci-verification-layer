@@ -8,8 +8,48 @@ import (
 	"testing"
 )
 
-func TestUnassignedSummary(t *testing.T) {
+func TestPinnedHistory(t *testing.T) {
 	fixture, err := os.ReadFile("testdata/pinned.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	two := int64(2)
+	for _, tc := range []struct {
+		name   string
+		claims []row
+	}{
+		{"PinnedWithoutAllocations", nil},
+		{"BothRevisionsAbsent", []row{{attempt: attempt{execution: execution{
+			Repository: "r", Run: "old", Attempt: 2, Job: "build",
+		}}, Seconds: &two}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc input
+			if err := json.Unmarshal(fixture, &doc); err != nil {
+				t.Fatal(err)
+			}
+			doc.Allocations = tc.claims
+			data, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var output bytes.Buffer
+			if err := report(bytes.NewReader(data), &output); err != nil {
+				t.Fatal(err)
+			}
+			assertSummary(t, output.Bytes(), map[string]any{
+				"measured_subset": map[string]int{
+					"observed_seconds": 63, "assigned_seconds": 0,
+					"unassigned_seconds": 63, "unassigned_retry_seconds": 2,
+				},
+				"timed_jobs": 2, "untimed_jobs": 2,
+			})
+		})
+	}
+}
+
+func TestUnassignedSummary(t *testing.T) {
+	fixture, err := os.ReadFile("testdata/allocation-controls.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +59,6 @@ func TestUnassignedSummary(t *testing.T) {
 		allocations []map[string]any
 		assigned    int
 	}{
-		{"PinnedWithoutAllocations", nil, 0},
 		{"DifferentExactRetrySameAliases", []map[string]any{{"repository": "demo", "tested_revision": "rev-a", "run": "r2", "attempt": 2, "job": "j2", "name": "unit", "seconds": 2}}, 0},
 		{"ForeignTestedRevision", []map[string]any{{"repository": "demo", "tested_revision": "rev-b", "run": "r1", "attempt": 2, "job": "j2", "name": "unit", "seconds": 2}}, 0},
 		{"ExactSecondAttempt", []map[string]any{retry}, 2},
@@ -50,7 +89,7 @@ func TestUnassignedSummary(t *testing.T) {
 					"observed_seconds": 63, "assigned_seconds": tc.assigned,
 					"unassigned_seconds": 63 - tc.assigned, "unassigned_retry_seconds": 2 - tc.assigned,
 				},
-				"untimed_jobs": 1,
+				"timed_jobs": 2, "untimed_jobs": 1,
 			})
 		})
 	}
@@ -96,7 +135,7 @@ func TestAllDurationsUnknown(t *testing.T) {
 			if err := report(strings.NewReader(doc), &output); err != nil {
 				t.Fatal(err)
 			}
-			assertSummary(t, output.Bytes(), map[string]any{"measured_subset": tc.measured, "untimed_jobs": tc.untimed})
+			assertSummary(t, output.Bytes(), map[string]any{"measured_subset": tc.measured, "timed_jobs": 1 - tc.untimed, "untimed_jobs": tc.untimed})
 		})
 	}
 }
