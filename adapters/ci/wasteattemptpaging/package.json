@@ -1,0 +1,5 @@
+{
+  "name": "waste-attempt-paging-fixture",
+  "private": true,
+  "scripts": { "test": "node --test paging.test.mjs" }
+}
