@@ -1,0 +1,20 @@
+{
+  "provider": null,
+  "region": null,
+  "provision": false,
+  "forward_events": false,
+  "usage": {
+    "app_instance_hours": 730,
+    "dashboard_instance_hours": 730,
+    "ingest_instance_hours": 730,
+    "postgres_instance_hours": 730,
+    "clickhouse_instance_hours": 730,
+    "postgres_gib_month": 10,
+    "clickhouse_gib_month": 50,
+    "objects_gib_month": 20,
+    "backup_gib_month": 20,
+    "egress_gib": 5,
+    "object_requests": 10000,
+    "queue_operations": 10000
+  }
+}
