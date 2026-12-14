@@ -1,0 +1,6 @@
+{
+  "name": "waste-plain-text-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test report.test.mjs" }
+}

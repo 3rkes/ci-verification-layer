@@ -1,0 +1,74 @@
+{
+  "partial": {
+    "days": [
+      {
+        "ciMinutes": 20,
+        "unrelatedMinutes": 5,
+        "retryMinutes": 2,
+        "changesWithAgentSignal": 1,
+        "changes": 2,
+        "flakyTests": [
+          "test_clock"
+        ]
+      },
+      null,
+      {
+        "ciMinutes": 0,
+        "unrelatedMinutes": 0,
+        "retryMinutes": 0,
+        "changesWithAgentSignal": 0,
+        "changes": 0,
+        "flakyTests": []
+      }
+    ]
+  },
+  "verified-zero": {
+    "days": [
+      {
+        "ciMinutes": 0,
+        "unrelatedMinutes": 0,
+        "retryMinutes": 0,
+        "changesWithAgentSignal": 0,
+        "changes": 0,
+        "flakyTests": []
+      },
+      {
+        "ciMinutes": 0,
+        "unrelatedMinutes": 0,
+        "retryMinutes": 0,
+        "changesWithAgentSignal": 0,
+        "changes": 0,
+        "flakyTests": []
+      },
+      {
+        "ciMinutes": 0,
+        "unrelatedMinutes": 0,
+        "retryMinutes": 0,
+        "changesWithAgentSignal": 0,
+        "changes": 0,
+        "flakyTests": []
+      }
+    ]
+  },
+  "partial-zero": {
+    "days": [
+      {
+        "ciMinutes": 0,
+        "unrelatedMinutes": 0,
+        "retryMinutes": 0,
+        "changesWithAgentSignal": 0,
+        "changes": 0,
+        "flakyTests": []
+      },
+      null,
+      {
+        "ciMinutes": 0,
+        "unrelatedMinutes": 0,
+        "retryMinutes": 0,
+        "changesWithAgentSignal": 0,
+        "changes": 0,
+        "flakyTests": []
+      }
+    ]
+  }
+}
