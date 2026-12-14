@@ -45,3 +45,13 @@ test('synthetic opaque job identity counts as one verified timed row', () => {
   assert.equal(report.timedCount, 1);
   assert.equal(report.observedSeconds, 17);
 });
+
+test('synthetic object property names preserve verified row count and seconds', () => {
+  for (const job of Object.getOwnPropertyNames(Object.prototype)) {
+    const report = reconcile([[[job, 23]]]);
+    assert.deepEqual(report.roster, [job], job);
+    assert.deepEqual(report.measured, new Map([[job, 23]]), job);
+    assert.equal(report.timedCount, 1, job);
+    assert.equal(report.observedSeconds, 23, job);
+  }
+});
