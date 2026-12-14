@@ -1,0 +1,88 @@
+{
+  "repo_id": "synthetic",
+  "from_utc": "2026-11-01T00:00:00Z",
+  "to_utc": "2026-11-03T00:00:00Z",
+  "coverage": {
+    "2026-11-01": "complete",
+    "2026-11-02": "partial"
+  },
+  "jobs": [
+    {
+      "repo_id": "synthetic",
+      "workflow_id": "w",
+      "run_id": "r",
+      "run_attempt_id": "1",
+      "job_id": "setup",
+      "status": "completed",
+      "started_at": "2026-11-01T00:00:00Z",
+      "ended_at": "2026-11-01T00:02:00Z",
+      "runner_category": "linux"
+    },
+    {
+      "repo_id": "synthetic",
+      "workflow_id": "w",
+      "run_id": "r",
+      "run_attempt_id": "1",
+      "job_id": "suite",
+      "status": "completed",
+      "started_at": "2026-11-01T00:00:00Z",
+      "ended_at": "2026-11-01T00:05:00Z",
+      "runner_category": "linux"
+    },
+    {
+      "repo_id": "synthetic",
+      "workflow_id": "w",
+      "run_id": "r",
+      "run_attempt_id": "1",
+      "job_id": "misc",
+      "status": "completed",
+      "started_at": "2026-11-01T00:03:00Z",
+      "ended_at": "2026-11-01T00:04:30Z",
+      "runner_category": "linux"
+    },
+    {
+      "repo_id": "synthetic",
+      "workflow_id": "w",
+      "run_id": "r",
+      "run_attempt_id": "2",
+      "job_id": "misc",
+      "status": "completed",
+      "started_at": "2026-11-02T23:59:30Z",
+      "ended_at": "2026-11-03T00:00:30Z",
+      "runner_category": "linux"
+    },
+    {
+      "repo_id": "synthetic",
+      "workflow_id": "w",
+      "run_id": "r",
+      "run_attempt_id": "2",
+      "job_id": "unknown",
+      "status": "completed",
+      "started_at": "2026-11-02T12:00:00Z",
+      "ended_at": null,
+      "runner_category": "linux"
+    },
+    {
+      "repo_id": "synthetic",
+      "workflow_id": "w",
+      "run_id": "r",
+      "run_attempt_id": "3",
+      "job_id": "boundary",
+      "status": "completed",
+      "started_at": "2026-11-03T00:00:00Z",
+      "ended_at": "2026-11-03T00:10:00Z",
+      "runner_category": "linux"
+    },
+    {
+      "repo_id": "synthetic",
+      "workflow_id": "w",
+      "run_id": "r",
+      "run_attempt_id": "1",
+      "job_id": "misc",
+      "status": "completed",
+      "started_at": "2026-11-01T00:03:00Z",
+      "ended_at": "2026-11-01T00:04:30Z",
+      "runner_category": "linux"
+    }
+  ]
+}
