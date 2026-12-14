@@ -20,15 +20,39 @@ const cases = [
   ['missing query scope', undefined, true, [2], 2, null],
   ['missing filter evidence', { ...intended }, true, [3], 3, null],
   ['exhausted empty narrow scope', filtered('one-workflow'), true, [], 0, null],
-  ['verified empty full scope', full, true, [], 0, 0],
+  ['valid bound exact-empty full scope', full, true, [], 0, 0],
   ['different repository', { ...full, repository: 'fixture/other' }, true, [], 0, null],
-  ['different window start', { ...full, start: intended.end }, true, [], 0, null],
-  ['different window end', { ...full, end: intended.start }, true, [], 0, null],
+  ['different window start', { ...full, start: '2026-11-02T00:00:00Z' }, true, [], 0, null],
+  ['different window end', { ...full, end: '2026-11-30T00:00:00Z' }, true, [], 0, null],
   ['unverified exhaustion on full scope', full, false, [2], 2, null],
 ];
 
 for (const [label, request, exhausted, observed, subtotal, total] of cases) {
   test(`${label}: observed ${subtotal} min, total ${total ?? 'unknown'}`, () => {
-    assert.deepEqual(summarize(intended, request, exhausted, observed), { subtotal, total });
+    assert.deepEqual(summarize(intended, request, exhausted, observed), {
+      kind: total === null ? 'partial' : 'complete', subtotal, total,
+    });
+  });
+}
+
+const invalidCases = [
+  ['both sides missing repository and window on empty input', {}, { filters: [] }, [], 0],
+  ['absent intended scope', undefined, full, [2], 2],
+  ['matching missing repository', { ...intended, repository: undefined }],
+  ['matching invalid repository', { ...intended, repository: 'fixture/ ' }],
+  ['matching missing window start', { ...intended, start: undefined }],
+  ['matching missing window end', { ...intended, end: undefined }],
+  ['matching impossible calendar date', { ...intended, start: '2026-02-29T00:00:00Z' }],
+  ['matching non-UTC timestamp', { ...intended, end: '2026-12-01T01:00:00+01:00' }],
+  ['matching reversed window', { ...intended, start: intended.end, end: intended.start }],
+  ['matching zero-length window', { ...intended, end: intended.start }],
+  ['observed request missing end', intended, { ...full, end: undefined }],
+];
+
+for (const [label, target, request = { ...target, filters: [] }, observed = [2, 5], subtotal = 7] of invalidCases) {
+  test(`${label}: partial, observed ${subtotal} min, total unknown`, () => {
+    assert.deepEqual(summarize(target, request, true, observed), {
+      kind: 'partial', subtotal, total: null,
+    });
   });
 }
