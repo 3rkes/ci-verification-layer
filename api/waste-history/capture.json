@@ -1,0 +1,103 @@
+{
+  "draft": "waste-history.v1-draft",
+  "scope": {
+    "origin": "synthetic",
+    "quantity": "observed_job_seconds",
+    "provider": "synthetic",
+    "repo": "r",
+    "from": "2026-11-01T00:00:00Z",
+    "to": "2026-12-01T00:00:00Z",
+    "blob": "afed28c20367ec4b3e35a30bf7068bef6f284b97"
+  },
+  "traversal": "partial",
+  "traversal_reason": "invalid_interval",
+  "price_model": null,
+  "expected_roster": [
+    [
+      "w",
+      "old",
+      "first",
+      "build"
+    ],
+    [
+      "w",
+      "old",
+      "second",
+      "build"
+    ],
+    [
+      "w",
+      "old",
+      "first",
+      "missing"
+    ],
+    [
+      "w",
+      "old",
+      "first",
+      "reversed"
+    ]
+  ],
+  "deliveries": [
+    {
+      "id": [
+        "w",
+        "old",
+        "first",
+        "build"
+      ],
+      "start": "2026-11-01T00:00:00Z",
+      "end": "2026-11-01T00:01:01Z",
+      "duration_reason": null,
+      "status": "completed"
+    },
+    {
+      "id": [
+        "w",
+        "old",
+        "first",
+        "build"
+      ],
+      "start": "2026-11-01T00:00:00Z",
+      "end": "2026-11-01T00:01:01Z",
+      "duration_reason": null,
+      "status": "completed"
+    },
+    {
+      "id": [
+        "w",
+        "old",
+        "second",
+        "build"
+      ],
+      "start": "2026-11-30T23:59:59Z",
+      "end": "2026-12-01T00:00:01Z",
+      "duration_reason": null,
+      "status": "completed"
+    },
+    {
+      "id": [
+        "w",
+        "old",
+        "first",
+        "missing"
+      ],
+      "start": "2026-11-01T00:00:00Z",
+      "end": null,
+      "duration_reason": "missing_end",
+      "status": "completed"
+    },
+    {
+      "id": [
+        "w",
+        "old",
+        "first",
+        "reversed"
+      ],
+      "start": "2026-11-01T00:00:00Z",
+      "end": null,
+      "duration_reason": "invalid_interval",
+      "status": "completed"
+    }
+  ]
+}
