@@ -1,0 +1,11 @@
+{
+  "name": "waste-preflight-denials-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-reporter=spec"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
