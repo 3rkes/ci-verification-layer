@@ -20,18 +20,32 @@ type coverage struct {
 }
 
 func summarize(rows []occurrence) coverage {
-	var c coverage
-	seen := make(map[string]bool)
+	type evidence struct {
+		classified bool
+		seconds    *int
+		conflict   bool
+	}
+	byID := make(map[string]evidence)
 	for _, row := range rows {
-		if seen[row.id] {
-			continue
+		e := byID[row.id]
+		e.classified = e.classified || row.classified
+		if row.seconds != nil {
+			if e.seconds == nil {
+				e.seconds = row.seconds
+			} else if *e.seconds != *row.seconds {
+				e.conflict = true
+			}
 		}
-		seen[row.id] = true
+		byID[row.id] = e
+	}
+
+	var c coverage
+	for _, row := range byID {
 		c.occurrences++
 		if row.classified {
 			c.classified++
 		}
-		if row.seconds == nil {
+		if row.seconds == nil || row.conflict {
 			continue
 		}
 		c.measured++
@@ -58,12 +72,18 @@ func TestOccurrenceVsDurationCoverage(t *testing.T) {
 		{"c", false, &ninety}, {"d", false, nil},
 	}
 	mixed := coverage{2, 4, 10, 100, 3, "unknown"}
+	thirty := 30
+	other := occurrence{"a", true, &thirty}
+	conflict := coverage{2, 3, 0, 90, 2, "unknown"}
 	for _, tc := range []struct {
 		name string
 		rows []occurrence
 		want coverage
 	}{
 		{"mixed", rows, mixed},
+		{"conflict 10 then 30", []occurrence{rows[0], rows[1], rows[2], other}, conflict},
+		{"conflict 30 then 10", []occurrence{other, rows[1], rows[2], rows[0]}, conflict},
+		{"identical 10s replay", []occurrence{rows[0], rows[1], rows[2], rows[0]}, coverage{2, 3, 10, 100, 3, "10/100"}},
 		{"identical redelivery", append(append([]occurrence{}, rows...), rows...), mixed},
 		{"verified zero pool", []occurrence{rows[1]}, coverage{1, 1, 0, 0, 1, "undefined (zero denominator)"}},
 		{"unknown pool", []occurrence{rows[3]}, coverage{0, 1, 0, 0, 0, "unknown"}},
