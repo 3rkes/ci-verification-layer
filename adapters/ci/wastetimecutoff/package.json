@@ -1,0 +1,6 @@
+{
+  "name": "wastetimecutoff",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": { "test": "node --test --test-reporter=tap cutoff.test.mjs" }
+}
