@@ -1,0 +1,6 @@
+{
+  "name": "waste-first-read-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test report.test.js" }
+}
