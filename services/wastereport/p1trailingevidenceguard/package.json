@@ -1,0 +1,5 @@
+{
+  "name": "p1-trailing-evidence-guard",
+  "private": true,
+  "scripts": { "test": "node --test guard.test.cjs" }
+}
