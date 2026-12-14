@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 2}
       - uses: actions/setup-go@v5
         with: {go-version: '1.23'}
       - uses: actions/setup-python@v5
@@ -22,3 +23,51 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: .github/scripts/run-area-tests.sh services/selection services/model
+      - name: Run standalone model fixtures
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          run_fixture() {
+            local producer=$1 dir=services/model/$2 test_file=$3
+            shift 3
+            if [[ ! -d "$dir" ]]; then
+              local previous
+              previous=$(git ls-tree HEAD^1 -- "$dir")
+              if [[ "$PR_NUMBER" == "$producer" || -n "$previous" ]]; then
+                echo "::error::Missing required suite $dir"
+                return 1
+              fi
+              echo "$dir not yet present (producer PR #$producer)"
+              return 0
+            fi
+            if [[ ! -f "$dir/$test_file" ]]; then
+              echo "::error::Missing required test $dir/$test_file"
+              return 1
+            fi
+            echo "Running $dir"
+            python3 -B - "$test_file" discover -s "$dir" "$@" -v <<'PY'
+          import sys
+          import unittest
+
+          expected_module = sys.argv.pop(1).removesuffix(".py")
+
+          class FixtureResult(unittest.TextTestResult):
+              named_passes = 0
+
+              def addSuccess(self, test):
+                  super().addSuccess(test)
+                  if type(test).__module__ == expected_module:
+                      self.named_passes += 1
+
+          runner = unittest.TextTestRunner(verbosity=2, resultclass=FixtureResult)
+          result = unittest.main(module=None, testRunner=runner, exit=False).result
+          print(f"{expected_module}: {result.named_passes} passing tests", flush=True)
+          if not result.named_passes:
+              print(f"::error::No passing test from {expected_module}")
+          sys.exit(0 if result.wasSuccessful() and result.named_passes else 1)
+          PY
+          }
+          run_fixture 139 featurefixture test_validate.py -p 'test_*.py'
+          run_fixture 140 cohortfixture test_cohort.py
+          run_fixture 141 deliveryfixture test_history.py
