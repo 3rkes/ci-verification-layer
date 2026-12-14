@@ -1,0 +1,3 @@
+{"case":"equal","rows":[[375,"retry"],[625,"retry"]],"candidate":{"observed_ms":1000,"exact_retry_ms":1000,"retry_lower_ms":1000,"capture":"partial"}}
+{"case":"over","rows":[[375,"retry"],[625,"retry"]],"candidate":{"observed_ms":1000,"exact_retry_ms":1001,"retry_lower_ms":1000,"capture":"partial"}}
+{"case":"unknown","rows":[[375,"retry"],[125,"first"],[500,null]],"candidate":{"observed_ms":1000,"exact_retry_ms":null,"retry_lower_ms":375,"capture":"partial"}}
