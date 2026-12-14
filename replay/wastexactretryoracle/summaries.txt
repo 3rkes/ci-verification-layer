@@ -1,0 +1,3 @@
+partial | original observed 19 s | retry observed 7 s | overall observed 26 s | retries timed 1/2 (incomplete) | verified retry unknown
+zero | original observed 19 s | retry observed 0 s | overall observed 19 s | retries timed 1/1 (complete) | verified retry 0 s
+unknown | original observed 19 s | retry observed 0 s | overall observed 19 s | retries timed 0/1 (incomplete) | verified retry unknown
