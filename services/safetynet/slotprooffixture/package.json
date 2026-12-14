@@ -1,0 +1,7 @@
+{
+  "name": "safetynet-slot-proof-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test slot-proof.test.cjs"
+  }
+}
