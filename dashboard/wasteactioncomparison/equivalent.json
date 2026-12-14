@@ -1,0 +1,8 @@
+{
+  "id": "synthetic-review-3",
+  "finding": "equivalent",
+  "runs": [
+    {"run":"synthetic-run-11","attempt":1},
+    {"run":"synthetic-run-12","attempt":1}
+  ]
+}
