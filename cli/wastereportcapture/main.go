@@ -94,14 +94,30 @@ func seconds(row history.Observation) (*float64, error) {
 	return &value, nil
 }
 
+func (f *replay) counts() (int, int) {
+	return f.calls, f.deliveries
+}
+
+type captureReplay interface {
+	http.RoundTripper
+	counts() (int, int)
+}
+
 func run(out io.Writer) error {
+	return runCapture(context.Background(), out, new(replay))
+}
+
+func runCapture(ctx context.Context, out io.Writer, f captureReplay) error {
 	begin := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	f := new(replay)
-	result := history.ListJobAttempts(context.Background(), history.Query{Repo: repo, From: begin, To: begin.AddDate(0, 0, 30)}, f, true, history.Budget{Requests: 4, Pages: 3, Elapsed: 3 * time.Second})
-	if result.Complete || result.Reason != string(history.InvalidInterval) || result.Calls != 4 || f.calls != result.Calls {
+	result := history.ListJobAttempts(ctx, history.Query{Repo: repo, From: begin, To: begin.AddDate(0, 0, 30)}, f, true, history.Budget{Requests: 4, Pages: 3, Elapsed: 3 * time.Second})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	calls, deliveries := f.counts()
+	if result.Complete || result.Reason != string(history.InvalidInterval) || result.Calls != 4 || calls != result.Calls {
 		return fmt.Errorf("unexpected capture traversal")
 	}
-	c := capture{Complete: result.Complete, Reason: result.Reason, ReaderCalls: result.Calls, FakeCalls: f.calls, Deliveries: f.deliveries}
+	c := capture{Complete: result.Complete, Reason: result.Reason, ReaderCalls: result.Calls, FakeCalls: calls, Deliveries: deliveries}
 	for _, row := range result.Records {
 		s, err := seconds(row)
 		if err != nil {
