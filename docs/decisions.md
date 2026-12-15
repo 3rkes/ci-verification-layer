@@ -68,3 +68,11 @@ GitHub maps REST operations and event subscriptions to permissions separately. [
 Keep the capture local and never commit it. Retain only normalized run, attempt and job IDs, statuses and conclusions, timestamps, and runner labels. Exclude names, logins, messages and logs. Do not authenticate, install software or an app, contact maintainers, write to either selected repository, execute OSS code or use paid tooling.
 
 Independently recount the run, attempt and job roster for each repository within the fixed window. Mark any mismatch unknown. The only run information permitted in the issue or PR is P1 Done-when pass/fail and timing. Keep all underlying data and results private. Existing replay approvals keep their current scope, and the merge hold remains in effect.
+
+## D15 — Offline replay of existing CI in this repository
+
+**Owner-delegated decision, 2026-12-15.** GO for private, read-only offline replay of already-existing CI evidence from `3rkes/ci-verification-layer` only, under [#236](https://github.com/3rkes/ci-verification-layer/issues/236). NO-GO for live shadow. Keep every normal full suite unchanged. Do not dispatch or change CI, expand permissions, collect third-party or customer data, execute others' code, publish evidence or make external claims.
+
+Start with a bounded source preflight. Admit a comparison only with a verifiable tested tree and replay base/head, independent expected inventory, and recorded per-test outcomes including original failures, retries and durations. Keep incomplete cases and count every confirmed miss. With no eligible comparison, record the evidence gap and report no rate. A successful preflight or offline replay does not authorize live shadow or satisfy D6/#44. D14 remains a separate waste-report acceptance decision with its own scope and readiness conditions.
+
+Expected benefit: determine whether existing own-repo records support a verifiable offline comparison, rather than assuming zero eligible records implies zero misses. Bound initial effort to one builder lane and stop if no source qualifies. Keep the underlying evidence private.
