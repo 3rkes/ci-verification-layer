@@ -1,0 +1,10 @@
+Synthetic waste report (partial)
+Repository: fictional-orchard/clockwork
+Workflow: orchard-checks, run 120, attempt 2 only
+Window start (inclusive): 2026-09-01T00:00:00Z
+Window end (exclusive): 2026-10-01T00:00:00Z
+Jobs observed: 3
+Jobs expected: 4 (fixture manifest)
+Timed coverage: 2 of 3 observed jobs, 12 runner-minutes
+Cost: unknown
+Incomplete: 1 expected job is missing and 1 observed job has no duration.

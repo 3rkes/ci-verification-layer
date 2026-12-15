@@ -1,0 +1,8 @@
+{
+  "name": "waste-summary-handoff-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test summary.test.js"
+  }
+}
