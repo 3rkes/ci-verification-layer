@@ -32,8 +32,49 @@ func singleUnknown(values []string) bool {
 }
 
 func nullObserved(report []byte) bool {
-	var fields map[string]json.RawMessage
-	return json.Unmarshal(report, &fields) == nil && string(fields["observed_job_minutes"]) == "null"
+	if !json.Valid(report) {
+		return false
+	}
+	// Read top-level keys in order. A map would overwrite earlier values.
+	dec := json.NewDecoder(bytes.NewReader(report))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return false
+	}
+	found := false
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return false
+		}
+		if key == "observed_job_minutes" {
+			if found || string(value) != "null" {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+func TestRejectDuplicateObservedMinutes(t *testing.T) {
+	for name, report := range map[string]string{
+		"number_first": `{"observed_job_minutes":17,"observed_job_minutes":null}`,
+		"number_last":  `{"observed_job_minutes":null,"observed_job_minutes":17}`,
+		"both_null":    `{"observed_job_minutes":null,"observed_job_minutes":null}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !json.Valid([]byte(report)) {
+				t.Fatal("invalid test input")
+			}
+			if nullObserved([]byte(report)) {
+				t.Errorf("accepted duplicate observed minutes in %s", report)
+			}
+		})
+	}
 }
 
 func TestObservedFieldChecks(t *testing.T) {
