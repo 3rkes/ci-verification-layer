@@ -1,0 +1,7 @@
+{
+  "name": "wastehistoryidaliases-offline-tests",
+  "private": true,
+  "scripts": {
+    "test": "GOPROXY=off GOTOOLCHAIN=local go test -count=1 -v ./..."
+  }
+}
