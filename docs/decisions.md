@@ -76,3 +76,11 @@ Independently recount the run, attempt and job roster for each repository within
 Start with a bounded source preflight. Admit a comparison only with a verifiable tested tree and replay base/head, independent expected inventory, and recorded per-test outcomes including original failures, retries and durations. Keep incomplete cases and count every confirmed miss. With no eligible comparison, record the evidence gap and report no rate. A successful preflight or offline replay does not authorize live shadow or satisfy D6/#44. D14 remains a separate waste-report acceptance decision with its own scope and readiness conditions.
 
 Expected benefit: determine whether existing own-repo records support a verifiable offline comparison, rather than assuming zero eligible records implies zero misses. Bound initial effort to one builder lane and stop if no source qualifies. Keep the underlying evidence private.
+
+## D16 — Public draft review of scoped design notes
+
+On December 16, 2026, we approved ordinary public draft PR review only for the sanitized internal design notes scoped in #830. Exclude secrets, customer data, external logs and internal names. D15 evidence stays private and its scope does not expand.
+
+Unblocking two work lanes could save roughly two builder-days before launch. This is an estimate, not a measured result. Keeping the notes private would prevent shared GitHub review in this public repository. Changes to repository visibility or cost are outside scope.
+
+Product rules, product behavior and permissions remain unchanged. The owner follows the existing merge procedure, including approval and green CI for the exact head commit. Do not retry or bypass any held or refused action.
