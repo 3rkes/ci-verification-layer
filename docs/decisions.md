@@ -84,3 +84,13 @@ On December 16, 2026, we approved ordinary public draft PR review only for the s
 Unblocking two work lanes could save roughly two builder-days before launch. This is an estimate, not a measured result. Keeping the notes private would prevent shared GitHub review in this public repository. Changes to repository visibility or cost are outside scope.
 
 Product rules, product behavior and permissions remain unchanged. The owner follows the existing merge procedure, including approval and green CI for the exact head commit. Do not retry or bypass any held or refused action.
+
+## D17 — Evaluate an anonymous public mirror for Platform database images
+
+In [Platform run 49898571534, job 153778791107](https://github.com/3rkes/ci-verification-layer/actions/runs/49898571534/job/153778791107) on `main`, Docker Hub returned HTTP 429 on the anonymous token request for ClickHouse. The database suite never ran.
+
+Waiting costs no engineering time but leaves Platform exposed to the same failure. We chose to spend about one design issue ([#962](https://github.com/3rkes/ci-verification-layer/issues/962)) evaluating publisher-verified public mirrors that allow anonymous pulls. Credentials require a separate owner decision. [AWS documents anonymous pulls](https://docs.aws.amazon.com/AmazonECR/latest/public/docker-pull-ecr-image.html) from free ECR Public repositories with [separate quotas](https://docs.aws.amazon.com/AmazonECR/latest/public/public-service-quotas.html). Availability is still not guaranteed. AWS describes an official Postgres repository. No matching ClickHouse repository in the public gallery has been verified.
+
+Before proposing a switch, verify each publisher, anonymous access and the exact manifest digest for the Linux runner architecture. Preserve the ClickHouse digest pinned in `infra/compose.yaml`. PostgreSQL uses the mutable tag `postgres:16-bookworm`. First establish its baseline digest from a successful build record or verified manifest metadata. A matching tag alone proves neither image is identical. If either match remains unverified, stop and refer any new source or pin to the owner.
+
+Only if both match may a separate implementation be proposed. Keep prior failures and all required checks. The unchanged Platform job must pass with both database suites executed. This decision authorizes no workaround, spending or permission changes.
