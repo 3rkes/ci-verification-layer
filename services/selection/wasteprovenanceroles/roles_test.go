@@ -1,28 +1,32 @@
 // From services/selection: go test -count=1 -v -run '^TestProvenanceRoles$' ./wasteprovenanceroles
-// Offline acceptance oracle only. This exercises no runtime attribution path.
+// Synthetic provenance alone drives wasteagent.Classify. Workflow actors are independent.
 package wasteprovenanceroles
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/3rkes/ci-verification-layer/services/selection/wasteagent"
+)
 
 func TestProvenanceRoles(t *testing.T) {
 	type change struct {
-		authorship            string // independently supplied for each change
-		trigger, rerun, merge int    // opaque synthetic actor IDs
+		records               []string
+		trigger, rerun, merge int // opaque synthetic actor IDs
 	}
 	type counts struct {
 		Human, Agent, Unknown, Total int
 	}
 	input := [3]change{
-		{"human", 1, 2, 3},
-		{"agent", 1, 2, 3},
-		{"unknown", 1, 2, 3},
+		{[]string{"human", "human"}, 1, 2, 3},
+		{[]string{"agent", "agent"}, 1, 2, 3},
+		{[]string{"human", "agent"}, 1, 2, 3},
 	}
 	check := func(changes [3]change, want counts) {
 		t.Helper()
 		var got counts
 		for _, c := range changes {
 			got.Total++
-			switch c.authorship {
+			switch wasteagent.Classify(c.records) {
 			case "human":
 				got.Human++
 			case "agent":
@@ -54,7 +58,7 @@ func TestProvenanceRoles(t *testing.T) {
 		}
 	}
 
-	// Positive control: changing only supplied authorship must move a count.
-	input[2].authorship = "agent"
+	// Positive control: resolving conflicting provenance alone must move a count.
+	input[2].records = []string{"agent", "agent"}
 	check(input, counts{Human: 1, Agent: 2, Total: 3})
 }
