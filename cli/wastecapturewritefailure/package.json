@@ -1,0 +1,7 @@
+{
+  "name": "wastecapturewritefailure",
+  "private": true,
+  "scripts": {
+    "test": "go test -count=1 -v -run '^TestCaptureWriteFailure$' ."
+  }
+}
