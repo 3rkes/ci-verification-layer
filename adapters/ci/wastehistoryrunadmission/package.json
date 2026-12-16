@@ -1,0 +1,8 @@
+{
+  "name": "wastehistoryrunadmission",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "go test -race -count=1 -v -run '^TestReaderRunAdmission$' ."
+  }
+}
