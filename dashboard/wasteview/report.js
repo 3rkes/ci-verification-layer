@@ -22,6 +22,17 @@ function group(title, metrics) {
   return `<h3>${title}</h3><dl>${rows}</dl>`;
 }
 
+function modeled(amount, minutes, kind) {
+  if (amount === 'Unknown') return amount;
+  if (minutes === '0 min') return `Modeled ${amount} (no ${kind} minutes to price)`;
+  // Partial fixture amounts already include their own priced-minute fraction.
+  if (amount.includes(' min priced)')) {
+    return `Modeled ${amount.replace(' min priced)', ` ${kind} minutes priced)`)}`;
+  }
+  const total = minutes.replace(/ min$/, '');
+  return `Modeled ${amount} (${total}/${total} ${kind} minutes priced)`;
+}
+
 function panel([name, { expected: values }]) {
   const tests = values.flaky_tests;
   const observed = group('Observed', [
@@ -32,8 +43,8 @@ function panel([name, { expected: values }]) {
     ['Flaky tests', tests === null ? 'Unknown' : tests.join(', ') || 'None recorded']
   ]);
   const estimated = group('Estimated', [
-    ['CI cost', values.estimated_cost],
-    ['Potential savings', values.estimated_savings]
+    ['CI cost', modeled(values.estimated_cost, values.measured_ci, 'CI')],
+    ['Potential savings', modeled(values.estimated_savings, values.unrelated_tests, 'unrelated-test')]
   ]);
   return `<section><h2>${titles[name]}</h2>${observed}${estimated}</section>`;
 }

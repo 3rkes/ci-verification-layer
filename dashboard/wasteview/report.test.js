@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 
 const html = execFileSync(process.execPath, [fileURLToPath(new URL('report.js', import.meta.url))], { encoding: 'utf8' });
 const examples = [
-  ['Measured totals', ['50 min', '14 min', '1/2 (50%)', '3 min', 'test_clock'], ['$1.20', '$0.32']],
+  ['Measured totals', ['50 min', '14 min', '1/2 (50%)', '3 min', 'test_clock'],
+    ['Modeled $1.20 (50/50 CI minutes priced)', 'Modeled $0.32 (14/14 unrelated-test minutes priced)']],
   ['Partial price coverage', ['50 min', '15 min', '0/2 (0%)', '0 min', 'None recorded'],
-    ['$0.60 partial (20/50 min priced)', '$0.15 partial (5/15 min priced)']],
+    ['Modeled $0.60 partial (20/50 CI minutes priced)', 'Modeled $0.15 partial (5/15 unrelated-test minutes priced)']],
   ['Missing history', Array(5).fill('Unknown'), Array(2).fill('Unknown')],
-  ['Known empty window', ['0 min', '0 min', 'N/A (no changes)', '0 min', 'None recorded'], ['$0.00', '$0.00']]
+  ['Known empty window', ['0 min', '0 min', 'N/A (no changes)', '0 min', 'None recorded'],
+    ['Modeled $0.00 (no CI minutes to price)', 'Modeled $0.00 (no unrelated-test minutes to price)']]
 ];
 
 for (const [title, observed, estimated] of examples) {
