@@ -19,6 +19,16 @@ type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
+type trackedBody struct {
+	io.Reader
+	closes int
+}
+
+func (b *trackedBody) Close() error {
+	b.closes++
+	return nil
+}
+
 func TestListJobAttemptsRootPageTwo(t *testing.T) {
 	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	query := history.Query{Repo: "fixture/one", From: from, To: from.AddDate(0, 0, 30)}
@@ -30,6 +40,10 @@ func TestListJobAttemptsRootPageTwo(t *testing.T) {
  {"ID":2,"Attempts":1,"Workflow":"lint","Created":"2026-01-02T00:00:00Z"}]}`
 	const second = `{"Repo":"fixture/one","Run":0,"Attempt":0,"Page":2,"Final":true,"Rows":[
  {"ID":3,"Attempts":1,"Workflow":"deploy","Created":"2026-01-02T00:00:00Z"}]}`
+
+	paddedSecond := func(size int) string {
+		return second + strings.Repeat(" ", size-len(second))
+	}
 
 	jobs := map[string]string{}
 	var records []history.Observation
@@ -58,6 +72,9 @@ func TestListJobAttemptsRootPageTwo(t *testing.T) {
 		{"http_503", http.StatusServiceUnavailable, second, nil, "unavailable"},
 		{"truncated_json", http.StatusOK, strings.TrimSuffix(second, "}"), nil, "malformed"},
 		{"terminal_success", http.StatusOK, second, nil, ""},
+		{"terminal_65535_bytes", http.StatusOK, paddedSecond(65535), nil, ""},
+		{"terminal_65536_bytes", http.StatusOK, paddedSecond(65536), nil, ""},
+		{"terminal_65537_bytes", http.StatusOK, paddedSecond(65537), nil, "unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []string
@@ -78,7 +95,13 @@ func TestListJobAttemptsRootPageTwo(t *testing.T) {
 						return nil, fmt.Errorf("unexpected request %s", call)
 					}
 				}
-				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+				responseBody := &trackedBody{Reader: strings.NewReader(body)}
+				t.Cleanup(func() {
+					if responseBody.closes != 1 {
+						t.Errorf("%s: body closed %d times, want 1", call, responseBody.closes)
+					}
+				})
+				return &http.Response{StatusCode: status, Body: responseBody}, nil
 			})
 			got := history.ListJobAttempts(context.Background(), query, fake, true, budget)
 			wantCalls := []string{root + "?page=1", root + "?page=2", root + "/1/attempts/1/jobs?page=1", root + "/2/attempts/1/jobs?page=1"}
