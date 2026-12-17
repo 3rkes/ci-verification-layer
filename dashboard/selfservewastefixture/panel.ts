@@ -40,6 +40,7 @@ export function panel(name: string, history: Page[]): string {
 
   let seconds = 0, timed = 0, priced = 0, modeledMinutes = 0;
   let conflicts = 0;
+  let unpricedSeconds = 0;
   for (const job of jobs.values()) {
     if (job === null) {
       conflicts++;
@@ -53,6 +54,8 @@ export function panel(name: string, history: Page[]): string {
     if (job.runner_category === 'linux') {
       priced++;
       modeledMinutes += Math.ceil(elapsed / 60);
+    } else {
+      unpricedSeconds += elapsed;
     }
   }
 
@@ -71,6 +74,7 @@ export function panel(name: string, history: Page[]): string {
     'Timed / observed attempts: ' + timed + ' / ' + jobs.size,
     'Observed attempts with unknown duration: ' + (jobs.size - timed),
     'Estimated runner cost: ' + (conflicts ? 'unverified (conflicting evidence)' : priceKnown ? 'USD ' + (modeledMinutes * 0.008).toFixed(3) + ' (' + priceScope + ')' : 'unknown'),
-    'Priced / observed attempts: ' + priced + ' / ' + jobs.size
+    'Priced / observed attempts: ' + priced + ' / ' + jobs.size,
+    'Timed attempts excluded from estimate: ' + (durationKnown ? (timed - priced) + ' (' + unpricedSeconds + ' s observed)' : 'unknown')
   ].join('\n');
 }
