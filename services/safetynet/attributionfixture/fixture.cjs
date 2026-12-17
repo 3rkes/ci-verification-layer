@@ -7,16 +7,27 @@ function occurrence(record) {
   return JSON.stringify(fields.map(field => record[field]));
 }
 
+// Read only supplied data, without invoking accessors or array iterators.
+function ownValue(object, key) {
+  const descriptor = Object.getOwnPropertyDescriptor(object, key);
+  return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+}
+
 function attribution(snapshot) {
-  if (snapshot?.complete === true && Array.isArray(snapshot.candidates)) {
-    const candidates = new Set(snapshot.candidates);
-    const [sha] = candidates;
-    if (candidates.size === 1 && typeof sha === 'string' &&
-        [40, 64].includes(sha.length) && !/[^0-9a-f]/.test(sha)) {
-      return { status: 'attributed', commit_sha: sha };
-    }
+  const pending = { status: 'pending' };
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
+      ownValue(snapshot, 'complete') !== true) return pending;
+
+  const candidates = ownValue(snapshot, 'candidates');
+  if (!Array.isArray(candidates) || !candidates.length) return pending;
+  const sha = ownValue(candidates, 0);
+  if (typeof sha !== 'string' || ![40, 64].includes(sha.length) ||
+      /[^0-9a-f]/.test(sha)) return pending;
+
+  for (let i = 1; i < candidates.length; i++) {
+    if (ownValue(candidates, i) !== sha) return pending;
   }
-  return { status: 'pending' };
+  return { status: 'attributed', commit_sha: sha };
 }
 
 function checkProvenance(record, existing) {
