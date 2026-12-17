@@ -49,6 +49,15 @@ for (const [name, membership, jobs, lines] of durationCases) {
 }
 
 const measurementCases = [
+  ['fractional minutes and measured zero count only after measurement', 'complete', [0, 0.25], [
+    'Jobs in history: 2.',
+    'Duration measurements not run.',
+    'Full duration unknown.',
+  ], [
+    'Jobs with measured duration: 2 of 2.',
+    'Measured job minutes: 0.25.',
+    'Full duration: 0.25 job minutes.',
+  ]],
   ['complete empty history confirms no activity only after measurement', 'complete', [], [
     'Jobs in history: 0.',
     'Duration measurements not run.',
@@ -92,5 +101,22 @@ for (const [name, membership, jobs, before, after] of measurementCases) {
     const header = ['30-day waste report', `History membership ${membership}.`];
     assert.equal(renderStatus({ membership, jobs, durationsRun: false }), [...header, ...before, ''].join('\n'));
     assert.equal(renderStatus({ membership, jobs, durationsRun: true }), [...header, ...after, ''].join('\n'));
+  });
+}
+
+for (const [name, jobs] of [
+  ['negative duration cancelling a positive duration', [3, -3]],
+  ['NaN alone', [NaN]],
+  ['positive infinity alone', [Infinity]],
+  ['negative infinity alone', [-Infinity]],
+  ['nonfinite duration alongside missing and measured jobs', [null, 3, Infinity]],
+]) {
+  test(`rejects ${name} with a fixed error`, () => {
+    for (const membership of ['complete', 'partial']) {
+      assert.throws(() => renderStatus({ membership, jobs, durationsRun: true }), {
+        name: 'RangeError',
+        message: 'Job duration must be finite and nonnegative.',
+      });
+    }
   });
 }

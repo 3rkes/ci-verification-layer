@@ -10,6 +10,9 @@ export function renderStatus({ membership, jobs, durationsRun }) {
     lines.push('No activity in the confirmed window.', 'Full duration: 0 job minutes.');
   } else {
     const measured = jobs.filter(minutes => minutes !== null);
+    if (measured.some(minutes => !Number.isFinite(minutes) || minutes < 0)) {
+      throw new RangeError('Job duration must be finite and nonnegative.');
+    }
     const total = measured.reduce((sum, minutes) => sum + minutes, 0);
     if (complete) {
       lines.push(`Jobs with measured duration: ${measured.length} of ${count}.`);
