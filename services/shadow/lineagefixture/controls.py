@@ -20,13 +20,21 @@ class Row:
     outcome: str
 
 
+def positive_identity(value):
+    return type(value) is int and value > 0
+
+
 def compare(expected, selected, rows, complete):
     """Return exact missed execution IDs, or None for outstanding evidence."""
     if not complete or selected is None or rows is None:
         return None
+    if expected is None or not positive_identity(expected.run_attempt):
+        return None
     executions = {}
     for row in rows:
-        if row.scope != expected or not row.test or row.retry < 1:
+        if row.scope != expected or not row.test:
+            return None
+        if not positive_identity(row.scope.run_attempt) or not positive_identity(row.retry):
             return None
         key = (row.scope, row.test, row.retry)
         if row.outcome not in ("passed", "failed"):
@@ -53,6 +61,8 @@ def main():
         ("distinct failed retry", [first, retry, retry], {one, two}),
         ("conflicting repeat", [first, replace(first, outcome="passed")], None),
         ("missing report", None, None),
+        ("verified empty", [], set()),
+        ("passing retry keeps original failure", [first, replace(retry, outcome="passed")], {one}),
         ("complete pass", [replace(first, outcome="passed")], set()),
     ]
     for name, rows, wanted in controls:
@@ -60,6 +70,21 @@ def main():
     check("incomplete report", compare(scope, set(), [first], False), None)
     check("missing selection", compare(scope, None, [first], True), None)
     check("selected failure", compare(scope, {first.test}, [first], True), set())
+
+    class IntSubclass(int):
+        pass
+
+    for value in (True, False, 1.0, 1.5, "1", None, 0, -1, IntSubclass(1)):
+        label = f"{type(value).__name__} {value!r}"
+        bad_scope = scope._replace(run_attempt=value)
+        bad_attempt = replace(first, scope=bad_scope)
+        check(f"expected attempt {label}", compare(bad_scope, set(), [], True), None)
+        check(f"matching invalid attempts {label}",
+              compare(bad_scope, set(), [bad_attempt], True), None)
+        for field, malformed in (("attempt", bad_attempt), ("retry", replace(first, retry=value))):
+            for order, rows in (("alone", [malformed]), ("first", [malformed, first]),
+                                ("last", [first, malformed])):
+                check(f"invalid {field} {label} {order}", compare(scope, set(), rows, True), None)
 
 
 def check(name, actual, wanted):
