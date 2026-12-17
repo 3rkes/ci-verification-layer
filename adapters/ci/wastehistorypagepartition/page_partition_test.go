@@ -22,20 +22,40 @@ func (f transport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestPageBudgetIsPerAttempt(t *testing.T) {
-	checkTraversal(t, 2, "budget")
+	checkTraversal(t, 2, "budget", 1, false)
 }
 
 func TestTerminalContinuationCompletesTraversal(t *testing.T) {
 	// A terminal page at the limit still exhausts the reader's budget.
-	checkTraversal(t, 4, "")
+	checkTraversal(t, 4, "", 1, false)
 }
 
-func checkTraversal(t *testing.T, pages int, wantReason string) {
+func TestFinalPageAtAttemptCap(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		longAttempt int
+		emptyFinal  bool
+	}{
+		{"populated_first", 1, false},
+		{"empty_first", 1, true},
+		{"populated_second", 2, false},
+		{"empty_second", 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("at_cap", func(t *testing.T) {
+				checkTraversal(t, 3, "budget", tc.longAttempt, tc.emptyFinal)
+			})
+			t.Run("below_cap", func(t *testing.T) {
+				checkTraversal(t, 4, "", tc.longAttempt, tc.emptyFinal)
+			})
+		})
+	}
+}
+
+func checkTraversal(t *testing.T, pages int, wantReason string, longAttempt int, emptyFinal bool) {
 	t.Helper()
 	const repo = "fixture/one"
 	const runs = "GET https://history.invalid/repos/" + repo + "/actions/runs"
-	const first = runs + "/7/attempts/1/jobs?page="
-	const second = runs + "/7/attempts/2/jobs?page="
 	const runPage = `{"Repo":"fixture/one","Run":0,"Attempt":0,"Page":1,"Final":true,"Rows":[{"ID":7,"Attempts":2,"Workflow":"build","Created":"2026-01-01T00:00:00Z"}]}`
 
 	bodies := map[string]string{runs + "?page=1": runPage}
@@ -50,19 +70,30 @@ func checkTraversal(t *testing.T, pages int, wantReason string) {
 		bodies[key] = fmt.Sprintf(`{"Repo":"fixture/one","Run":7,"Attempt":%d,"Page":%d,"Final":%t,"Rows":[%s]}`, attempt, page, final, data)
 		return history.Observation{Repo: repo, Workflow: "build", Key: history.Key{Run: 7, Attempt: attempt, Job: id}, Job: job}
 	}
-	one := jobPage(1, 1, 11, false)
-	two := jobPage(1, 2, 12, false)
-	three := jobPage(1, 3, 13, true)
-	next := jobPage(2, 1, 21, true)
-
-	wantRequests := []string{runs + "?page=1", first + "1", first + "2"}
-	wantRows := []history.Observation{one, two}
-	if wantReason == "" {
-		wantRequests = append(wantRequests, first+"3")
-		wantRows = append(wantRows, three)
+	wantRequests := []string{runs + "?page=1"}
+	var wantRows []history.Observation
+	for attempt := 1; attempt <= 2; attempt++ {
+		prefix := fmt.Sprintf("%s/7/attempts/%d/jobs?page=", runs, attempt)
+		wantRequests = append(wantRequests, prefix+"1")
+		short := attempt != longAttempt
+		wantRows = append(wantRows, jobPage(attempt, 1, attempt*10+1, short))
+		if short {
+			continue
+		}
+		wantRequests = append(wantRequests, prefix+"2")
+		wantRows = append(wantRows, jobPage(attempt, 2, attempt*10+2, false))
+		if emptyFinal {
+			bodies[prefix+"3"] = fmt.Sprintf(`{"Repo":"fixture/one","Run":7,"Attempt":%d,"Page":3,"Final":true,"Rows":[]}`, attempt)
+		} else {
+			last := jobPage(attempt, 3, attempt*10+3, true)
+			if pages >= 3 {
+				wantRows = append(wantRows, last)
+			}
+		}
+		if pages >= 3 {
+			wantRequests = append(wantRequests, prefix+"3")
+		}
 	}
-	wantRequests = append(wantRequests, second+"1")
-	wantRows = append(wantRows, next)
 
 	var requests []string
 	rt := transport(func(req *http.Request) (*http.Response, error) {
