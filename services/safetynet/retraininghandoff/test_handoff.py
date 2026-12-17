@@ -33,6 +33,40 @@ class HandoffTest(unittest.TestCase):
         example = Path(__file__).resolve().parents[3] / "api/examples/miss-pending.json"
         self.miss = json.loads(example.read_text())
 
+    def test_valid_inner_receipt_wins_single_acknowledgment(self):
+        sender = Handoff(self.path)
+        key = sender.accept(self.miss)
+        sibling = dict(self.miss, test_attempt=2)
+        sibling_key = sender.accept(sibling)
+        consumer = LocalConsumer(self.consumer_path)
+
+        def receive(offered, miss):
+            self.assertTrue(Handoff(self.path).deliver(offered, consumer.receive))
+            return consumer.receive(offered, miss)
+
+        self.assertFalse(sender.deliver(key, receive))
+        reopened = Handoff(self.path)
+        self.assertEqual(reopened.pending(), [sibling_key])
+        self.assertEqual(reopened.recovery(self.miss["repo"], self.miss["decision_id"]),
+                         [(key, self.miss, True), (sibling_key, sibling, False)])
+        self.assertFalse(reopened.deliver(key, lambda *_: self.fail("unexpected redelivery")))
+        self.assertTrue(reopened.deliver(sibling_key, consumer.receive))
+        self.assertEqual(consumer.receipts(), {key: self.miss, sibling_key: sibling})
+
+    def test_wrong_inner_receipt_leaves_outer_delivery_eligible(self):
+        sender = Handoff(self.path)
+        key = sender.accept(self.miss)
+        sibling_key = sender.accept(dict(self.miss, test_attempt=2))
+
+        def receive(offered, miss):
+            inner = Handoff(self.path)
+            self.assertFalse(inner.deliver(offered, lambda *_: sibling_key))
+            self.assertEqual(inner.pending(), [key, sibling_key])
+            return offered
+
+        self.assertTrue(sender.deliver(key, receive))
+        self.assertEqual(Handoff(self.path).pending(), [sibling_key])
+
     def test_consumer_mutation_before_exception_preserves_redelivery(self):
         self._check_mutating_consumer(raises=True)
 
