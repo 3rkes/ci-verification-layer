@@ -73,15 +73,60 @@ def observed_baseline_minutes(comparisons):
 
 
 def summarize(comparisons):
-    work_by_pr = {}
+    first_by_pr = {}
+    verified = {}
     for comparison in comparisons:
         work = measured_work(comparison)
-        if work is not None:
-            work_by_pr[comparison.pr] = work
-    return len(work_by_pr), sum(work_by_pr.values())
+        if work is None:
+            continue
+        pr = comparison.pr
+        # Equal totals can hide different selections. Keep the first report
+        # even after a conflict so a later retry cannot restore the PR.
+        if pr not in first_by_pr:
+            first_by_pr[pr] = comparison
+            verified[pr] = work
+        elif first_by_pr[pr] != comparison:
+            verified.pop(pr, None)
+    return len(verified), sum(verified.values())
 
 
 class SyntheticMeterTest(unittest.TestCase):
+    def test_identical_complete_deliveries_count_once(self):
+        deliveries = [Comparison(1), Comparison(1)]
+        self.assertEqual(summarize(deliveries), (1, 7 * 58))
+        self.assertEqual(observed_baseline_minutes(deliveries), 8 * 2)
+
+    def test_conflicting_complete_deliveries_stay_excluded(self):
+        partial = Comparison(1)
+        all_tests = Comparison(1, selected=FULL, selected_plan=FULL_PLAN)
+        other = Comparison(2, selected=FULL[:1] + SELECTED[1:],
+                           selected_plan=FULL_PLAN[:1] + SELECTED_PLAN[1:])
+        self.assertEqual(measured_work(partial), 7 * 58)
+        self.assertEqual(measured_work(all_tests), 0)
+        for first, second in ((partial, all_tests), (all_tests, partial)):
+            for case, repeats in enumerate(([], [first], [second], [first, second])):
+                with self.subTest(full_first=first == all_tests, case=case):
+                    deliveries = [first, second, *repeats]
+                    self.assertEqual(summarize(deliveries), (0, 0))
+                    self.assertEqual(summarize([other, *deliveries]), (1, 6 * 58))
+                    self.assertEqual(observed_baseline_minutes([other, *deliveries]),
+                                     2 * 8 * 2)
+
+    def test_different_selections_with_equal_work_stay_excluded(self):
+        # Each delivery retains both tests on a different shard.
+        left = Comparison(1, selected=FULL[:1] + SELECTED[1:],
+                          selected_plan=FULL_PLAN[:1] + SELECTED_PLAN[1:])
+        right = Comparison(1, selected=SELECTED[:1] + FULL[1:2] + SELECTED[2:],
+                           selected_plan=SELECTED_PLAN[:1] + FULL_PLAN[1:2] + SELECTED_PLAN[2:])
+        other = Comparison(2)
+        for first, second in ((left, right), (right, left)):
+            with self.subTest(first_shard_full=first == left):
+                self.assertEqual(summarize([first]), (1, 6 * 58))
+                self.assertEqual(summarize([first, second]), (0, 0))
+                deliveries = [first, other, second, first, second]
+                self.assertEqual(summarize(deliveries), (1, 7 * 58))
+                self.assertEqual(observed_baseline_minutes(deliveries), 2 * 8 * 2)
+
     def test_parallel_jobs_and_meter(self):
         self.assertEqual([j.seconds for j in FULL], [119] * 7 + [120])
         self.assertEqual([j.seconds for j in SELECTED], [61] * 7 + [120])
