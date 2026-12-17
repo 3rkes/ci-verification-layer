@@ -199,9 +199,15 @@ return. Nested entries inherit their containing scope.
    Reject missing, extra, duplicate or substituted keys before arithmetic.
    In every list check uniqueness by full key before indexing, even for
    identical entries or different starts. Order is immaterial.
-2. Bind each row to the trusted start by key. If an observation already
-   carries a start, reject disagreement before projection. Apply the checked
-   duration rules above. Missing seconds stay untimed. Reject malformed,
+2. Before projecting any source observation into a `Row`, the trusted reader
+   checks start presence against the original input, including untimed jobs.
+   Bind by full key to the independent trusted start. An absent source start
+   is allowed. A supplied start must be a valid `utc` exactly equal to that
+   trusted start. Reject the entire input if the check is skipped, presence
+   cannot be determined, or the value is invalid or differs. Only then may
+   projection discard the source start. Always use the trusted start for
+   membership and the checkpoint. Apply the checked duration rules above.
+   Missing seconds stay untimed. Reject malformed,
    negative, lossy or overflowing values. With no timed rows observed time
    is unknown. Count all known keys in the denominator.
 3. Evaluate each proof separately against the same trusted scope and keys.
@@ -212,9 +218,13 @@ return. Nested entries inherit their containing scope.
    values. Never repair one proof with another or discard valid siblings.
    - Retry requires one independent class per key and a matching candidate
      class for each, either `original` or `retry`. Missing or changed claims
-     invalidate retry alone. Display exact known-roster retry seconds only
-     when all retries are timed. Preserve any measured subset separately
-     as above. An independently proven all-original roster certifies zero.
+     invalidate retry alone. Version 1 displays only exact known-roster
+     `retry_s`. With complete matching proof, sum all retries only if every
+     retry is timed. Any untimed retry leaves `retry_s=?`. Retain any
+     measured subset as internal evidence only. Never emit a subtotal field
+     or substitute that subset for the exact total. Verified zero requires
+     separate, complete proof of an all-original roster or fully timed
+     retries summing to zero.
    - Traversal requires status `partial` and exact key **and start** equality
      for every member. Untimed rows cannot establish partial traversal.
    - Pricing requires exactly one explicit `unpriced` label per key, including
@@ -254,13 +264,19 @@ absent seconds for missing and reversed, matching partial traversal and
 four explicit unpriced labels. For each independent variation bind fresh
 inputs together before mutating only the stated fact.
 
-1. Positive match, 63 seconds already includes the 2 retry seconds.
+1. Positive match, 63 seconds already includes the 2 retry seconds. Expect
+   this same line with source starts absent (bind from trust) or supplied
+   exactly as pinned.
 2. Omit traversal. Also expect this line for traversal invocation `other`
    or one traversal start shifted by one second.
 3. Omit pricing. Also expect this line for pricing until
    `2026-12-02T00:00:00Z`, a repeated label or status `unknown`.
 4. Omit both, or combine the two scope faults above.
 5. Change only second/build to original in the candidate, or omit retry proof.
+   Also expect this line with valid proof in a separate fixture where both
+   the independent roster of classes and the candidate classify first/missing
+   as a retry. Its absent duration keeps the exact total unknown despite
+   the two measured retry seconds from second/build.
 6. Use the separate seven-second verified-zero witness above with invocation
    `fresh`, matching original class, and no traversal or pricing proof.
 
@@ -275,7 +291,9 @@ synthetic r [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z) observed_s=7 retry_s=0 t
 
 For candidate invocation `other`, repository `x`, either endpoint shifted
 by one second, or a missing trusted start, each expected buffer is `b""`
-(empty, immediate EOF), even with intact optional proofs.
+(empty, immediate EOF), even with intact optional proofs. Expect the same
+common rejection if the source start for first/missing differs by one
+second within the window, or if source start validation was skipped.
 
 #1477 remains STOP and #1478 remains held. These bytes select no native
 JSON or text, binary, public or production API, #283 wire or caller. They
