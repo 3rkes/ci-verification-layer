@@ -12,7 +12,9 @@ WITH jobs(job, seconds, rate) AS (
      OR (label = 'untimed-only' AND job = 'untimed')
   UNION ALL
   VALUES ('fractional-rates', 15, 8), ('fractional-rates', 45, 12),
-         ('fractional-rates', 30, NULL)
+         ('fractional-rates', 30, NULL),
+         ('zero-rate', 60, 0), ('zero-rate', 30, NULL),
+         ('all-unpriced', 60, NULL), ('all-unpriced', 30, NULL)
 )
 SELECT label, count(*) AS observed_rows, count(seconds) AS timed_rows,
        sum(seconds) AS timed_seconds, sum(seconds) / 60.0 AS timed_minutes,
