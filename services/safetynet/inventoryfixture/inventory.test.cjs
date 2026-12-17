@@ -98,3 +98,40 @@ test('matching terminal proof cannot certify inherited tuple slots', () => {
     assert.equal(complete({ scope, rows: [row, ...passes] }, terminal), false, `slot ${slot}`);
   }
 });
+
+test('nightly completion distinguishes a retained failure from an unknown total', () => {
+  const decision = { alpha: 'skipped', beta: 'selected' };
+
+  function compare(snapshot, completion) {
+    const exact = complete(snapshot, completion);
+    const missed = new Set();
+    if (isDeepStrictEqual(snapshot.scope, scope)) {
+      for (const [id, attempt, outcome] of snapshot.rows) {
+        if (decision[id] === 'skipped' && outcome === 'fail') {
+          missed.add(JSON.stringify([id, attempt]));
+        }
+      }
+    }
+    return { lowerBound: missed.size, total: exact ? missed.size : null };
+  }
+
+  const [failure, retry, beta] = history;
+  const reordered = [retry, beta, failure];
+  const flakyRetry = Object.assign(['alpha', 2, 'fail'], { flaky: true });
+  for (const [name, rows, snapshotScope, completion, lowerBound, total] of [
+    ['reordered retry', reordered, scope, terminal, 1, 1],
+    ['selected failure', [retry, ['beta', 1, 'fail'], failure], scope, terminal, 1, 1],
+    ['distinct failures including flaky retry', [flakyRetry, beta, failure], scope, terminal, 2, 2],
+    ['missing beta', [retry, failure], scope, terminal, 1, null],
+    ['missing terminal proof', reordered, scope, null, 1, null],
+    ['passing retry alone', [retry], scope, terminal, 0, null],
+    ['foreign run', reordered, other, terminal, 0, null],
+    ['complete all-pass', [...passes, ['alpha', 1, 'pass']], scope, terminal, 0, 0],
+  ]) {
+    const snapshot = { scope: snapshotScope, rows };
+    const inputs = { snapshot, completion, decision, inventory };
+    const before = structuredClone(inputs);
+    assert.deepEqual(compare(snapshot, completion), { lowerBound, total }, name);
+    assert.deepEqual(inputs, before, name);
+  }
+});
