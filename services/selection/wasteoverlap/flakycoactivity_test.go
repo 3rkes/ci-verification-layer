@@ -23,6 +23,10 @@ func TestFlakyCoactivityPartition(t *testing.T) {
 		{"empty", nil, nil, FlakyCoactivity{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			bounds, err := SummarizeFlakyCoactivityBounds(tc.rows, tc.labels)
+			if err != nil || bounds.FlakyOnlyLowerMS != tc.want.FlakyOnlyMS || bounds.FlakyOnlyUpperMS != tc.want.FlakyOnlyMS {
+				t.Fatalf("classified bounds %+v, %v; want %d", bounds, err, tc.want.FlakyOnlyMS)
+			}
 			got, err := SummarizeFlakyCoactivity(tc.rows, tc.labels)
 			if err != nil || got != tc.want {
 				t.Fatalf("got %+v, %v; want %+v", got, err, tc.want)
@@ -68,7 +72,13 @@ func TestFlakyCoactivityRejectsInvalidRows(t *testing.T) {
 		{"extra_label", Interval{ms(1), ms(2)}, []string{"flaky", "flaky"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := SummarizeFlakyCoactivity([]Interval{{ms(0), ms(5)}, tc.row}, append([]string{"flaky"}, tc.labels...))
+			rows := []Interval{{ms(0), ms(5)}, tc.row}
+			labels := append([]string{"flaky"}, tc.labels...)
+			bounds, err := SummarizeFlakyCoactivityBounds(rows, labels)
+			if err == nil || bounds != (FlakyCoactivityBounds{}) || strings.Contains(err.Error(), "private-marker") {
+				t.Fatalf("bounds %+v, %v", bounds, err)
+			}
+			got, err := SummarizeFlakyCoactivity(rows, labels)
 			if err == nil || got != (FlakyCoactivity{}) || strings.Contains(err.Error(), "private-marker") {
 				t.Fatalf("got %+v, %v", got, err)
 			}
@@ -105,5 +115,55 @@ func TestFlakyCoactivityTickOracle(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestFlakyCoactivityBoundsPairedOrderAndInputs(t *testing.T) {
+	rows := []Interval{{ms(0), ms(6)}, {ms(3), ms(9)}, {ms(7), ms(10)}}
+	labels := []string{"flaky", "unknown", "non_flaky"}
+	for range 2 {
+		before := make([]Interval, len(rows))
+		for i, r := range rows {
+			before[i] = Interval{ms(*r.StartMS), ms(*r.EndMS)}
+		}
+		classes := slices.Clone(labels)
+		got, err := SummarizeFlakyCoactivityBounds(rows, labels)
+		if err != nil || !reflect.DeepEqual(got, FlakyCoactivityBounds{ms(10), 3, 7}) {
+			t.Fatalf("got %+v, %v; want occupied 10 and bounds [3,7]", got, err)
+		}
+		if !reflect.DeepEqual(rows, before) || !slices.Equal(labels, classes) {
+			t.Fatal("inputs changed")
+		}
+		slices.Reverse(rows)
+		slices.Reverse(labels)
+	}
+}
+
+func TestFlakyCoactivityBoundsUnknownUnion(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		rows   []Interval
+		labels []string
+		want   FlakyCoactivityBounds
+	}{
+		{"overlapping_unknowns", []Interval{{ms(0), ms(10)}, {ms(1), ms(5)}, {ms(3), ms(8)}}, []string{"flaky", "unknown", "unknown"}, FlakyCoactivityBounds{ms(10), 3, 10}},
+		{"all_unknown_with_gap", []Interval{{ms(1), ms(5)}, {ms(3), ms(6)}, {ms(8), ms(10)}}, []string{"unknown", "unknown", "unknown"}, FlakyCoactivityBounds{ms(7), 0, 7}},
+		{"touching_and_zero", []Interval{{ms(0), ms(3)}, {ms(3), ms(7)}, {ms(7), ms(9)}, {ms(1), ms(1)}}, []string{"flaky", "unknown", "non_flaky", "unknown"}, FlakyCoactivityBounds{ms(9), 3, 7}},
+		{"zero_only", []Interval{{ms(2), ms(2)}}, []string{"unknown"}, FlakyCoactivityBounds{ms(0), 0, 0}},
+		{"empty", nil, nil, FlakyCoactivityBounds{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := SummarizeFlakyCoactivityBounds(tc.rows, tc.labels)
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %+v, %v; want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestFlakyCoactivityStrictRejectsUnknown(t *testing.T) {
+	got, err := SummarizeFlakyCoactivity([]Interval{{ms(0), ms(6)}, {ms(1), ms(2)}}, []string{"flaky", "unknown"})
+	if err == nil || got != (FlakyCoactivity{}) || strings.Contains(err.Error(), "unknown") {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }
