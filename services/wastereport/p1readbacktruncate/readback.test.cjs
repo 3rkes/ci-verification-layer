@@ -84,3 +84,39 @@ test('synthetic missing closing brace makes JSON invalid and retains previous pa
     { message: 'reopened json mismatch' })
   checkCurrent(root, 'previous', oldPair)
 })
+
+for (const format of formats) {
+  const invalid = {
+    generation: 'previous',
+    format: format === 'txt' ? 'json' : 'txt',
+    digest: digest(oldPair[format])
+  }
+  for (const [field, value] of Object.entries(invalid)) {
+    test(`synthetic ${format} rejects wrong receipt ${field} and accepts clean retry`, t => {
+      const { root, receipts } = fixture(t)
+      const faulty = { ...receipts, [format]: { ...receipts[format], [field]: value } }
+      assert.throws(() => accept(root, 'candidate', faulty, newPair),
+        { message: 'reopened ' + format + ' mismatch' })
+      checkCurrent(root, 'previous', oldPair)
+      for (const role of formats) {
+        assert.deepEqual(fs.readFileSync(join(root, 'candidate', role)), newPair[role])
+      }
+      accept(root, 'candidate', receipts, newPair)
+      checkCurrent(root, 'candidate', newPair)
+    })
+  }
+
+  test(`synthetic ${format} rejects wrong value with matching digest and accepts clean retry`, t => {
+    const { root, receipts } = fixture(t)
+    const path = join(root, 'candidate', format)
+    const wrong = Buffer.from(format === 'txt' ? 'observed=8\n' : '{"observed":8}\n')
+    fs.writeFileSync(path, wrong)
+    const matching = { ...receipts, [format]: { ...receipts[format], digest: digest(wrong) } }
+    assert.throws(() => accept(root, 'candidate', matching, newPair),
+      { message: 'reopened ' + format + ' mismatch' })
+    checkCurrent(root, 'previous', oldPair)
+    fs.writeFileSync(path, newPair[format])
+    accept(root, 'candidate', receipts, newPair)
+    checkCurrent(root, 'candidate', newPair)
+  })
+}
