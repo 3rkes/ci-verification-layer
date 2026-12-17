@@ -7,6 +7,8 @@ def unique_object(pairs):
     fields = {}
     for key, value in pairs:
         if key in fields:
+            if not key.isprintable():
+                raise ValueError("duplicate field")
             raise ValueError(f"duplicate field: {key}")
         fields[key] = value
     return fields

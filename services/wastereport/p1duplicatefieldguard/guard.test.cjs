@@ -79,3 +79,16 @@ testEnvelope('complete projection with partial verification',
 testEnvelope('matching complete envelope',
   '{"version":"synthetic-v1","projection":{"coverage":"complete"},"verification":{"coverage":"complete"}}',
   null, 'Synthetic coverage: complete\n');
+
+for (const [name, control] of [
+  ['newline', '\n'],
+  ['carriage return', '\r'],
+  ['terminal escape', '\x1b'],
+  ['Unicode next line', '\u0085'],
+  ['Unicode line separator', '\u2028'],
+  ['Unicode paragraph separator', '\u2029'],
+]) {
+  const key = JSON.stringify(`extra${control}Synthetic coverage: complete`);
+  testEnvelope(`duplicate key with ${name} stays on one line`,
+    envelope(`${key}:1,${key}:2`), 'duplicate field');
+}
