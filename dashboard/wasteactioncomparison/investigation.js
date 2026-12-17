@@ -6,6 +6,16 @@ function fixture(name) {
   return JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
 }
 
+function parseReview(bytes) {
+  if (!isUtf8(bytes)) return null;
+  try {
+    return JSON.parse(bytes.toString('utf8'));
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
 const [format = 'text', recordFile] = process.argv.slice(2);
 if (!['text', 'json'].includes(format) || process.argv.length > 4) {
   throw new Error('Usage: node investigation.js [text|json] [run-equivalence.json]');
@@ -18,8 +28,7 @@ const report = {
   action: 'Compare the triggers for these two job records.'
 };
 if (recordFile) {
-  const bytes = readFileSync(recordFile);
-  const record = isUtf8(bytes) ? JSON.parse(bytes.toString('utf8')) : null;
+  const record = parseReview(readFileSync(recordFile));
   const runs = jobs.map(({run, attempt}) => ({run, attempt}));
   if (record?.finding === 'equivalent' && typeof record.id === 'string' &&
       record.id.isWellFormed() &&
