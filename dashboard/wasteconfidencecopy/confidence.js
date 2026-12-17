@@ -1,5 +1,8 @@
 // Local synthetic fixture format. Each job has a duration in minutes or null.
 export function renderStatus({ membership, jobs, durationsRun }) {
+  if (!Array.isArray(jobs)) {
+    throw new TypeError('Jobs must be an array.');
+  }
   const complete = membership === 'complete';
   const lines = ['30-day waste report', complete ? 'History membership complete.' : 'History membership partial.'];
   const count = jobs.length;
