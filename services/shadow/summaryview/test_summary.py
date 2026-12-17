@@ -32,6 +32,8 @@ class GoldenSummaryTests(unittest.TestCase):
             Miss(test, 2, 42),
             Miss(test, 2, ""),
             Miss(test, 2, " \t "),
+            Miss(test, 2, "\n"),
+            Miss(test, 2, "\r\n\u2028\u2029"),
         ):
             for complete, verdict in (
                 (True, "Verified: 2 misses."),

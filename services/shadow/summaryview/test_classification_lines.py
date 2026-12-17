@@ -13,7 +13,7 @@ class ClassificationLineTests(unittest.TestCase):
         misses = (
             Miss("ledger", 1, "flaky"),
             Miss("ledger", 2, boundaries),
-            Miss("ledger", 3, literal),
+            Miss("ledger", 3, "note" + boundaries + literal),
         )
         evidence = JoinedEvidence(HEAD, True, misses, ("ledger", "cart"), ("cart",))
         expected = [
@@ -21,8 +21,9 @@ class ClassificationLineTests(unittest.TestCase):
             "Would run 1 of 2 tests.",
             "Verified: 3 misses.",
             "- ledger, attempt 1, classification: flaky",
-            r"- ledger, attempt 2 (retry), classification: \r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029",
-            r"- ledger, attempt 3 (retry), classification: \\r\\n\\v\\f\\x1c\\x1d\\x1e\\x85\\u2028\\u2029",
+            "- ledger, attempt 2 (retry), classification: unknown",
+            r"- ledger, attempt 3 (retry), classification: note\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+            r"\\r\\n\\v\\f\\x1c\\x1d\\x1e\\x85\\u2028\\u2029",
         ]
         output = render(HEAD, evidence)
         self.assertEqual(output.splitlines(), expected)
