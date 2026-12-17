@@ -103,7 +103,7 @@ export function replay(history) {
 
 // JSON.parse validates the grammar but silently overwrites duplicate object fields.
 function readHistory(path) {
-  const source = readFileSync(path, 'utf8');
+  const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
   const history = JSON.parse(source);
   const objects = [];
   for (const match of source.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/gs)) {
