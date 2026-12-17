@@ -105,4 +105,8 @@ The owner adopted the [#1026 preflight](https://github.com/3rkes/ci-verification
 
 Report the first and latest Policy results separately with run links. Preserve every prior failure even when a later run passes. List current labels separately because they cannot establish past labels or explain a failure. Mark stale or incomplete evidence unknown.
 
-The proposed automatic label write was refused and is abandoned. Do not pursue another route. If an owner label is missing, send the owner a case-specific approval card identifying the target and proposed label. Builders must stop on refusal and never retry refused writes.
+At 09:46 Ulaanbaatar time, the owner required a case-specific approval card identifying the PR and proposed missing owner label. The proposal to write labels automatically was abandoned after refusal. Never retry a refused write or bypass it through another route.
+
+At 11:05:50 Ulaanbaatar time, the manager confirmed the owner's standing delegation for this limited case. Builders may open ordinary drafts without an owner label. On an open PR from a `dot-N/` branch with no owner label and consistent ownership evidence, only Claude may apply the matching `owner:dot-N` label through the existing owner-approved route without a separate card. If ownership is ambiguous, evidence conflicts or an owner label already exists, leave the PR unchanged for the owner.
+
+This delegation gives neither builders nor the preflight authority to write labels. It authorizes no workflow changes or label automation. A branch prefix alone cannot establish merge eligibility. Preserve opening failures and verify the latest checks and required approval against the exact current head SHA. All merge gates and holds remain in force.
