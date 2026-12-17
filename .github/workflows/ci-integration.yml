@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-go@v5
         with: {go-version: '1.23'}
       - uses: actions/setup-python@v5
@@ -22,3 +23,125 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: .github/scripts/run-area-tests.sh cli plugins githubapp adapters
+      - name: Verify repository fixture suites
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          git cat-file -e "${BASE_SHA}^{commit}"
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+
+          run_suite() {
+            local suite=$1 producer=$2 branch=$3 entry=$4
+            shift 4
+            local base_entry canonical=false
+            base_entry=$(git ls-tree --name-only "$BASE_SHA" -- "$entry")
+            if [[ $HEAD_REPO == "$GITHUB_REPOSITORY" && $HEAD_BRANCH == "$branch" ]]; then
+              canonical=true
+            fi
+
+            if [[ ! -f $entry ]]; then
+              if [[ -n $base_entry || $PR_NUMBER == "$producer" || $canonical == true ]]; then
+                echo "::error::Missing expected $suite suite at $entry"
+                return 1
+              fi
+              echo "$suite: not present ($entry)"
+              return 0
+            fi
+            if [[ -z $base_entry && -n $PR_NUMBER ]] &&
+               [[ $PR_NUMBER != "$producer" || $canonical != true ]]; then
+              echo "::error::Unexpected introduction of $entry outside producer PR #$producer"
+              return 1
+            fi
+
+            echo "::group::$suite"
+            "$@" 2>&1 | tee "$log"
+            python3 -I - "$suite" "$log" <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          suite, logfile = sys.argv[1:]
+          lines = Path(logfile).read_text().splitlines()
+          python_cases = {
+              "history": ("test_history.History", (
+                  "contract", "gap_cap_retention", "cursor",
+                  "denied_transient_cycle_and_budget",
+                  "malformed_observation_preserves_neighbors",
+                  "missing_next_page_preserves_bound_records",
+                  "job_page_limit", "traversal_call_limit", "missing_nested_page",
+              )),
+              "shared-history": ("__main__.HistoryContract", (
+                  "replay_after_throttle_and_count_distinct_attempts",
+                  "empty_created_window_can_hide_an_in_window_retry",
+                  "incomplete_endings_preserve_first_page",
+              )),
+              "page-budget": ("__main__.PageBudgetTests", (
+                  "original_deadline_reaches_every_call", "aggregate_expiry",
+                  "cancellation", "missing_final_page_after_partial_fetch",
+              )),
+              "sink-failure": ("__main__.SinkFailureTest", (
+                  "native_attempts_and_exit",
+              )),
+              "inventory": ("test_inventory.InventoryTest", (
+                  "exact_bindings_in_any_order", "incomplete", "unknown_manifest",
+              )),
+          }
+
+          if suite == "comparison":
+              required = {
+                  "TestShared/comparison/" + name for name in (
+                      "both_pages", "verified_empty", "missing_rename_source",
+                      "changed_base", "changed_head", "missing_page", "truncated",
+                      "cancel_after_first_page",
+                  )
+              }
+              passed = set()
+              for line in lines:
+                  event = json.loads(line)
+                  if event["Action"] == "pass" and "Test" in event:
+                      passed.add(event["Test"])
+          elif suite == "cli":
+              required = {"timely: PASS", "malformed: PASS", "late: PASS"}
+              passed = set(lines)
+          else:
+              case_class, methods = python_cases[suite]
+              required = {f"{case_class}.test_{name}" for name in methods}
+              passed = set()
+              for line in lines:
+                  match = re.fullmatch(r"(test_\w+) \(([\w.]+)\) \.\.\. ok", line)
+                  if match and match[2].endswith("." + match[1]):
+                      passed.add(match[2])
+              if "OK" not in lines:
+                  sys.exit(f"{suite}: missing successful unittest summary")
+
+          missing = sorted(required - passed)
+          if missing:
+              sys.exit(f"{suite}: missing passing cases: {', '.join(missing)}")
+          print(f"{suite}: verified {len(required)} required cases")
+          PY
+            echo "::endgroup::"
+          }
+
+          run_suite history 136 dot-3/64-job-attempt-history adapters/ci/history/test_history.py \
+            python3 -m unittest discover -s adapters/ci/history -p test_history.py -v
+          run_suite shared-history 136 dot-3/64-job-attempt-history api/history/test_history.py \
+            python3 api/history/test_history.py -v
+          run_suite comparison 138 dot-3/94-revision-bound-pr-diff adapters/ci/diff/comparison_test.go \
+            go -C adapters/ci/diff test -count=1 -tags comparison -run '^TestShared$/^comparison$' -json
+          run_suite page-budget 143 dot-3/118-adapter-page-budgets adapters/ci/pagefixture/test_page_budget.py \
+            python3 -B adapters/ci/pagefixture/test_page_budget.py -v
+          run_suite sink-failure 146 dot-3/116-fake-runner-sink-failure plugins/fixturecheck/test_sink_failure.py \
+            python3 -I plugins/fixturecheck/test_sink_failure.py -v
+          run_suite cli 147 dot-3/120-cli-fallback-golden cli/fixturecheck/check.py \
+            python3 cli/fixturecheck/check.py
+          run_suite inventory 148 dot-3/123-runner-inventory-completeness plugins/inventoryfixture/test_inventory.py \
+            python3 -B -m unittest discover -s plugins/inventoryfixture -p test_inventory.py -v
