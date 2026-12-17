@@ -50,3 +50,25 @@ test('synthetic unreduced large rational preserves the exact duration', () => {
 test('synthetic half tick between large adjacent ticks refuses rounding', () => {
   assert.throws(() => nanoseconds('18014398509481985/120000000'), /below source precision/);
 });
+
+for (const [factor, denominator] of [
+  [3, 180_000_000],
+  [7, 420_000_000],
+  [11, 660_000_000],
+  [13, 780_000_000],
+]) {
+  test(`synthetic factor ${factor} reduces to one tick or one minute exactly`, () => {
+    assert.equal(nanoseconds(`${factor}/${denominator}`), 1_000n);
+    assert.equal(nanoseconds(`${factor}/${factor}`), 60_000_000_000n);
+  });
+
+  test(`synthetic 1/${factor} tick refuses rounding`, () => {
+    assert.throws(() => nanoseconds(`1/${denominator}`), /below source precision/);
+  });
+}
+
+test('synthetic zero denominators fail for zero and positive numerators', () => {
+  for (const minutes of ['0/00', '1/0', '3/0', '7/0', '11/0', '13/0']) {
+    assert.throws(() => nanoseconds(minutes), /invalid denominator/, minutes);
+  }
+});
