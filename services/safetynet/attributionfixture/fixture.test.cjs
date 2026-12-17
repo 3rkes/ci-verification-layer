@@ -268,3 +268,36 @@ test('blank identities cannot reserve or revise a miss', () => {
     }
   }
 });
+
+test('inherited or computed provenance cannot reserve or revise an occurrence', () => {
+  const sibling = { ...miss, attribution: { status: 'attributed', commit_sha: a } };
+  const retry = { ...miss, test_attempt: 2 };
+  const correction = { complete: true, candidates: [b] };
+  for (const field of ['pr', 'observed_at']) {
+    let reads = 0;
+    const inherited = { ...retry };
+    delete inherited[field];
+    Object.setPrototypeOf(inherited, { [field]: retry[field] });
+    const computed = { ...retry, get [field]() { reads++; return retry[field]; } };
+
+    for (const invalid of [inherited, computed]) {
+      const fixture = new MissFixture();
+      fixture.observe(miss);
+      fixture.updateCandidates(miss, { complete: true, candidates: [a] });
+      assert.throws(() => fixture.observe(invalid), /Conflicting/);
+      assert.deepEqual(fixture.observedMisses, [sibling]);
+      assert.throws(() => fixture.updateCandidates(retry, correction), /Unknown/);
+
+      fixture.observe(retry);
+      assert.throws(() => fixture.observe(invalid), /Conflicting/);
+      assert.throws(() => fixture.updateCandidates(invalid, correction), /Conflicting/);
+      assert.deepEqual(fixture.observedMisses, [sibling, retry]);
+      fixture.updateCandidates(retry, correction);
+      assert.throws(() => fixture.updateCandidates(invalid, {}), /Conflicting/);
+      assert.deepEqual(fixture.observedMisses, [
+        sibling, { ...retry, attribution: { status: 'attributed', commit_sha: b } },
+      ]);
+      assert.equal(reads, 0);
+    }
+  }
+});
