@@ -50,6 +50,19 @@ function verifyReview(t, review, finding) {
 const [first, second] = expected.jobs.map(({run, attempt}) => ({run, attempt}));
 const review = {id:'synthetic-review-4', finding:'equivalent', runs:[first, second]};
 
+test('fractional attempts cannot establish duplicate work through rounding', t => {
+  for (const runs of [[first, second], [second, first]]) {
+    const source = JSON.stringify({...review, runs});
+    function encoded(a, b) {
+      const attempts = [a, b];
+      return Buffer.from(source.replaceAll('"attempt":1', () => '"attempt":' + attempts.shift()));
+    }
+    verifyReview(t, encoded('1.0000000000000001', '1'));
+    verifyReview(t, encoded('1', '99999999999999999e-17'));
+    verifyReview(t, encoded('1.00', '10e-1'), 'Duplicate run work established by synthetic-review-4.');
+  }
+});
+
 test('repeated review fields preserve the investigation without a finding', t => {
   const source = JSON.stringify(review);
   for (const [key, escaped, valid, other] of [

@@ -23,14 +23,27 @@ function hasRepeatedFields(source) {
   return false;
 }
 
+function parseAttempt(key, value, context) {
+  if (key !== 'attempt' || typeof value !== 'number') return value;
+  if (!Number.isSafeInteger(value) || value <= 0) return null;
+
+  // The parsed number may have rounded. Check the original decimal point
+  // after applying the exponent against the last nonzero digit.
+  const [mantissa, exponent = '0'] = context.source.split(/[eE]/);
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  return /[1-9]/.test(digits.slice(Math.max(0, point))) ? null : value;
+}
+
 function parseReview(bytes) {
   if (!isUtf8(bytes)) return null;
   try {
     const source = bytes.toString('utf8');
-    const review = JSON.parse(source);
+    const review = JSON.parse(source, parseAttempt);
     return hasRepeatedFields(source) ? null : review;
   } catch (error) {
-    if (error instanceof SyntaxError) return null;
+    if (error instanceof SyntaxError || error instanceof RangeError) return null;
     throw error;
   }
 }
