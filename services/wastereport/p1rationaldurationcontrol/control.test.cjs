@@ -74,7 +74,14 @@ test('synthetic zero denominators fail for zero and positive numerators', () => 
 });
 
 function measureRoster(roster, rows) {
-  const remaining = new Set(roster);
+  const remaining = new Set();
+  for (const key of roster) {
+    if (typeof key !== 'string' || !key.trim() || remaining.has(key)) {
+      throw new Error('invalid expected roster');
+    }
+    remaining.add(key);
+  }
+
   let timed = 0;
   let observedNs = 0n;
   let retryNs = 0n;
@@ -98,6 +105,28 @@ function measureRoster(roster, rows) {
     retryNs: complete && classified ? retryNs : null,
   };
 }
+
+test('expected roster must be unique before minute reconciliation', () => {
+  const rows = [
+    { key: 'a', minutes: '1/30', kind: 'retry' },
+    { key: ' a ', minutes: null },
+  ];
+  const roster = ['a', ' a '];
+  assert.deepEqual(measureRoster(roster, rows), {
+    coverage: { timed: 1, total: 2 },
+    observedNs: 2_000_000_000n,
+    retryNs: 2_000_000_000n,
+  });
+
+  const error = { name: 'Error', message: 'invalid expected roster' };
+  for (const key of [...roster, undefined, null, 0, '', ' \t ']) {
+    const invalid = [...roster, key];
+    assert.throws(() => measureRoster(invalid, rows), error);
+    assert.throws(() => measureRoster([...invalid].reverse(), [...rows].reverse()), error);
+    assert.throws(() => measureRoster(invalid, rows.slice(0, 1)), error);
+    assert.throws(() => measureRoster(invalid, [...rows, rows[0]]), error);
+  }
+});
 
 test('November measured roster conserves exact retry minutes', () => {
   const roster = ['a', 'b', 'c', 'd'];
