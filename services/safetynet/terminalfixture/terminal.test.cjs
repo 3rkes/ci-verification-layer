@@ -11,7 +11,7 @@ const execution = { ...expected, terminal: true, testId: 'test_checkout', outcom
 
 function observe(target, notices, proofs) {
   const matches = record => Object.keys(expected).every(key =>
-    typeof target[key] === 'string' && target[key].length > 0 && record?.[key] === target[key]);
+    typeof target[key] === 'string' && target[key].trim().length > 0 && record?.[key] === target[key]);
   const deliveries = new Set(notices.filter(record => matches(record) &&
     record.status === 'completed' && typeof record.delivery === 'string' &&
     record.delivery.trim().length > 0).map(record => record.delivery));
@@ -67,4 +67,23 @@ test('only identified completed notices count as deliveries', () => {
   assert.deepEqual(observe(expected, invalid, []), { deliveries: 0, executed: false });
   assert.deepEqual(observe(expected, invalid, [{ ...execution, outcome: 'failed' }]),
     { deliveries: 0, executed: true });
+});
+
+test('blank scheduled coordinates cannot establish delivery or execution', () => {
+  for (const key of Object.keys(expected)) {
+    for (const value of ['', ' ', '\t\n', undefined, null, 17, Object('wrapped')]) {
+      const target = { ...expected, [key]: value };
+      assert.deepEqual(observe(target, [{ ...notice, ...target }], [{ ...execution, ...target }]),
+        { deliveries: 0, executed: false }, key);
+    }
+
+    // Whitespace matters for identity, even though whitespace alone is invalid.
+    const target = { ...expected, [key]: ` ${expected[key]} ` };
+    assert.deepEqual(observe(target, [notice], [execution]),
+      { deliveries: 0, executed: false }, key);
+    assert.deepEqual(observe(target, [{ ...notice, ...target }], []),
+      { deliveries: 1, executed: false }, key);
+    assert.deepEqual(observe(target, [], [{ ...execution, ...target }]),
+      { deliveries: 0, executed: true }, key);
+  }
 });
