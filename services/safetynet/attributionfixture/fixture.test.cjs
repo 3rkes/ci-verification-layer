@@ -44,3 +44,63 @@ test('every identity dimension distinguishes occurrences and scopes updates', ()
   assert.deepEqual(fixture.observedMisses, [
     { ...miss, attribution: { status: 'attributed', commit_sha: a } }, ...records.slice(1)]);
 });
+
+test('missing or conflicting provenance cannot resolve or erase attribution', () => {
+  const fixture = new MissFixture();
+  const retry = { ...miss, test_attempt: 2, flaky_classification: 'flaky' };
+  const unique = { complete: true, candidates: [a] };
+  const ambiguous = { complete: true, candidates: [a, b] };
+  const withoutPr = { ...miss };
+  delete withoutPr.pr;
+  const withoutTime = { ...miss };
+  delete withoutTime.observed_at;
+
+  function refuses(action, error) {
+    const before = fixture.observedMisses;
+    assert.throws(action, error);
+    assert.deepEqual(fixture.observedMisses, before);
+  }
+
+  fixture.observe(retry);
+  for (const incomplete of [withoutPr, withoutTime]) {
+    refuses(() => fixture.observe(incomplete), /Conflicting/);
+  }
+  fixture.observe(miss);
+  for (const snapshot of [unique, ambiguous]) {
+    for (const invalid of [withoutPr, withoutTime, { ...miss, pr: 999 },
+      { ...miss, observed_at: '2026-11-01T10:01:00Z' }]) {
+      refuses(() => fixture.updateCandidates(invalid, snapshot), /Conflicting/);
+      refuses(() => fixture.observe(invalid), /Conflicting/);
+    }
+    refuses(() => fixture.updateCandidates({ ...miss, test_attempt: 3 }, snapshot), /Unknown/);
+    if (snapshot === unique) fixture.updateCandidates(miss, unique);
+    assert.deepEqual(fixture.observedMisses, [
+      retry, { ...miss, attribution: { status: 'attributed', commit_sha: a } },
+    ]);
+  }
+});
+
+test('interleaved retries retain annotations and order through attribution corrections', () => {
+  const fixture = new MissFixture();
+  const first = { ...miss, test_attempt: 2, flaky_classification: 'flaky' };
+  const second = { ...miss, test_attempt: 3, observed_at: '2026-11-01T10:02:00Z' };
+  fixture.observe(first);
+  fixture.observe(second);
+  const attributedA = { status: 'attributed', commit_sha: a };
+  const attributedB = { status: 'attributed', commit_sha: b };
+  for (const [record, candidates, left, right] of [
+    [second, [b], pending, attributedB],
+    [first, [a, a], attributedA, attributedB],
+    [second, [a, b], attributedA, pending],
+    [first, [b, a], pending, pending],
+    [second, [a], pending, attributedA],
+    [first, [b], attributedB, attributedA],
+  ]) {
+    fixture.updateCandidates({ ...record, flaky_classification: 'unknown' },
+      { complete: true, candidates });
+    fixture.observe(record);
+    assert.deepEqual(fixture.observedMisses, [
+      { ...first, attribution: left }, { ...second, attribution: right },
+    ]);
+  }
+});
