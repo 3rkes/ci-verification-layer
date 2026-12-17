@@ -145,21 +145,41 @@ test('invalid calendar day cannot earn a runner estimate', () => {
     ['2023-02-28T23:59:55Z', '2023-02-29T00:00:00Z'],
     ['2024-04-30T23:59:55Z', '2024-04-31T00:00:00Z']
   ]) {
-    const invalid = { ...first, started_at, ended_at };
-    for (const [records, count, coverage, runtime, cost, excluded] of [
-      [[invalid], '1 / 1', '0 / 1', 'unknown', 'unknown', 'unknown'],
-      [[invalid, leap], '2 / 2', '1 / 2', '61 s (partial subtotal)', 'USD 0.016 (partial subtotal)', '0 (0 s observed)']
-    ]) {
-      const lines = complete(records).split('\n');
-      for (const expected of [
-        'Observed job attempts / window attempts: ' + count,
-        'Observed runtime: ' + runtime,
-        'Timed / observed attempts: ' + coverage,
-        'Observed attempts with unknown duration: 1',
-        'Estimated runner cost: ' + cost,
-        'Priced / observed attempts: ' + coverage,
-        'Timed attempts excluded from estimate: ' + excluded
-      ]) assert.ok(lines.includes(expected), started_at + ' to ' + ended_at + ' expected ' + expected);
-    }
+    assertUntimed({ ...first, started_at, ended_at }, leap);
   }
 });
+
+test('zone-free endpoints stay observed but untimed', () => {
+  const control = { ...other, runner_category: 'linux',
+    started_at: '2024-02-29T00:00:00Z', ended_at: '2024-02-29T00:01:01Z' };
+  for (const endpoint of ['2024-02-29', '2024-02-29T00:00:00']) {
+    assertUntimed({ ...first, started_at: endpoint, ended_at: '2024-03-01T00:00:00Z' }, control);
+    assertUntimed({ ...first, started_at: '2024-02-28T00:00:00Z', ended_at: endpoint }, control);
+  }
+
+  const offset = { ...control, started_at: '2024-02-28T19:00:00-05:00',
+    ended_at: '2024-02-29T01:01:01+01:00' };
+  assert.equal(complete([offset]), complete([control]));
+  const zero = complete([{ ...offset, ended_at: control.started_at }]);
+  assert.match(zero, /^Observed runtime: 0 s \(total\)$/m);
+  assert.match(zero, /^Timed \/ observed attempts: 1 \/ 1$/m);
+});
+
+function assertUntimed(invalid, control) {
+  const { started_at, ended_at } = invalid;
+  for (const [records, count, coverage, runtime, cost, excluded] of [
+    [[invalid], '1 / 1', '0 / 1', 'unknown', 'unknown', 'unknown'],
+    [[invalid, control], '2 / 2', '1 / 2', '61 s (partial subtotal)', 'USD 0.016 (partial subtotal)', '0 (0 s observed)']
+  ]) {
+    const lines = complete(records).split('\n');
+    for (const expected of [
+      'Observed job attempts / window attempts: ' + count,
+      'Observed runtime: ' + runtime,
+      'Timed / observed attempts: ' + coverage,
+      'Observed attempts with unknown duration: 1',
+      'Estimated runner cost: ' + cost,
+      'Priced / observed attempts: ' + coverage,
+      'Timed attempts excluded from estimate: ' + excluded
+    ]) assert.ok(lines.includes(expected), started_at + ' to ' + ended_at + ' expected ' + expected);
+  }
+}
