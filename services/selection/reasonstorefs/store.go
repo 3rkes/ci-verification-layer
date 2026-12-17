@@ -134,6 +134,12 @@ func (s *Store) Lookup(id ev.DecisionID, test ev.TestID) (ev.Reason, error) {
 	if !bytes.Equal(sum[:], record[:sha256.Size]) || json.Unmarshal(body, &b) != nil || b.Decision != id || b.Reasons == nil {
 		return ev.Reason{}, fmt.Errorf("%w: invalid batch", ev.ErrFullSuite)
 	}
+	// Unmarshal can discard or merge fields. Require the entire batch to
+	// match the exact encoding Save writes before serving any one reason.
+	canonical, err := json.Marshal(b)
+	if err != nil || !bytes.Equal(body, canonical) {
+		return ev.Reason{}, fmt.Errorf("%w: noncanonical batch", ev.ErrFullSuite)
+	}
 	ids := make([]ev.TestID, 0, len(b.Reasons))
 	for key := range b.Reasons {
 		ids = append(ids, key)
