@@ -62,3 +62,24 @@ for (const [kind, misses] of [
     });
   });
 }
+
+test('absent or inherited terminal flags cannot confirm matching identities', () => {
+  expectWire(snapshot, id, 2, 'unknown');
+  expectWire(snapshot, Object.assign(Object.create({ terminal: true }), id), 2, 'unknown');
+});
+
+test('inherited miss lists leave the lower bound unknown even with terminal proof', () => {
+  for (const misses of [[], snapshot.misses]) {
+    expectWire(Object.assign(Object.create({ misses }), id), proof, null, 'confirmed');
+  }
+});
+
+test('null-prototype records retain explicit proof and observed lower bounds', () => {
+  const evidence = Object.assign(Object.create(null), proof);
+  const input = Object.assign(Object.create(null), id);
+  expectWire(input, evidence, null, 'confirmed');
+  input.misses = [];
+  expectWire(input, evidence, 0, 'confirmed');
+  input.misses = snapshot.misses;
+  expectWire(input, evidence, 2, 'confirmed');
+});
