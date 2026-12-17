@@ -54,3 +54,55 @@ test('unsupported and mismatched attribution leave the confirmed miss pending', 
     assert.deepEqual(store, original);
   }
 });
+
+const history = { ...occurrence, source: 'independent-history', change_sha: culprit,
+  parent_outcome: 'passed', change_outcome: 'failed' };
+const id = key(occurrence);
+
+function confirmed(observed_at) {
+  const store = { misses: {}, pending: {} };
+  confirm(store, { ...occurrence, selection: 'skipped', outcome: 'failed', observed_at });
+  return store;
+}
+
+function checkResolution(store, at, timely) {
+  const initial = structuredClone(store.misses[id]);
+  attribute(store, history, at);
+  assert.deepEqual(store.misses[id], { ...initial, culprit_sha: culprit,
+    attributed_at: at, under_24h: timely });
+  assert.deepEqual(store.pending, { [id]: initial });
+}
+
+test('only evidence strictly before the 24-hour deadline is timely across leap day', () => {
+  const start = '2024-02-29T23:59:59.123456789Z';
+  for (const [fraction, timely] of [['123456788', true], ['123456789', false], ['123456790', false]]) {
+    checkResolution(confirmed(start), '2024-03-01T23:59:59.' + fraction + 'Z', timely);
+  }
+});
+
+test('equivalent fractions preserve spelling and a one-nanosecond reversal stays unresolved', () => {
+  const store = confirmed('2026-01-01T00:00:00.10000001Z');
+  const initial = structuredClone(store);
+  attribute(store, history, '2026-01-01T00:00:00.100000009Z');
+  assert.deepEqual(store, initial);
+  checkResolution(store, '2026-01-01T00:00:00.100000010Z', true);
+  checkResolution(confirmed('2026-01-01T00:00:00.100000001Z'), '2026-01-02T00:00:00.1Z', true);
+});
+
+test('invalid clocks on either side preserve the miss and valid evidence survives restart', () => {
+  const start = '2026-02-28T00:00:00Z';
+  const end = '2026-03-03T00:00:00Z';
+  const store = confirmed(start);
+  const initial = structuredClone(store);
+  for (const invalid of ['2026-02-29T00:00:00Z', '2026-02-30T00:00:00Z',
+    '2026-03-01T24:00:00Z', '2026-03-01T00:00:00', '2026-03-01T00:00:00+00:00',
+    '2026-03-01T00:00:00.1234567890Z', ['2026-03-01T00:00:00Z']]) {
+    const badObservation = confirmed(invalid);
+    const snapshot = structuredClone(badObservation);
+    attribute(badObservation, history, end);
+    assert.deepEqual(badObservation, snapshot);
+    attribute(store, history, invalid);
+    assert.deepEqual(store, initial);
+  }
+  checkResolution(JSON.parse(JSON.stringify(store)), '2026-02-28T23:59:59.999999999Z', true);
+});
