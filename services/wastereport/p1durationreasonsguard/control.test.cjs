@@ -24,7 +24,9 @@ function syntheticReport(people = roster, byId = intervals) {
       return { label, reason: 'invalid_endpoint', seconds: null };
     }
     if (end < start) return { label, reason: 'end_before_start', seconds: null };
-    return { label, reason: 'measured', seconds: end - start };
+    const seconds = end - start;
+    if (!Number.isFinite(seconds)) return { label, reason: 'elapsed_overflow', seconds: null };
+    return { label, reason: 'measured', seconds };
   });
   return { rows, timed: rows.filter(row => row.seconds !== null).length, observed: rows.length };
 }
@@ -81,6 +83,25 @@ test('synthetic PASS: fixed labels retain reasons and 2/4 timed across map order
   for (const order of [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 3, 2]]) {
     const byId = new Map(order.map(index => entries[index]));
     acceptFour(syntheticReport(fourRows, byId));
+  }
+});
+
+test('overflow retains the observed job', () => {
+  const byId = new Map(entries);
+  byId.set(fourRows[0].id, { start: -Number.MAX_VALUE, end: Number.MAX_VALUE });
+  for (const order of [byId, new Map([...byId].reverse())]) {
+    const report = syntheticReport(fourRows, order);
+    assert.deepStrictEqual(report, {
+      rows: [
+        { label: 'A', reason: 'elapsed_overflow', seconds: null },
+        { label: 'B', reason: 'end_before_start', seconds: null },
+        { label: 'C', reason: 'measured', seconds: 0 },
+        { label: 'D', reason: 'measured', seconds: 7 }
+      ],
+      timed: 2, observed: 4
+    });
+    const serialized = JSON.stringify(report);
+    for (const { id } of fourRows) assert.ok(!serialized.includes(id));
   }
 });
 
