@@ -4,6 +4,11 @@ function serializePartial(snapshot, proof) {
   if (misses != null && !Array.isArray(misses)) {
     throw new TypeError('Invalid miss collection');
   }
+  for (let i = 0; i < (misses?.length ?? 0); i++) {
+    if (!Object.hasOwn(misses, i) || misses[i] == null) {
+      throw new TypeError('Invalid miss collection');
+    }
+  }
   const bound = ['decision', 'head', 'run', 'attempt'].every(key =>
     Object.hasOwn(snapshot ?? {}, key) && Object.hasOwn(proof ?? {}, key) &&
     proof[key] === snapshot[key]
