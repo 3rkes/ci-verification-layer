@@ -47,3 +47,18 @@ for (const key of ['decision', 'head', 'run']) {
     expectWire(snapshot, evidence, 2, 'unknown');
   });
 }
+
+const [first, last] = snapshot.misses;
+for (const [kind, misses] of [
+  ['leading hole', [, first, last]],
+  ['middle hole', [first, , last]],
+  ['trailing hole', [first, last, ,]],
+  ['null row', [first, null, last]],
+  ['undefined row', [first, undefined, last]]
+]) {
+  test('partial wire rejects ' + kind + ' without exposing evidence', () => {
+    assert.throws(() => serializePartial({ ...snapshot, misses }, proof), {
+      name: 'TypeError', message: 'Invalid miss collection'
+    });
+  });
+}
