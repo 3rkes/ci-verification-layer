@@ -102,11 +102,13 @@ func account(r *report, rows []job) error {
 			continue
 		}
 		r.Distinct++
-		if row.Status != "completed" || row.Start.IsZero() || row.End.IsZero() || row.End.Before(row.Start) {
+		if row.Status != "completed" || row.Start.IsZero() || row.End.IsZero() || row.End.Before(row.Start) ||
+			row.End.Nanosecond() != row.Start.Nanosecond() {
 			r.Unmeasured++
 			continue
 		}
-		seconds += int64(row.End.Sub(row.Start) / time.Second)
+		// Matching fractions cancel. Unix seconds avoid Duration saturation.
+		seconds += row.End.Unix() - row.Start.Unix()
 	}
 	if r.Coverage == "complete" && r.Unmeasured == 0 { r.Full = &seconds }
 	if r.Full != nil || r.Distinct > r.Unmeasured { r.Subtotal = &seconds }
