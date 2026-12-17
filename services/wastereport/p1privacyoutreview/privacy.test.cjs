@@ -89,3 +89,42 @@ for (const sink of ['text', 'json', 'diagnostic']) {
     }
   })
 }
+
+function checkJsonSink(json, expectedError) {
+  const output = { ...serialize(capture), json }
+  const check = () => inspect('json', output.json)
+  if (expectedError) assert.throws(check, { message: expectedError })
+  else assert.doesNotThrow(check)
+
+  inspect('text', output.text)
+  inspect('diagnostic', output.diagnostic)
+  assert.equal(output.text, expectedText)
+  assert.equal(output.diagnostic, '')
+}
+
+for (const [location, nested] of [
+  ['object key', id => ({ details: { [id]: true } })],
+  ['object value', id => ({ details: { label: id } })],
+  ['array element', id => ({ rows: [null, [id]] })]
+]) {
+  test('rejects literal and escaped identifiers in a nested JSON ' + location, () => {
+    for (const id of forbidden) {
+      const payload = nested(id)
+      const literal = JSON.stringify(payload)
+      const escaped = literal.replaceAll('-', '\\u002d')
+      assert.ok(!escaped.includes(id))
+      assert.deepEqual(JSON.parse(escaped), payload)
+      checkJsonSink(literal, 'identifier in json')
+      checkJsonSink(escaped, 'identifier in json')
+    }
+  })
+}
+
+test('accepts nested JSON with identifier near-matches', () => {
+  const rows = forbidden.map(id => ({ [id.slice(0, -1)]: id.slice(1) }))
+  checkJsonSink(JSON.stringify({ rows }).replaceAll('-', '\\u002d'))
+})
+
+test('reports malformed nested JSON with a fixed diagnostic', () => {
+  checkJsonSink('{"rows":[{"label":"partial"}]', 'invalid json')
+})
