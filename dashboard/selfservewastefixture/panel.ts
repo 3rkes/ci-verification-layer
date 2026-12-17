@@ -26,6 +26,13 @@ function reconcile(previous: Job, incoming: Job): Job | null {
   return merged;
 }
 
+function hasCalendarDay(timestamp: string): boolean {
+  // Round-trip the written date alone so a timezone offset cannot shift the day.
+  const day = timestamp.slice(0, 10);
+  const date = new Date(day + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
 export function panel(name: string, history: Page[]): string {
   const terminal = history[history.length - 1];
   const jobs = new Map<string, Job | null>();
@@ -47,6 +54,7 @@ export function panel(name: string, history: Page[]): string {
       continue;
     }
     if (job.status !== 'completed' || job.started_at === null || job.ended_at === null) continue;
+    if (!hasCalendarDay(job.started_at) || !hasCalendarDay(job.ended_at)) continue;
     const elapsed = (Date.parse(job.ended_at) - Date.parse(job.started_at)) / 1000;
     if (!(elapsed >= 0)) continue;
     timed++;
