@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from summary import JoinedEvidence, Miss, render
 
@@ -19,6 +20,28 @@ class GoldenSummaryTests(unittest.TestCase):
                          TITLE + "Verified: 2 misses.\n"
                          "- ledger, attempt 1, classification: flaky\n"
                          "- ledger, attempt 2 (retry), classification: unknown")
+
+    def test_invalid_attempt_with_confirmed_retries(self):
+        class Attempt(int):
+            pass
+
+        invalid = tuple(Miss("ledger", attempt)
+                        for attempt in (True, 0, -1, 1.5, None, Attempt(2)))
+        invalid += (SimpleNamespace(test="ledger", flaky_classification="unknown"),)
+        mixed = (RETRIES[0], *invalid, RETRIES[1])
+        details = ("\n- ledger, attempt 1, classification: flaky"
+                   "\n- ledger, attempt 2 (retry), classification: unknown")
+        warning = "\n7 rows with invalid attempts."
+        for complete, misses, verdict in (
+            (True, mixed, "Evidence incomplete. At least 2 known misses." + warning + details),
+            (False, mixed, "Evidence incomplete. At least 2 known misses." + warning + details),
+            (True, invalid, "Evidence incomplete. Total misses unknown." + warning),
+            (True, RETRIES, "Verified: 2 misses." + details),
+        ):
+            with self.subTest(complete=complete, misses=misses):
+                evidence = JoinedEvidence(HEAD, complete, misses, ("cart", "ledger"), ("cart",))
+                self.assertEqual(render(HEAD, evidence),
+                                 TITLE + "Would run 1 of 2 tests.\n" + verdict)
 
     def test_incomplete_lower_bound(self):
         self.assertEqual(render(HEAD, JoinedEvidence(HEAD, False, RETRIES[1:])),

@@ -60,23 +60,32 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
     if evidence.misses is None:
         lines.append("Evidence missing. Total misses unknown.")
     else:
-        count = len(evidence.misses)
+        valid = []
+        for miss in evidence.misses:
+            attempt = getattr(miss, "attempt", None)
+            if type(attempt) is int and attempt > 0:
+                valid.append(miss)
+        invalid = len(evidence.misses) - len(valid)
+        count = len(valid)
         conflicts = 0
         if omitted is not None:
-            conflicts = sum(miss.test not in omitted for miss in evidence.misses)
+            conflicts = sum(miss.test not in omitted for miss in valid)
             count -= conflicts
         unit = "miss" if count == 1 else "misses"
         if conflicts:
             rows = "1 row conflicts" if conflicts == 1 else f"{conflicts} rows conflict"
             lines.append(f"Evidence incomplete. At least {count} known {unit}. "
                          f"{rows} with the proposal.")
-        elif evidence.complete is True:
+        elif evidence.complete is True and not invalid:
             lines.append(f"Verified: {count} {unit}.")
         elif count:
             lines.append(f"Evidence incomplete. At least {count} known {unit}.")
         else:
             lines.append("Evidence incomplete. Total misses unknown.")
-        for miss in evidence.misses:
+        if invalid:
+            lines.append("1 row with an invalid attempt." if invalid == 1
+                         else f"{invalid} rows with invalid attempts.")
+        for miss in valid:
             label = " (retry)" if miss.attempt > 1 else ""
             test = miss.test.translate(_LINE_ESCAPES)
             classification = miss.flaky_classification.translate(_LINE_ESCAPES)
