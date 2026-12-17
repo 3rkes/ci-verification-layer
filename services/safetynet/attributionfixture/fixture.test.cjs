@@ -181,3 +181,37 @@ for (const [name, snapshot] of [
     ]);
   });
 }
+
+test('serialized identity aliases cannot update a stored miss', () => {
+  const fixture = new MissFixture();
+  const first = { ...miss, test_attempt: 2, flaky_classification: 'flaky' };
+  const second = { ...miss, test_attempt: 3 };
+  let calls = 0;
+  const forged = [
+    { ...first, test_id: { toJSON() { calls++; return first.test_id; } } },
+    { ...first, get runner() { calls++; return first.runner; } },
+    { ...second, get test_attempt() { calls++; return second.test_attempt; } },
+    Object.assign(Object.create(first), { pr: first.pr, observed_at: first.observed_at }),
+    ...[0, -1, 1.5, '2', Number.MAX_SAFE_INTEGER + 1].map(test_attempt => ({ ...first, test_attempt })),
+  ];
+  for (const record of forged) {
+    assert.throws(() => fixture.observe(record), /Invalid miss identity/);
+    assert.deepEqual(fixture.observedMisses, []);
+  }
+
+  fixture.observe(first);
+  fixture.observe(second);
+  fixture.updateCandidates(first, { complete: true, candidates: [a] });
+  const attributedA = { status: 'attributed', commit_sha: a };
+  const correction = { complete: true, candidates: [b] };
+  for (const record of forged) {
+    assert.throws(() => fixture.observe(record), /Invalid miss identity/);
+    assert.throws(() => fixture.updateCandidates(record, correction), /Invalid miss identity/);
+    assert.deepEqual(fixture.observedMisses, [{ ...first, attribution: attributedA }, second]);
+  }
+  assert.equal(calls, 0);
+  fixture.updateCandidates(first, correction);
+  assert.deepEqual(fixture.observedMisses, [
+    { ...first, attribution: { status: 'attributed', commit_sha: b } }, second,
+  ]);
+});
