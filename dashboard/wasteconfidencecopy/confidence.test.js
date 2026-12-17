@@ -18,6 +18,20 @@ for (const [id, name, fixture] of cases) {
   });
 }
 
+for (const [name, proof] of [
+  ['string "false"', { durationsRun: 'false' }],
+  ['string "true"', { durationsRun: 'true' }],
+  ['null', { durationsRun: null }],
+  ['missing', {}],
+  ['numeric', { durationsRun: 1 }],
+  ['object', { durationsRun: {} }],
+]) {
+  test(`${name} duration proof keeps measured and full totals unknown for a zero-minute job`, () => {
+    const snapshot = new URL('./snapshots/not-run.txt', import.meta.url);
+    assert.equal(renderStatus({ membership: 'complete', jobs: [0], ...proof }), readFileSync(snapshot, 'utf8'));
+  });
+}
+
 const durationCases = [
   ['complete history reports the largest finite total', 'complete', [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2], [
     'Jobs with measured duration: 2 of 2.',
