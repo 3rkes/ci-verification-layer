@@ -12,8 +12,8 @@ Use [trust.json](../plugins/fixture-contract/trust.json) before reading any
 rows. Pin repo `example/widgets`, checkout `head_sha`
 `1111111111111111111111111111111111111111`, PR 17, inventory `inventory-7`,
 decision `decision-7`, run `run-11`, run attempt `attempt-1` and the exact
-runner in each row below. This synthetic checkout identifies the fixture
-tree. No separate Git tree digest is supplied. Require independent checkout
+runner in each row below. The synthetic SHA binds fixture records only.
+It identifies no verified source tree or independent path oracle. Require independent checkout
 verification for native evidence. Keep coordinator metadata outside
 [test-events.v1](../api/test-events.v1.schema.json).
 
@@ -21,8 +21,12 @@ verification for native evidence. Keep coordinator metadata outside
 - B = `civ_22222222222222222222222222222222` (skipped by decision).
 - The common terminal ledger requires A1 passed, B1 passed, B2 failed.
   Numbers denote `test_attempt` within the same run attempt. B2 remains
-  a confirmed failure even though B1 passed. The Go repeat control below
-  has a separate ledger.
+  a confirmed failure even though B1 passed.
+
+Keep the two Go scenarios isolated. Both reuse `inventory-7` and the same
+Go run binding, but the repeat control drops A and reverses B's outcomes.
+Never combine their rosters, ledgers or events. Check each against its own
+expectations in a separate test invocation.
 
 [contract_test.go](../plugins/fixture-contract/contract_test.go) supplies
 `rows` and `TestMissingFailedRetryByRunner`. Each subtest changes the
@@ -44,6 +48,11 @@ targets only. No local installation or native run was verified here.
 | `pytest` | Common baseline plus [TestCoverageStaysWithExactAttempt](../plugins/fixture-contract/attempt_coverage_test.go) with synthetic paths detailed below. [classify.py](../plugins/fixtures/pytest-xfail/classify.py) and [test_classify.py](../plugins/fixtures/pytest-xfail/test_classify.py) cover phase reports. | Missing native export. The [manifest](../plugins/fixtures/pytest-xfail/pyproject.toml) declares optional pytest >=7. Phase classification supplies no paths. | Reuse the existing synthetic join as a positive control. Require independent per-attempt measurement through setup, call and teardown before #13 acceptance. |
 
 ## Handoff boundary
+
+`attempt_coverage_test.go` hard-codes both the synthetic pytest path
+inputs and the expected join results. These strings test attribution only.
+They provide no independent path oracle, native source tree, producer
+export or actual coverage measurement.
 
 In the pytest positive control expect A1 `["src/selected.py"]`, B1 `[]`
 (measured empty), B2 `["src/retry.py","src/shared.py"]`. In
