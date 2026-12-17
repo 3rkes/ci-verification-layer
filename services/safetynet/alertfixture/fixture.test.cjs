@@ -59,3 +59,20 @@ test('retries retain first occurrence order and only skipped failures contribute
     { kind: 'missing_night', night: '2026-01-02', evidence: 'overdue', misses: null },
   ]);
 });
+
+test('malformed culprit identities retain confirmed misses with pending attribution', () => {
+  const invalid = [
+    '', '   ', first.slice(0, 7), first.slice(1), first + 'b', first + '\n',
+    'g'.repeat(40), '0'.repeat(40), 123, false, [first], { sha: first },
+  ];
+  assert.deepEqual(alerts(invalid.map((value, i) => failure(value, i + 1))),
+    invalid.map((_, i) => miss(i + 1, null)));
+});
+
+test('malformed evidence keeps only its occurrence pending in either order', () => {
+  for (const evidence of [['', first, first], [first, first, '']]) {
+    assert.deepEqual(alerts([
+      ...evidence.map(value => failure(value)), failure(second, 2), failure(null, 3),
+    ]), [miss(1, null), miss(2, second), miss(3, null)]);
+  }
+});
