@@ -89,3 +89,45 @@ test('only eligible starts affect identity and deadline across attempts', () => 
   assert.deepEqual(recordWindow(target, [...receipts, tick], end),
     { status: 'ambiguous', attempts: ['A', 'B'], missedDeadline: false });
 });
+
+function deliveryOrders(first, second) {
+  return [[first, second], [second, first],
+    [first, second, { ...first }], [second, first, { ...second }]];
+}
+
+test('two late attempts keep the missed deadline when attribution becomes ambiguous', () => {
+  const first = { ...tick, attempt: 'B', received: end };
+  const second = { ...tick, received: end + 1 };
+  for (const receipts of deliveryOrders(first, second)) {
+    assert.deepEqual(recordWindow(target, receipts, end - 1),
+      { status: 'pending', attempts: [], missedDeadline: false });
+    assert.deepEqual(recordWindow(target, receipts, end),
+      { status: 'late', attempts: ['B'], missedDeadline: true });
+    assert.deepEqual(recordWindow(target, receipts, end + 1),
+      { status: 'ambiguous', attempts: ['A', 'B'], missedDeadline: true });
+  }
+});
+
+test('a timely attempt meets the deadline even when another arrives exactly at end', () => {
+  const timely = { ...tick, attempt: 'B', received: end - 1 };
+  const late = { ...tick, received: end };
+  for (const receipts of deliveryOrders(timely, late)) {
+    assert.deepEqual(recordWindow(target, receipts, end - 1),
+      { status: 'on-time', attempts: ['B'], missedDeadline: false });
+    assert.deepEqual(recordWindow(target, receipts, end),
+      { status: 'ambiguous', attempts: ['A', 'B'], missedDeadline: false });
+  }
+});
+
+test('conflicting starts for one attempt stay ambiguous across the deadline', () => {
+  const conflict = { ...tick, started: end - 1, received: end - 1 };
+  const adjacent = { ...tick, attempt: 'B', started: end, received: end };
+  for (const receipts of deliveryOrders(tick, conflict)) {
+    assert.deepEqual(recordWindow(target, receipts, end - 2),
+      { status: 'on-time', attempts: ['A'], missedDeadline: false });
+    for (const asOf of [end - 1, end]) {
+      assert.deepEqual(recordWindow(target, [...receipts, adjacent], asOf),
+        { status: 'ambiguous', attempts: ['A'], missedDeadline: false });
+    }
+  }
+});
