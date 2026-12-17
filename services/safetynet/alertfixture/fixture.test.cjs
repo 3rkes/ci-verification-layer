@@ -147,3 +147,23 @@ test('malformed occurrence rows cannot suppress neighboring confirmed alerts', (
     { kind: 'missing_night', night: '2026-01-02', evidence: 'overdue', misses: null },
   ]);
 });
+
+test('malformed overdue dates cannot suppress valid nights or retry alerts', () => {
+  const invalid = [
+    [], {}, null, 20260102, '2026-02-29', '2026-02-29', '2026-04-31',
+    '2026-01-02T00:00:00Z', '20260102', '2026-W01-5', '2026-1-2', '2026-01-02\n',
+  ];
+  const dates = ['2026-01-02', '2024-02-29', '2026-01-01'];
+  const valid = [dates[0], dates[1], dates[0], dates[2], dates[1]];
+  const missing = dates.map(night => ({
+    kind: 'missing_night', night, evidence: 'overdue', misses: null,
+  }));
+  const rejected = Array(12).fill({ kind: 'rejected_row', reason: 'invalid_night' });
+  const attempts = [failure(null), failure(first, 2)];
+  assert.deepEqual(alerts(attempts, [...invalid, ...valid]), [
+    miss(1, null), miss(2, first), ...rejected, ...missing,
+  ]);
+  assert.deepEqual(alerts(attempts, [...valid, ...invalid]), [
+    miss(1, null), miss(2, first), ...missing, ...rejected,
+  ]);
+});

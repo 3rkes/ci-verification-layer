@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import date
 
 TESTED = "a" * 40
 CULPRIT = "b" * 40
@@ -12,6 +13,15 @@ def valid_sha(value):
     return (isinstance(value, str)
             and re.fullmatch(r"[0-9a-f]{40}", value)
             and value != "0" * 40)
+
+
+def valid_night(value):
+    if not isinstance(value, str):
+        return False
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
 
 
 def payloads(attempts, overdue_nights):
@@ -48,7 +58,15 @@ def payloads(attempts, overdue_nights):
                    tested_sha=tested, test=test, attribution=(
                        "pending" if culprit is None else "resolved"),
                    culprit_sha=culprit)
-    for night in dict.fromkeys(overdue_nights):
+
+    seen = set()
+    for night in overdue_nights:
+        if not valid_night(night):
+            yield dict(kind="rejected_row", reason="invalid_night")
+            continue
+        if night in seen:
+            continue
+        seen.add(night)
         yield dict(kind="missing_night", night=night, evidence="overdue",
                    misses=None)
 
