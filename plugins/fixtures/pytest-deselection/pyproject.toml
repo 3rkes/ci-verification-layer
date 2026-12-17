@@ -1,0 +1,9 @@
+[project]
+name = "pytest-deselection-fixture"
+version = "0.1.0"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+py-modules = ["observe"]
