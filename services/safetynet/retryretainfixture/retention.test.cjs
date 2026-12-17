@@ -44,7 +44,8 @@ function reconcile(events, updates = []) {
     const miss = misses.find(row => row.attempt === update.attempt);
     if (!miss || disputed.has(miss)) continue;
     if (typeof update.culprit !== 'string' || !update.culprit.trim() ||
-        typeof update.attributedAt !== 'string' || !update.attributedAt.trim()) {
+        typeof update.attributedAt !== 'string' || !update.attributedAt.trim() ||
+        Date.parse(update.attributedAt) < Date.parse(miss.observedAt)) {
       incomplete = true;
       continue;
     }
@@ -261,4 +262,25 @@ test('partial late annotations never publish half a resolution', () => {
       }
     }
   }
+});
+
+test('a backdated annotation cannot resolve or dispute a retry', () => {
+  const failedRetry = { ...retry, outcome: 'errored' };
+  const history = [failure, failedRetry];
+  const sibling = { ...failure, ...attribution };
+  const early = { attempt: 2, culprit: 'early-change', attributedAt: '2026-01-02T00:01:59Z' };
+  const late = { ...attribution, attempt: 2, culprit: 'retry-change' };
+  const equal = { ...late, attributedAt: failedRetry.observedAt };
+
+  assert.deepEqual(reconcile(history, [attribution, early]), {
+    history, misses: [sibling, { ...failedRetry, culprit: null, attributedAt: null }], incomplete: true
+  });
+  for (const updates of [[early, attribution, late], [late, attribution, early]]) {
+    assert.deepEqual(reconcile(history, updates), {
+      history, misses: [sibling, { ...failedRetry, ...late }], incomplete: true
+    });
+  }
+  assert.deepEqual(reconcile(history, [attribution, equal]), {
+    history, misses: [sibling, { ...failedRetry, ...equal }], incomplete: false
+  });
 });
