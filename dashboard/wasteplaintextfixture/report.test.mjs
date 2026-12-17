@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-function run(name) {
+function run(name, cwd = new URL('.', import.meta.url)) {
   return spawnSync(process.execPath, ['--experimental-strip-types', 'report.ts', name], {
-    cwd: new URL('.', import.meta.url)
+    cwd
   });
 }
 
@@ -69,3 +71,53 @@ test('complete history sums changes and retries and lists each flaky test once i
   assert.match(text, /^Observed flaky tests: test_cache, test_clock, test_queue$/m);
   assert.doesNotMatch(text, /partial|incomplete|verified zero|no observed changes|none recorded/i);
 });
+
+function isolatedReport(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'waste-plaintext-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const file of ['report.ts', 'package.json']) {
+    copyFileSync(new URL(file, import.meta.url), join(cwd, file));
+  }
+  const { complete } = JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8'));
+  return (name, counts) => {
+    const days = counts.map(([changesWithAgentSignal, changes], index) => ({
+      ...complete.days[index], changesWithAgentSignal, changes
+    }));
+    if (name === 'partial') days[2] = null;
+    writeFileSync(join(cwd, 'cases.json'), JSON.stringify({ [name]: { days } }));
+    return run(name, cwd);
+  };
+}
+
+test('daily agent overcount cannot hide in a valid aggregate', t => {
+  const report = isolatedReport(t);
+  for (const name of ['complete', 'partial']) {
+    const result = report(name, [[2, 1], [0, 2], [0, 0]]);
+    assert.equal(result.stdout.length, 0, result.stdout.toString());
+    assert.equal(result.status, 1);
+    assert.match(result.stderr.toString(), /Invalid daily agent counts/);
+  }
+});
+
+for (const name of ['complete', 'partial']) {
+  test(name + ' rejects invalid daily agent counts', t => {
+    const report = isolatedReport(t);
+    const unsafe = Number.MAX_SAFE_INTEGER + 1;
+    for (const pair of [[-1, 1], [0, -1], [0.5, 1], [0, 1.5], [0, unsafe], [unsafe, unsafe], [1, 0]]) {
+      const result = report(name, [[0, 0], pair, [0, 0]]);
+      assert.equal(result.stdout.length, 0, JSON.stringify(pair));
+      assert.equal(result.status, 1);
+      assert.match(result.stderr.toString(), /Invalid daily agent counts/);
+    }
+  });
+
+  test(name + ' accepts zero changes and signals equal to changes', t => {
+    const report = isolatedReport(t);
+    for (const [count, expected] of [[0, 'N/A (no observed changes)'], [2, '2/2 changes']]) {
+      const result = report(name, [[0, 0], [count, count], [0, 0]]);
+      assert.equal(result.status, 0, result.stderr.toString());
+      const suffix = name === 'partial' ? ' (partial, 2/3 days observed)' : '';
+      assert.ok(result.stdout.toString().includes('Changes with a recorded agent signal: ' + expected + suffix + '\n'));
+    }
+  });
+}

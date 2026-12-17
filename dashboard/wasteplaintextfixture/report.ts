@@ -8,6 +8,13 @@ function render({ days }: Scenario): string {
   // Each of the three positions represents one UTC day. Null means unobserved.
   if (days.length !== 3) throw new Error('Expected three daily observations');
   const observed = days.filter((day): day is Day => day !== null);
+  for (const { changes, changesWithAgentSignal } of observed) {
+    if (!Number.isSafeInteger(changes) || changes < 0 ||
+        !Number.isSafeInteger(changesWithAgentSignal) || changesWithAgentSignal < 0 ||
+        changesWithAgentSignal > changes) {
+      throw new Error('Invalid daily agent counts');
+    }
+  }
   const coverage = observed.length + '/3 days observed';
   const complete = observed.length === days.length;
   const sum = (key: Exclude<keyof Day, 'flakyTests'>) =>
