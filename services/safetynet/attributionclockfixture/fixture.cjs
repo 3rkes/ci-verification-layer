@@ -18,15 +18,29 @@ function confirm(store, result) {
   store.pending[id] = { ...row };
 }
 
+function instantNs(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(value);
+  if (!match) return null;
+  const [, second, fraction = ''] = match;
+  // Round-trip whole seconds to reject normalized dates and keep fractions out of Date.
+  const iso = second + '.000Z';
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime()) || date.toISOString() !== iso) return null;
+  return BigInt(date.getTime()) * 1_000_000n + BigInt(fraction.padEnd(9, '0'));
+}
+
 function attribute(store, evidence, at) {
   const row = store.misses[key(evidence)];
   if (!row || row.attributed_at || evidence.source !== 'independent-history'
       || evidence.parent_outcome !== 'passed' || evidence.change_outcome !== 'failed'
       || !/^[a-f0-9]{40}$/.test(evidence.change_sha)) return;
-  const elapsed = Date.parse(at) - Date.parse(row.observed_at);
-  if (!(elapsed >= 0)) return;
+  const start = instantNs(row.observed_at);
+  const end = instantNs(at);
+  if (start === null || end === null || end < start) return;
+  const elapsed = end - start;
   Object.assign(row, {
-    culprit_sha: evidence.change_sha, attributed_at: at, under_24h: elapsed < 86400000
+    culprit_sha: evidence.change_sha, attributed_at: at, under_24h: elapsed < 86_400_000_000_000n
   });
 }
 
