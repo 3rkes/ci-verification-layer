@@ -73,7 +73,7 @@ class Handoff:
         return json.loads(row[0]) if row else None
 
     def deliver(self, key, receive):
-        """Offer one pending occurrence. Consumer exceptions leave it retryable."""
+        """Callbacks may overlap. Only the delivery that acknowledges the row succeeds."""
         with self._transaction() as db:
             row = db.execute("""SELECT record FROM occurrences
                                 WHERE occurrence_key = ? AND acknowledged = 0""",
@@ -81,6 +81,8 @@ class Handoff:
         if row is None or receive(key, json.loads(row[0])) != key:
             return False
         with self._transaction() as db:
-            db.execute("UPDATE occurrences SET acknowledged = 1 WHERE occurrence_key = ?",
-                       (key,))
-        return True
+            updated = db.execute(
+                """UPDATE occurrences SET acknowledged = 1
+                   WHERE occurrence_key = ? AND acknowledged = 0""",
+                (key,))
+            return updated.rowcount == 1
