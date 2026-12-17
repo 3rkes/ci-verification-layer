@@ -57,3 +57,49 @@ for (const [name, proof] of [
     assert.equal(result.totalMinutes, null)
   })
 }
+
+function* permutations(rows) {
+  if (!rows.length) yield []
+  for (const [index, row] of rows.entries()) {
+    for (const rest of permutations(rows.filter((_, i) => i !== index))) {
+      yield [row, ...rest]
+    }
+  }
+}
+
+for (const [name, proof, expectedGroups] of [
+  ['valid', { scope: 's01', workflows: ['w01', 'w02', 'w03'] }, 3],
+  ['reordered', { scope: 's01', workflows: ['w03', 'w01', 'w02'] }, 3],
+  ['inconsistent', { scope: 's01', workflows: ['w02', 'w01', 'w02'] }, null]
+]) {
+  for (const [scenario, extra, first, second, observedGroups, lines] of [
+    ['foreign lookalikes preserve both observations', [], 7, 0, 2,
+      ['w01 | observed | minutes 7', 'w02 | observed | minutes 0']],
+    ['disputed positive preserves measured zero', [{ ...positive, minutes: 0 }], null, 0, 1,
+      ['w01 | unresolved | minutes unknown', 'w02 | observed | minutes 0']],
+    ['disputed zero preserves measured positive', [{ ...known, minutes: 7 }], 7, null, 1,
+      ['w01 | observed | minutes 7', 'w02 | unresolved | minutes unknown']]
+  ]) {
+    test(name + ' roster in every claim order: ' + scenario, () => {
+      const claims = [
+        positive, known, ...extra,
+        { ...positive, scope: 's02' }, { ...known, scope: 's02' }
+      ]
+      for (const rows of permutations(claims)) {
+        const result = report(proof, rows)
+        assert.deepEqual(result, {
+          scope: 's01', expectedGroups, observedGroups, status: 'partial', totalMinutes: null,
+          groups: [
+            { workflow: 'w01', minutes: first, status: first === null ? 'unresolved' : 'observed' },
+            { workflow: 'w02', minutes: second, status: second === null ? 'unresolved' : 'observed' },
+            { workflow: 'w03', minutes: null, status: 'unresolved' }
+          ]
+        }, JSON.stringify(rows))
+        assert.equal(render(result), [
+          `Scope s01 | partial | expected groups ${expectedGroups ?? 'unknown'} | observed groups ${observedGroups}`,
+          ...lines, 'w03 | unresolved | minutes unknown', 'Total minutes unknown'
+        ].join('\n'), JSON.stringify(rows))
+      }
+    })
+  }
+}
