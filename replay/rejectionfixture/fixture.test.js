@@ -38,3 +38,37 @@ for (const [gate, change] of [
     assert.deepEqual(report.rows.map(r => r.failed), [[], [gate], [gate]]);
   });
 }
+
+test('malformed observations stay bounded in either cohort order', () => {
+  const both = ['independent-inventory', 'original-retry-proof'];
+  const retry = ['original-retry-proof'];
+  const raw = 'synthetic-untrusted-value';
+  const [first, second] = candidate(2).observations;
+  for (const [observations, failed] of [
+    [undefined, both], [null, both], [[], both], [raw, both], [{ raw }, both],
+    [[first, second, null], both], [[first, second, raw], both],
+    [[first, second, []], both], [[first, second, { raw }], both],
+    [[first, { ...second, raw }], both],
+    [[first, , second], both], [[first, { ...second, test: raw }], both],
+    [[first, { ...second, attempt: raw }], retry],
+    [[first, { ...second, outcome: raw }], retry],
+    [[first, { ...second, duration: raw }], retry]
+  ]) {
+    const rejected = candidate(2);
+    if (observations === undefined) delete rejected.observations;
+    else rejected.observations = observations;
+    const valid = candidate(1);
+    for (const cohort of [[valid, rejected], [rejected, valid]]) {
+      const before = structuredClone(cohort);
+      const report = summarize(cohort);
+      assert.deepEqual(cohort, before);
+      assert.deepEqual(report, {
+        screenedPRs: 2, eligiblePRs: 1,
+        rows: before.map(row => row.provenance.pr === 1
+          ? { ...row, failed: [] }
+          : { ...row, observations: [], failed })
+      });
+      assert.ok(!JSON.stringify(report).includes(raw));
+    }
+  }
+});
