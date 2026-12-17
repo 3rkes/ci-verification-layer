@@ -39,6 +39,7 @@ func joinCoverage(native coverageTrace, deliveries []coverageDelivery) coverageT
 			paths = d.paths
 		}
 		if paths != nil {
+			paths = slices.Clone(paths)
 			native.events[i].Coverage = &paths
 		}
 	}
@@ -95,4 +96,41 @@ func TestConflictingCoverageRemainsUnavailable(t *testing.T) {
 	second := measurement(b, 2, []string{"src/second.py"})
 	checkCoverageTrace(t, append(siblingMeasurements(), first, second), nil)
 	checkCoverageTrace(t, append(siblingMeasurements(), second, first), nil)
+}
+
+func TestCoverageSnapshotSurvivesBufferReuse(t *testing.T) {
+	selected := []string{"src/selected.py"}
+	retry := []string{"src/retry.py", "src/shared.py"}
+	native := coverageTrace{rows(), 1}
+	got := joinCoverage(native, []coverageDelivery{
+		measurement(a, 1, selected),
+		measurement(b, 1, []string{}),
+		measurement(b, 2, retry),
+	})
+
+	want := rows()
+	want[0].Coverage = &[]string{"src/selected.py"}
+	want[1].Coverage = &[]string{}
+	want[2].Coverage = &[]string{"src/retry.py", "src/shared.py"}
+	expected, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	selected[0] = "src/next.py"
+	retry[0], retry[1] = "src/other.py", "src/later.py"
+	actual, err := json.Marshal(got.events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.exit != 1 || string(actual) != string(expected) {
+		t.Fatalf("exit %d, rows %s; want exit 1, rows %s", got.exit, actual, expected)
+	}
+	check(t, reconcile(trust(t), job(), collected(), got.events), true, key{b, 2})
+
+	(*got.events[0].Coverage)[0] = "src/edited.py"
+	if selected[0] != "src/next.py" || !reflect.DeepEqual(native.events, rows()) ||
+		!reflect.DeepEqual(got.events[1:], want[1:]) {
+		t.Fatal("editing selected coverage changed the producer buffer, native rows or sibling attempts")
+	}
 }
