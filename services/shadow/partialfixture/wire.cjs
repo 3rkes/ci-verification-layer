@@ -1,6 +1,6 @@
 // Local stand-ins. Each observed row is one distinct, already joined miss.
 function serializePartial(snapshot, proof) {
-  const misses = snapshot?.misses;
+  const misses = Object.hasOwn(snapshot ?? {}, 'misses') ? snapshot.misses : null;
   if (misses != null && !Array.isArray(misses)) {
     throw new TypeError('Invalid miss collection');
   }
@@ -13,7 +13,7 @@ function serializePartial(snapshot, proof) {
     Object.hasOwn(snapshot ?? {}, key) && Object.hasOwn(proof ?? {}, key) &&
     proof[key] === snapshot[key]
   );
-  const validIdentity = ['decision', 'head', 'run'].every(key =>
+  const validIdentity = bound && ['decision', 'head', 'run'].every(key =>
     typeof snapshot?.[key] === 'string' && snapshot[key].trim().length > 0
   ) && Number.isSafeInteger(snapshot?.attempt) && snapshot.attempt > 0;
 
@@ -21,7 +21,8 @@ function serializePartial(snapshot, proof) {
     comparisonComplete: false,
     observedMissesLowerBound: misses?.length ?? null,
     totalMisses: null,
-    terminal: bound && validIdentity && proof.terminal === true ? 'confirmed' : 'unknown'
+    terminal: validIdentity && Object.hasOwn(proof, 'terminal') && proof.terminal === true
+      ? 'confirmed' : 'unknown'
   });
 }
 
