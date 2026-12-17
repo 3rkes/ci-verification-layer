@@ -249,7 +249,11 @@ func parseNotification(body []byte, event string) (notification, bool) {
 		if event != n.Kind || root["number"] != nil {
 			return notification{}, false
 		}
-		obj, ok := fields(run, "id", "run_attempt", "head_sha", "status", "repository")
+		names := []string{"id", "run_attempt", "head_sha", "status", "repository"}
+		if n.Action == "completed" {
+			names = append(names, "head_commit")
+		}
+		obj, ok := fields(run, names...)
 		if !ok {
 			return notification{}, false
 		}
@@ -265,6 +269,13 @@ func parseNotification(body []byte, event string) (notification, bool) {
 			return notification{}, false
 		}
 		n.Revision = stringValue(obj["head_sha"])
+		// Optional commit metadata can only corroborate the authoritative head.
+		if raw, present := obj["head_commit"]; present {
+			commit, ok := fields(raw, "id")
+			if !ok || stringValue(commit["id"]) != n.Revision {
+				return notification{}, false
+			}
+		}
 	}
 	return n, commitSHA.MatchString(n.Revision) && n.Revision != "0000000000000000000000000000000000000000"
 }
