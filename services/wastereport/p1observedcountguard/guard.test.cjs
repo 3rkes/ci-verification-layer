@@ -69,7 +69,9 @@ function checkViews(olderParentsCovered, text, json, evidence = completeEvidence
     ['Timed among observed rows', 'timed_among_observed_rows', '0/2'],
     ['Priced among observed rows', 'priced_among_observed_rows', '0/2'],
   ];
-  const lines = text.trimEnd().split('\n');
+  const lines = text.split('\n');
+  assert.equal(lines.pop(), '', 'roster final newline');
+  assert.equal(lines.length, fields.length, 'roster line count');
   const { report, numbers } = parseReport(json);
   for (const [label, key, expected] of fields) {
     assert.deepEqual(lines.filter(line => line.startsWith(label + ':')),
@@ -103,6 +105,27 @@ test('synthetic partial roster rejects a numeric JSON total alone', () => {
 
 const completeText = specimen('complete', 'txt');
 const completeJSON = specimen('complete', 'json');
+
+test('roster text accounts for every line', () => {
+  for (const [covered, text, json] of [
+    [false, partialText, partialJSON],
+    [true, completeText, completeJSON],
+  ]) {
+    const lines = text.slice(0, -1).split('\n');
+    checkViews(covered, lines.reverse().join('\n') + '\n', json);
+    for (const extra of [
+      '  Full cohort total: ' + (covered ? 'unknown' : '2'),
+      'Private marker: synthetic',
+      'Observed rows: 2',
+      '',
+    ]) {
+      assert.throws(() => checkViews(covered, text + extra + '\n', json), /roster line count/);
+    }
+    const duplicate = text.replace('Observed seconds: unknown', 'Observed rows: 2');
+    assert.throws(() => checkViews(covered, duplicate, json), /Observed rows/);
+    assert.throws(() => checkViews(covered, text.slice(0, -1), json), /roster final newline/);
+  }
+});
 
 function checkPartialOnly(evidence, olderParentsCovered = true) {
   checkViews(olderParentsCovered, partialText, partialJSON, evidence);
