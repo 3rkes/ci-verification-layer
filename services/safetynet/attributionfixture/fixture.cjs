@@ -28,7 +28,7 @@ function attribution(snapshot) {
   if (!Array.isArray(candidates) || !candidates.length) return pending;
   const sha = ownValue(candidates, 0);
   if (typeof sha !== 'string' || ![40, 64].includes(sha.length) ||
-      /[^0-9a-f]/.test(sha)) return pending;
+      /[^0-9a-f]/.test(sha) || /^0+$/.test(sha)) return pending;
 
   for (let i = 1; i < candidates.length; i++) {
     if (ownValue(candidates, i) !== sha) return pending;
