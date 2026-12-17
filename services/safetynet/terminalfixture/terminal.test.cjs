@@ -12,7 +12,9 @@ const execution = { ...expected, terminal: true, testId: 'test_checkout', outcom
 function observe(target, notices, proofs) {
   const matches = record => Object.keys(expected).every(key =>
     typeof target[key] === 'string' && target[key].length > 0 && record?.[key] === target[key]);
-  const deliveries = new Set(notices.filter(matches).map(record => record.delivery));
+  const deliveries = new Set(notices.filter(record => matches(record) &&
+    record.status === 'completed' && typeof record.delivery === 'string' &&
+    record.delivery.trim().length > 0).map(record => record.delivery));
   const executed = proofs.some(record => matches(record) && record.terminal === true &&
     typeof record.testId === 'string' && record.testId.trim().length > 0 &&
     ['passed', 'failed', 'error'].includes(record.outcome));
@@ -46,4 +48,23 @@ test('incomplete, skipped and unidentified results leave execution outstanding',
   for (const patch of [{ terminal: false }, { outcome: 'skipped' }, { outcome: undefined }, { testId: '' }]) {
     assert.equal(observe(expected, [notice], [{ ...execution, ...patch }]).executed, false);
   }
+});
+
+test('only identified completed notices count as deliveries', () => {
+  const queued = { ...notice, status: 'queued' };
+  const invalid = [
+    { ...expected, status: 'completed' },
+    ...['', '  ', 17, Object('wrapped')].map(delivery => ({ ...notice, delivery })),
+    { ...notice, status: 'in_progress', delivery: 'running' },
+    { ...notice, attempt: 'other', delivery: 'unrelated' },
+    queued,
+  ];
+  const second = { ...notice, delivery: 'delivery-2' };
+  const mixed = [...invalid, notice, { ...notice }, second, { ...second }];
+  for (const notices of [mixed, [...mixed].reverse()]) {
+    assert.deepEqual(observe(expected, notices, []), { deliveries: 2, executed: false });
+  }
+  assert.deepEqual(observe(expected, invalid, []), { deliveries: 0, executed: false });
+  assert.deepEqual(observe(expected, invalid, [{ ...execution, outcome: 'failed' }]),
+    { deliveries: 0, executed: true });
 });
