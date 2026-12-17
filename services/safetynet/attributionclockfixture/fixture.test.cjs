@@ -169,3 +169,21 @@ test('only bound failures start a pending attribution clock', () => {
   assert.deepEqual(reopened, { misses: { [id]: snapshot }, pending: { [id]: snapshot } });
   checkResolution(reopened, '2026-01-02T00:00:00Z', false);
 });
+
+test('null change evidence cannot stop or reset the original deadline', () => {
+  const initial = confirmed(observed);
+  const store = JSON.parse(JSON.stringify(initial));
+  const marker = { ...history, change_sha: '0'.repeat(40) };
+  attribute(store, marker, '2026-01-01T12:00:00Z');
+  assert.deepEqual(store, initial);
+
+  confirm(store, { ...occurrence, selection: 'skipped', outcome: 'failed',
+    observed_at: '2026-01-01T18:00:00Z' });
+  assert.deepEqual(store, initial);
+
+  checkResolution(structuredClone(store), '2026-01-01T23:59:59.999999999Z', true);
+  checkResolution(store, '2026-01-02T00:00:00Z', false);
+  const resolved = structuredClone(store);
+  attribute(store, marker, '2026-01-02T01:00:00Z');
+  assert.deepEqual(store, resolved);
+});
