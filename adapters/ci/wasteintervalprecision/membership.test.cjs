@@ -42,3 +42,14 @@ for (const [reason, replacement] of [
     });
   });
 }
+
+test('unidentified observations and duplicates preserve partial roster coverage across page orders', () => {
+  const { start, precision, seconds } = rows[1];
+  const anonymous = { start, precision, seconds };
+  const page = [null, rows[0], rows[2], anonymous, { ...rows[2] }, rows[3]];
+  for (const observations of [page, [...page].reverse(), [...page.slice(3), ...page.slice(0, 3)]]) {
+    assert.deepEqual(summarize(roster, observations), {
+      inside: ['c'], outside: ['a', 'd'], unresolved: ['b'], knownSeconds: 5, rosterComplete: false,
+    });
+  }
+});
