@@ -32,7 +32,7 @@ function render({ days }: Scenario): string {
 const cases: Record<string, Scenario> = JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8'));
 const [name, ...extra] = process.argv.slice(2);
 if (!Object.hasOwn(cases, name) || extra.length) {
-  console.error('Choose one fixture: partial, partial-zero or verified-zero');
+  console.error('Choose one fixture: complete, partial, partial-zero or verified-zero');
   process.exitCode = 2;
 } else {
   process.stdout.write(render(cases[name]));

@@ -70,5 +70,41 @@
         "flakyTests": []
       }
     ]
+  },
+  "complete": {
+    "days": [
+      {
+        "ciMinutes": 10,
+        "unrelatedMinutes": 2,
+        "retryMinutes": 1,
+        "changesWithAgentSignal": 1,
+        "changes": 1,
+        "flakyTests": [
+          "test_queue"
+        ]
+      },
+      {
+        "ciMinutes": 20,
+        "unrelatedMinutes": 5,
+        "retryMinutes": 3,
+        "changesWithAgentSignal": 1,
+        "changes": 3,
+        "flakyTests": [
+          "test_clock",
+          "test_queue"
+        ]
+      },
+      {
+        "ciMinutes": 40,
+        "unrelatedMinutes": 8,
+        "retryMinutes": 5,
+        "changesWithAgentSignal": 2,
+        "changes": 6,
+        "flakyTests": [
+          "test_cache",
+          "test_clock"
+        ]
+      }
+    ]
   }
 }
