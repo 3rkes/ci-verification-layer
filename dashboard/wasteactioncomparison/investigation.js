@@ -6,10 +6,29 @@ function fixture(name) {
   return JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
 }
 
+// Once JSON syntax is valid, only strings followed by a colon are keys.
+// Consume whole strings so quoted punctuation cannot change object scope.
+function hasRepeatedFields(source) {
+  const objects = [];
+  for (const [token, key] of source.matchAll(/[{}]|("(?:[^"\\]|\\.)*")\s*:?/g)) {
+    if (token === '{') objects.push(new Set());
+    else if (token === '}') objects.pop();
+    else if (token.endsWith(':')) {
+      const fields = objects.at(-1);
+      const name = JSON.parse(key);
+      if (fields.has(name)) return true;
+      fields.add(name);
+    }
+  }
+  return false;
+}
+
 function parseReview(bytes) {
   if (!isUtf8(bytes)) return null;
   try {
-    return JSON.parse(bytes.toString('utf8'));
+    const source = bytes.toString('utf8');
+    const review = JSON.parse(source);
+    return hasRepeatedFields(source) ? null : review;
   } catch (error) {
     if (error instanceof SyntaxError) return null;
     throw error;
