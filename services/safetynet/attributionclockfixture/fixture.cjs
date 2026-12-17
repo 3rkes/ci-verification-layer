@@ -34,6 +34,7 @@ function attribute(store, evidence, at) {
   const { attempt } = evidence;
   if (!Number.isSafeInteger(attempt) || attempt < 1) return;
   const { repo, run, tested_sha, test } = evidence;
+  if (![repo, run, tested_sha, test].every(value => typeof value === 'string')) return;
   const row = store.misses[key({ repo, run, attempt, tested_sha, test })];
   if (!row || row.attributed_at || evidence.source !== 'independent-history'
       || evidence.parent_outcome !== 'passed' || evidence.change_outcome !== 'failed'
