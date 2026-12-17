@@ -107,6 +107,25 @@ func run(out io.Writer) error {
 	return runCapture(context.Background(), out, new(replay))
 }
 
+func checkTraversal(result history.Result, replayCalls int) error {
+	switch {
+	case result.Calls != replayCalls:
+		return fmt.Errorf("capture rejected: reader and replay call counts disagree")
+	case result.Calls != 4:
+		return fmt.Errorf("capture rejected: expected four reader calls")
+	case result.Complete:
+		return fmt.Errorf("capture rejected: expected an incomplete traversal")
+	}
+	switch result.Reason {
+	case string(history.InvalidInterval):
+		return nil
+	case "limited_or_denied", "budget":
+		return fmt.Errorf("capture rejected: unexpected reader reason %s", result.Reason)
+	default:
+		return fmt.Errorf("capture rejected: unexpected reader reason")
+	}
+}
+
 func runCapture(ctx context.Context, out io.Writer, f captureReplay) error {
 	begin := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	result := history.ListJobAttempts(ctx, history.Query{Repo: repo, From: begin, To: begin.AddDate(0, 0, 30)}, f, true, history.Budget{Requests: 4, Pages: 3, Elapsed: 3 * time.Second})
@@ -114,8 +133,8 @@ func runCapture(ctx context.Context, out io.Writer, f captureReplay) error {
 		return err
 	}
 	calls, deliveries := f.counts()
-	if result.Complete || result.Reason != string(history.InvalidInterval) || result.Calls != 4 || calls != result.Calls {
-		return fmt.Errorf("unexpected capture traversal")
+	if err := checkTraversal(result, calls); err != nil {
+		return err
 	}
 	c := capture{Complete: result.Complete, Reason: result.Reason, ReaderCalls: result.Calls, FakeCalls: calls, Deliveries: deliveries}
 	for _, row := range result.Records {
