@@ -43,6 +43,29 @@ class GoldenSummaryTests(unittest.TestCase):
                 self.assertEqual(render(HEAD, evidence),
                                  TITLE + "Would run 1 of 2 tests.\n" + verdict)
 
+    def test_invalid_miss_identity_preserves_known_retries(self):
+        class TestID(str):
+            pass
+
+        first, retry = Miss(" ledger ", 1, "flaky"), Miss(" ledger ", 2)
+        details = ("\n-  ledger , attempt 1, classification: flaky"
+                   "\n-  ledger , attempt 2 (retry), classification: unknown")
+        for expected, selected, prefix in (
+            (None, None, TITLE),
+            (("cart", " ledger "), ("cart",), TITLE + "Would run 1 of 2 tests.\n"),
+        ):
+            clean = JoinedEvidence(HEAD, True, (first, retry), expected, selected)
+            self.assertEqual(render(HEAD, clean), prefix + "Verified: 2 misses." + details)
+            for identity in ("", "  ", None, [], TestID(" ledger ")):
+                bad = Miss(identity, 1)
+                for misses, verdict in (
+                    ((bad,), "Evidence incomplete. Total misses unknown."),
+                    ((first, bad, retry), "Evidence incomplete. At least 2 known misses." + details),
+                ):
+                    with self.subTest(expected=expected, misses=misses):
+                        evidence = JoinedEvidence(HEAD, True, misses, expected, selected)
+                        self.assertEqual(render(HEAD, evidence), prefix + verdict)
+
     def test_incomplete_lower_bound(self):
         self.assertEqual(render(HEAD, JoinedEvidence(HEAD, False, RETRIES[1:])),
                          TITLE + "Evidence incomplete. At least 1 known miss.\n"
