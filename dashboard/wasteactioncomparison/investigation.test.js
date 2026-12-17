@@ -50,6 +50,11 @@ function verifyReview(t, review, finding) {
 const [first, second] = expected.jobs.map(({run, attempt}) => ({run, attempt}));
 const review = {id:'synthetic-review-4', finding:'equivalent', runs:[first, second]};
 
+test('incomplete optional review preserves both observed jobs in text and JSON', t => {
+  verifyReview(t, Buffer.alloc(0));
+  verifyReview(t, Buffer.from(JSON.stringify(review).slice(0, -1)));
+});
+
 test('invalid UTF-8 inside a review ID withholds the finding in text and JSON', t => {
   const bytes = Buffer.from(JSON.stringify({...review, id:'synthetic-#-4'}));
   bytes[bytes.indexOf('#')] = 0xff;
