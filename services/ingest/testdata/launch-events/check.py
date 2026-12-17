@@ -9,9 +9,38 @@ sys.path.insert(0, str(HERE.parents[3] / "api"))
 from test_contracts import IncompleteEvidence, MissComparison, example
 
 
+def decode_deliveries(raw):
+    def unique_keys(pairs):
+        event = {}
+        for key, value in pairs:
+            if key in event:
+                raise ValueError(f"duplicate event key: {key}")
+            event[key] = value
+        return event
+
+    return json.loads(raw, object_pairs_hook=unique_keys)
+
+
 class LaunchEvents(unittest.TestCase):
+    def assert_duplicate_coverage_rejected(self, fields):
+        events = decode_deliveries((HERE / "deliveries.json").read_text())
+        retry = events[3]
+        del retry["coverage"]
+        raw_retry = json.dumps(retry)[:-1] + ", " + fields + "}"
+        with self.assertRaisesRegex(ValueError, "^duplicate event key: coverage$"):
+            decode_deliveries("[" + raw_retry + "]")
+
+    def test_duplicate_coverage_populated_first(self):
+        self.assert_duplicate_coverage_rejected('"coverage": ["src/user.py"], "coverage": []')
+
+    def test_duplicate_coverage_empty_first(self):
+        self.assert_duplicate_coverage_rejected('"coverage": [], "coverage": ["src/user.py"]')
+
+    def test_duplicate_coverage_escaped(self):
+        self.assert_duplicate_coverage_rejected(r'"coverage": ["src/user.py"], "cover\u0061ge": []')
+
     def test_delivery_sequence(self):
-        events = json.loads((HERE / "deliveries.json").read_text())
+        events = decode_deliveries((HERE / "deliveries.json").read_text())
         original, redelivery, conflict, retry, rerun = events
         self.assertEqual(redelivery, original)
         self.assertNotIn("coverage", original)
