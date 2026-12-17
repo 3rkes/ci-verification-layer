@@ -103,3 +103,40 @@ for (const [name, proof, expectedGroups] of [
     })
   }
 }
+
+test('complete roster evidence leaves only the disputed workflow unresolved', () => {
+  // The fixture keeps evidence private. Extend only a fresh module instance.
+  const filename = require.resolve('./report.cjs')
+  const source = require('node:fs').readFileSync(filename, 'utf8')
+  const initialize = require('node:vm').compileFunction(
+    source + '\nevidence.push(thirdObservation)',
+    ['module', 'require', 'thirdObservation'], { filename }
+  )
+  const fixture = { exports: {} }
+  initialize(fixture, require, { scope: 's01', workflow: 'w03', minutes: 11 })
+
+  const proof = { scope: 's01', workflows: ['w01', 'w02', 'w03'] }
+  const claims = [
+    positive, { ...positive, minutes: 0 }, known,
+    { scope: 's01', workflow: 'w03', minutes: 11 },
+    { ...known, scope: 's02' }
+  ]
+  for (const rows of permutations(claims)) {
+    const result = fixture.exports.report(proof, rows)
+    assert.deepEqual(result, {
+      scope: 's01', expectedGroups: 3, observedGroups: 2, status: 'partial', totalMinutes: null,
+      groups: [
+        { workflow: 'w01', minutes: null, status: 'unresolved' },
+        { workflow: 'w02', minutes: 0, status: 'observed' },
+        { workflow: 'w03', minutes: 11, status: 'observed' }
+      ]
+    }, JSON.stringify(rows))
+    assert.equal(render(result), [
+      'Scope s01 | partial | expected groups 3 | observed groups 2',
+      'w01 | unresolved | minutes unknown',
+      'w02 | observed | minutes 0',
+      'w03 | observed | minutes 11',
+      'Total minutes unknown'
+    ].join('\n'), JSON.stringify(rows))
+  }
+})
