@@ -138,3 +138,34 @@ test('aliased occurrence cannot stop the original miss clock', () => {
     }
   }
 });
+
+test('only bound failures start a pending attribution clock', () => {
+  const store = { misses: {}, pending: {} };
+  const failure = { ...occurrence, selection: 'skipped', outcome: 'failed', observed_at: observed };
+  const invalid = [];
+  for (const field of ['repo', 'run', 'test', 'tested_sha', 'attempt']) {
+    const missing = { ...failure };
+    delete missing[field];
+    invalid.push(missing);
+    const values = field === 'attempt' ? [0, -1, 1.5, '1', Number.MAX_SAFE_INTEGER + 1] : ['', ' \t', null];
+    for (const value of values) invalid.push({ ...failure, [field]: value });
+  }
+  for (const row of invalid) {
+    confirm(store, row);
+    assert.deepEqual(store, { misses: {}, pending: {} });
+
+    // Even a matching entry from an older store cannot bind invalid evidence.
+    const legacy = { misses: { [key(row)]: { ...row } }, pending: {} };
+    const original = structuredClone(legacy);
+    attribute(legacy, { ...row, source: history.source, change_sha: culprit,
+      parent_outcome: 'passed', change_outcome: 'failed' }, '2026-01-01T12:00:00Z');
+    assert.deepEqual(legacy, original);
+  }
+
+  confirm(store, failure);
+  confirm(store, { ...failure, observed_at: '2026-01-01T12:00:00Z' });
+  const reopened = JSON.parse(JSON.stringify(store));
+  const snapshot = { ...failure, culprit_sha: null, attributed_at: null, under_24h: null };
+  assert.deepEqual(reopened, { misses: { [id]: snapshot }, pending: { [id]: snapshot } });
+  checkResolution(reopened, '2026-01-02T00:00:00Z', false);
+});

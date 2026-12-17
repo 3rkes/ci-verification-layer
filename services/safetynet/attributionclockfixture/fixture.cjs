@@ -9,10 +9,16 @@ const key = row => JSON.stringify([
   row.repo, row.run, row.attempt, row.tested_sha, row.test
 ]);
 
+function boundKey({ repo, run, attempt, tested_sha, test }) {
+  if (!Number.isSafeInteger(attempt) || attempt < 1) return null;
+  if (![repo, run, tested_sha, test].every(value => typeof value === 'string' && value.trim() !== '')) return null;
+  return key({ repo, run, attempt, tested_sha, test });
+}
+
 function confirm(store, result) {
   if (result.selection !== 'skipped' || result.outcome !== 'failed') return;
-  const id = key(result);
-  if (store.misses[id]) return;
+  const id = boundKey(result);
+  if (id === null || store.misses[id]) return;
   const row = { ...result, culprit_sha: null, attributed_at: null, under_24h: null };
   store.misses[id] = row;
   store.pending[id] = { ...row };
@@ -31,11 +37,9 @@ function instantNs(value) {
 }
 
 function attribute(store, evidence, at) {
-  const { attempt } = evidence;
-  if (!Number.isSafeInteger(attempt) || attempt < 1) return;
-  const { repo, run, tested_sha, test } = evidence;
-  if (![repo, run, tested_sha, test].every(value => typeof value === 'string')) return;
-  const row = store.misses[key({ repo, run, attempt, tested_sha, test })];
+  const id = boundKey(evidence);
+  if (id === null) return;
+  const row = store.misses[id];
   if (!row || row.attributed_at || evidence.source !== 'independent-history'
       || evidence.parent_outcome !== 'passed' || evidence.change_outcome !== 'failed'
       || typeof evidence.change_sha !== 'string' || !/^[a-f0-9]{40}$/.test(evidence.change_sha)) return;
