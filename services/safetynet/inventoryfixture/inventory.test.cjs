@@ -1,32 +1,82 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { isDeepStrictEqual } = require('node:util');
+const { types: { isProxy } } = require('node:util');
 
 const scope = { repository: 'fixture-repo', run: 'nightly-7', revision: 'revision-a' };
 const terminal = { scope, state: 'completed' };
 const inventory = [['alpha', 1], ['alpha', 2], ['beta', 1]];
 
-function complete(snapshot, completion) {
-  if (!Array.isArray(snapshot?.rows) ||
-      !isDeepStrictEqual(snapshot.scope, scope) ||
-      !isDeepStrictEqual(completion, terminal)) {
-    return false;
+const decision = { alpha: 'skipped', beta: 'selected' };
+
+function plain(value, prototype) {
+  return value !== null && typeof value === 'object' && !isProxy(value) &&
+    Object.getPrototypeOf(value) === prototype;
+}
+
+function field(object, key) {
+  return Object.getOwnPropertyDescriptor(object, key)?.value;
+}
+
+function matchesScope(value) {
+  return plain(value, Object.prototype) && Reflect.ownKeys(value).length === 3 &&
+    Object.keys(scope).every(key => field(value, key) === scope[key]);
+}
+
+function plainArray(value) {
+  return plain(value, Array.prototype) && Array.isArray(value);
+}
+
+function compare(snapshot, completion) {
+  if (!plain(snapshot, Object.prototype) || !matchesScope(field(snapshot, 'scope'))) {
+    return { lowerBound: 0, total: null };
+  }
+  const rows = field(snapshot, 'rows');
+  if (!plainArray(rows)) return { lowerBound: 0, total: null };
+
+  // Read only own data slots. A repeated attempt invalidates proof but cannot erase a failure.
+  const outcomes = new Map();
+  let valid = rows.length === inventory.length && Reflect.ownKeys(snapshot).every(key =>
+    key === 'scope' || key === 'rows' ||
+    (key === 'completed' && typeof field(snapshot, key) === 'boolean'));
+  for (const index of Reflect.ownKeys(rows)) {
+    if (index === 'length') continue;
+    if (typeof index !== 'string' || !/^(0|[1-9]\d*)$/.test(index) || Number(index) >= rows.length) {
+      valid = false;
+      continue;
+    }
+    const row = field(rows, index);
+    if (!plainArray(row) || row.length !== 3) {
+      valid = false;
+      continue;
+    }
+    if (!Reflect.ownKeys(row).every(key => ['0', '1', '2', 'length'].includes(key) ||
+        (key === 'flaky' && typeof field(row, key) === 'boolean'))) {
+      valid = false;
+    }
+    const id = field(row, 0);
+    const attempt = field(row, 1);
+    const outcome = field(row, 2);
+    const key = inventory.find(([name, ordinal]) => name === id && ordinal === attempt);
+    if (!key || (outcome !== 'pass' && outcome !== 'fail')) {
+      valid = false;
+      continue;
+    }
+    if (outcomes.has(key)) valid = false;
+    if (outcomes.get(key) !== 'fail') outcomes.set(key, outcome);
   }
 
-  const remaining = new Set(inventory.map(key => JSON.stringify(key)));
-  for (const row of snapshot.rows) {
-    if (!Array.isArray(row) || row.length !== 3 ||
-        !Object.hasOwn(row, 0) || !Object.hasOwn(row, 1) || !Object.hasOwn(row, 2)) {
-      return false;
-    }
-    const { 0: id, 1: attempt, 2: outcome } = row;
-    if (typeof id !== 'string' || !Number.isSafeInteger(attempt) ||
-        !['pass', 'fail'].includes(outcome) ||
-        !remaining.delete(JSON.stringify([id, attempt]))) {
-      return false;
-    }
+  const exact = valid && outcomes.size === inventory.length &&
+    plain(completion, Object.prototype) && Reflect.ownKeys(completion).length === 2 &&
+    matchesScope(field(completion, 'scope')) && field(completion, 'state') === terminal.state;
+  let lowerBound = 0;
+  for (const [[id], outcome] of outcomes) {
+    if (decision[id] === 'skipped' && outcome === 'fail') lowerBound++;
   }
-  return remaining.size === 0;
+  return { lowerBound, total: exact ? lowerBound : null };
+}
+
+function complete(snapshot, completion) {
+  return compare(snapshot, completion).total !== null;
 }
 
 const passes = [['alpha', 2, 'pass'], ['beta', 1, 'pass']];
@@ -100,24 +150,6 @@ test('matching terminal proof cannot certify inherited tuple slots', () => {
 });
 
 test('nightly completion distinguishes a retained failure from an unknown total', () => {
-  const decision = { alpha: 'skipped', beta: 'selected' };
-
-  function compare(snapshot, completion) {
-    const exact = complete(snapshot, completion);
-    let lowerBound = 0;
-    if (Array.isArray(snapshot?.rows) && isDeepStrictEqual(snapshot.scope, scope)) {
-      for (const [id, attempt] of inventory) {
-        if (decision[id] === 'skipped' && snapshot.rows.some(row =>
-          Array.isArray(row) && row.length === 3 &&
-          Object.hasOwn(row, 0) && Object.hasOwn(row, 1) && Object.hasOwn(row, 2) &&
-          row[0] === id && row[1] === attempt && row[2] === 'fail')) {
-          lowerBound++;
-        }
-      }
-    }
-    return { lowerBound, total: exact ? lowerBound : null };
-  }
-
   const [failure, retry, beta] = history;
   const invalid = [['alpha', 99, 'fail'], ['alpha', '2', 'fail'], null];
   const mixed = [failure, [...failure], ...invalid, retry, beta];
@@ -142,5 +174,23 @@ test('nightly completion distinguishes a retained failure from an unknown total'
     const before = structuredClone(inputs);
     assert.deepEqual(compare(snapshot, completion), { lowerBound, total }, name);
     assert.deepEqual(inputs, before, name);
+  }
+});
+
+test('completion and omitted failure totals use the same indexed evidence', () => {
+  const pass = ['alpha', 1, 'pass'];
+  for (const [name, rows, proof, lowerBound, total] of [
+    ['all pass', [pass, ...passes], terminal, 0, 0],
+    ['incomplete roster', passes, terminal, 0, null],
+    ['incomplete proof', history, null, 1, null],
+    ['conflicting outcomes', [...history, pass], terminal, 1, null],
+    ['ambiguous rows', Object.assign([...history], { extra: true }), terminal, 1, null],
+    ['ambiguous tuple', [Object.assign([...history[0]], { extra: true }), ...passes], terminal, 1, null],
+    ['missing slot', [history[0], , passes[1]], terminal, 1, null],
+  ]) {
+    const snapshot = { scope, rows };
+    const before = structuredClone({ snapshot, proof });
+    assert.deepEqual(compare(snapshot, proof), { lowerBound, total }, name);
+    assert.deepEqual({ snapshot, proof }, before, name);
   }
 });
