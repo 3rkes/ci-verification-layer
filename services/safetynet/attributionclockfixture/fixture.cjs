@@ -16,6 +16,7 @@ function boundKey({ repo, run, attempt, tested_sha, test }) {
 }
 
 function confirm(store, result) {
+  if (result == null) return;
   if (result.selection !== 'skipped' || result.outcome !== 'failed') return;
   const id = boundKey(result);
   if (id === null || store.misses[id]) return;
@@ -37,6 +38,7 @@ function instantNs(value) {
 }
 
 function attribute(store, evidence, at) {
+  if (evidence == null) return;
   const id = boundKey(evidence);
   if (id === null) return;
   const row = store.misses[id];
