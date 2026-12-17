@@ -1,4 +1,5 @@
 const { test } = require('node:test');
+const { spawnSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { check } = require('./guard.cjs');
 
@@ -84,3 +85,35 @@ for (const extra of [1n, 2n]) {
     assert.throws(() => check([unknown, ...rows], { exact_ms: null, lower_ms }), assert.AssertionError);
   });
 }
+
+function runGuard(ms, lower = '0', exact = '0', attempt = null) {
+  // Keep numeric tokens verbatim through stdin, including fractions below Number precision.
+  const input = `{"rows":[{"ms":${ms},"attempt":${JSON.stringify(attempt)}}],
+    "report":{"lower_ms":${lower},"exact_ms":${exact}}}`;
+  const result = spawnSync(process.execPath, [require.resolve('./guard.cjs')], { input, encoding: 'utf8' });
+  assert.ifError(result.error);
+  return result;
+}
+
+test('stdin rejects unknown attribution underflow that would certify exact zero', () => {
+  assert.equal(runGuard('1e-400').status, 1);
+});
+
+test('stdin rejects fractions rounding to integers in rows and report totals', () => {
+  const fraction = '1.0000000000000001';
+  assert.equal(runGuard(fraction, '0', 'null').status, 1);
+  assert.equal(runGuard('1', fraction, '1', 'retry').status, 1);
+  assert.equal(runGuard('1', '1', fraction, 'retry').status, 1);
+});
+
+test('stdin preserves true zero and positive unknown integer equivalents', () => {
+  for (const zero of ['0', '0.00e-400']) assert.equal(runGuard(zero).status, 0);
+  for (const positive of ['1', '1.0', '10e-1', '0.01E+2']) {
+    assert.equal(runGuard(positive, '0', 'null').status, 0);
+  }
+});
+
+test('stdin accepts the safe integer limit and rejects the next integer', () => {
+  assert.equal(runGuard(`${limit}.0`, limit, limit, 'retry').status, 0);
+  assert.equal(runGuard(limit + 1n, '0', 'null').status, 1);
+});

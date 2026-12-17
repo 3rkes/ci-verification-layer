@@ -17,8 +17,23 @@ function check(rows, report) {
   assert.strictEqual(report.exact_ms, uncertain ? null : lower, 'exact observed retry subtotal');
 }
 
+function validateMilliseconds(key, value, context) {
+  if (typeof value !== 'number' || !['ms', 'lower_ms', 'exact_ms'].includes(key)) return value;
+  // JSON.parse may round a fraction to a safe integer. Check the original
+  // decimal digits, without expanding powers of ten or rounding the mantissa.
+  const [mantissa, exponent = '0'] = context.source.split(/[eE]/);
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = whole + fraction;
+  if (/[1-9]/.test(digits)) {
+    let trailingZeros = 0;
+    while (digits.at(-1 - trailingZeros) === '0') trailingZeros++;
+    assert.ok(Number(exponent) >= fraction.length - trailingZeros, 'expected integer milliseconds');
+  }
+  return value;
+}
+
 if (require.main === module) {
-  const { rows, report } = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const { rows, report } = JSON.parse(fs.readFileSync(0, 'utf8'), validateMilliseconds);
   check(rows, report);
 }
 module.exports = { check };
