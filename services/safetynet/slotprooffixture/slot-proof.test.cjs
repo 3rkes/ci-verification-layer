@@ -44,15 +44,23 @@ function hasRunId(record, key) {
 
 function slotStates(runs, proofs, allowLate) {
   const states = { [yesterday]: 'outstanding', [today]: 'outstanding' };
+  const startsById = new Map();
   for (const run of runs) {
     if (!hasRunId(run, 'id') || !completeRun(run) || !validUtcStart(run.startedAt)) continue;
+    if (!startsById.has(run.id)) startsById.set(run.id, new Set());
+    startsById.get(run.id).add(run.startedAt);
+  }
+  // Resolve conflicting starts before applying the late policy.
+  for (const [id, starts] of startsById) {
+    if (starts.size !== 1) continue;
+    const [startedAt] = starts;
     const slots = new Set(proofs
-      .filter(proof => hasRunId(proof, 'run') && proof.run === run.id)
+      .filter(proof => hasRunId(proof, 'run') && proof.run === id)
       .map(proof => Object.hasOwn(proof, 'slot') ? proof.slot : undefined));
     if (slots.size !== 1) continue;
     const [slot] = slots;
     if (typeof slot !== 'string' || !Object.hasOwn(states, slot)) continue;
-    const startDate = run.startedAt.slice(0, 10);
+    const startDate = startedAt.slice(0, 10);
     if (startDate === slot || (allowLate && startDate > slot)) states[slot] = 'complete';
   }
   return states;
@@ -175,6 +183,21 @@ test('only a directly proven UTC slot credits a delayed run', () => {
     for (const matching of [[invalid], [invalid, previousProof], [previousProof, invalid]]) {
       for (const runs of [[previousRun, currentRun], [currentRun, previousRun]]) {
         assert.deepEqual(slotStates(runs, [...matching, currentProof], true), todayOnly);
+      }
+    }
+  }
+});
+
+test('conflicting complete starts quarantine only the disputed run', () => {
+  const onTime = { ...previousRun, startedAt: yesterday + 'T23:59:00Z' };
+  const earlier = { ...onTime, startedAt: yesterday + 'T23:58:00Z' };
+  const todayOnly = { ...neither, [today]: 'complete' };
+  for (const allowLate of [false, true]) {
+    assert.deepEqual(slotStates([onTime, { ...onTime }], [previousProof], allowLate), previousOnly);
+    for (const other of [earlier, previousRun]) {
+      for (const runs of [[onTime, other], [other, onTime]]) {
+        assert.deepEqual(slotStates(runs, [previousProof], allowLate), neither);
+        assert.deepEqual(slotStates([...runs, currentRun], [previousProof, currentProof], allowLate), todayOnly);
       }
     }
   }
