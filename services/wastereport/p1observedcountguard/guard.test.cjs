@@ -54,9 +54,11 @@ function exactCount(token, count) {
     digits.replace(/0+$/, '') === expected.replace(/0+$/, '');
 }
 
-function checkViews(olderParentsCovered, text, json, evidence = completeEvidence) {
+function checkViews(olderParentsCovered, text, json, evidence) {
   const roster = new Set(observed);
-  const complete = olderParentsCovered === true && evidence.retained === true &&
+  const complete = olderParentsCovered === true && evidence != null &&
+    Object.keys(completeEvidence).every(key => Object.hasOwn(evidence, key)) &&
+    evidence.retained === true &&
     evidence.currentParentsCovered === true && evidence.listingsTerminated === true &&
     matchesRoster(evidence.attemptJobs, roster) && matchesRoster(evidence.runWideJobs, roster);
   const fields = [
@@ -87,7 +89,7 @@ function specimen(name, ext) {
 
 for (const [name, covered] of [['partial', false], ['complete', true]]) {
   test('synthetic ' + name + ' roster accepts both views', () => {
-    checkViews(covered, specimen(name, 'txt'), specimen(name, 'json'));
+    checkViews(covered, specimen(name, 'txt'), specimen(name, 'json'), completeEvidence);
   });
 }
 
@@ -95,12 +97,12 @@ const partialText = specimen('partial', 'txt');
 const partialJSON = specimen('partial', 'json');
 test('synthetic partial roster rejects a numeric text total alone', () => {
   const falseTotal = partialText.replace('Full cohort total: unknown', 'Full cohort total: 2');
-  assert.throws(() => checkViews(false, falseTotal, partialJSON), /Full cohort total/);
+  assert.throws(() => checkViews(false, falseTotal, partialJSON, completeEvidence), /Full cohort total/);
 });
 test('synthetic partial roster rejects a numeric JSON total alone', () => {
   const falseTotal = JSON.parse(partialJSON);
   falseTotal.full_cohort_total = 2;
-  assert.throws(() => checkViews(false, partialText, JSON.stringify(falseTotal)), /full_cohort_total/);
+  assert.throws(() => checkViews(false, partialText, JSON.stringify(falseTotal), completeEvidence), /full_cohort_total/);
 });
 
 const completeText = specimen('complete', 'txt');
@@ -112,27 +114,42 @@ test('roster text accounts for every line', () => {
     [true, completeText, completeJSON],
   ]) {
     const lines = text.slice(0, -1).split('\n');
-    checkViews(covered, lines.reverse().join('\n') + '\n', json);
+    checkViews(covered, lines.reverse().join('\n') + '\n', json, completeEvidence);
     for (const extra of [
       '  Full cohort total: ' + (covered ? 'unknown' : '2'),
       'Private marker: synthetic',
       'Observed rows: 2',
       '',
     ]) {
-      assert.throws(() => checkViews(covered, text + extra + '\n', json), /roster line count/);
+      assert.throws(() => checkViews(covered, text + extra + '\n', json, completeEvidence), /roster line count/);
     }
     const duplicate = text.replace('Observed seconds: unknown', 'Observed rows: 2');
-    assert.throws(() => checkViews(covered, duplicate, json), /Observed rows/);
-    assert.throws(() => checkViews(covered, text.slice(0, -1), json), /roster final newline/);
+    assert.throws(() => checkViews(covered, duplicate, json, completeEvidence), /Observed rows/);
+    assert.throws(() => checkViews(covered, text.slice(0, -1), json, completeEvidence), /roster final newline/);
   }
 });
 
-function checkPartialOnly(evidence, olderParentsCovered = true) {
-  checkViews(olderParentsCovered, partialText, partialJSON, evidence);
-  assert.throws(() => checkViews(olderParentsCovered, completeText, completeJSON, evidence), /Cohort/);
-  assert.throws(() => checkViews(olderParentsCovered, completeText, partialJSON, evidence), /Cohort/);
-  assert.throws(() => checkViews(olderParentsCovered, partialText, completeJSON, evidence), /cohort/);
+function checkPartialOnly(...args) {
+  const [evidence, olderParentsCovered = true] = args;
+  const evidenceArgs = args.length ? [evidence] : [];
+  checkViews(olderParentsCovered, partialText, partialJSON, ...evidenceArgs);
+  assert.throws(() => checkViews(olderParentsCovered, completeText, completeJSON, ...evidenceArgs), /Cohort/);
+  assert.throws(() => checkViews(olderParentsCovered, completeText, partialJSON, ...evidenceArgs), /Cohort/);
+  assert.throws(() => checkViews(olderParentsCovered, partialText, completeJSON, ...evidenceArgs), /cohort/);
 }
+
+test('missing roster evidence cannot certify completeness', () => {
+  checkPartialOnly();
+  for (const evidence of [undefined, null, {}, Object.create(completeEvidence)]) {
+    checkPartialOnly(evidence);
+  }
+  for (const key of Object.keys(completeEvidence)) {
+    const evidence = { ...completeEvidence };
+    delete evidence[key];
+    Object.setPrototypeOf(evidence, { [key]: completeEvidence[key] });
+    checkPartialOnly(evidence);
+  }
+});
 
 for (const prerequisite of ['retained', 'currentParentsCovered', 'listingsTerminated']) {
   test(`synthetic roster requires ${prerequisite} for completeness`, () => {
@@ -191,8 +208,8 @@ for (const [name, text, json] of [['partial', partialText, partialJSON], ['compl
       const covered = name === 'complete';
       const changedText = text.replace(label + ': ' + expectedText, label + ': ' + wrong);
       const changedJSON = JSON.stringify({ ...JSON.parse(json), [key]: wrong });
-      assert.throws(() => checkViews(covered, changedText, json), err => err.message.startsWith(label));
-      assert.throws(() => checkViews(covered, text, changedJSON), err => err.message.startsWith(key));
+      assert.throws(() => checkViews(covered, changedText, json, completeEvidence), err => err.message.startsWith(label));
+      assert.throws(() => checkViews(covered, text, changedJSON, completeEvidence), err => err.message.startsWith(key));
     });
   }
 }
@@ -206,7 +223,7 @@ for (const [name, members, key] of [
 ]) {
   test('synthetic partial roster rejects duplicate JSON evidence: ' + name, () => {
     const raw = partialJSON.replace('"' + key + '": null', members);
-    assert.throws(() => checkViews(false, partialText, raw), { message: 'duplicate JSON key: ' + key });
+    assert.throws(() => checkViews(false, partialText, raw, completeEvidence), { message: 'duplicate JSON key: ' + key });
   });
 }
 
@@ -216,7 +233,7 @@ test('synthetic roster ignores key-like text and names in separate objects', () 
     note: '}"full_cohort_total":2{',
     metadata: [{ observed_rows: 2 }, { observed_rows: 2 }],
   });
-  checkViews(false, partialText, json);
+  checkViews(false, partialText, json, completeEvidence);
 });
 
 test('roster counts require exact numeric evidence', () => {
@@ -230,12 +247,12 @@ test('roster counts require exact numeric evidence', () => {
       for (const token of ['2.0000000000000001', '1.9999999999999999',
         '20000000000000001e-16', '0.19999999999999999E+1']) {
         assert.equal(JSON.parse(token), 2);
-        assert.throws(() => checkViews(covered, text, withCount(token)), new RegExp(key), token);
+        assert.throws(() => checkViews(covered, text, withCount(token), completeEvidence), new RegExp(key), token);
       }
       for (const token of ['2.0', '20e-1', '0.02E+2']) {
-        checkViews(covered, text, withCount(token));
+        checkViews(covered, text, withCount(token), completeEvidence);
       }
-      assert.throws(() => checkViews(covered, text, withCount('2e999999999')), new RegExp(key));
+      assert.throws(() => checkViews(covered, text, withCount('2e999999999'), completeEvidence), new RegExp(key));
     }
   }
 });
