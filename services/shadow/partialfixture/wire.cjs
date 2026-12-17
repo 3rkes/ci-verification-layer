@@ -9,7 +9,7 @@ function serializePartial(snapshot, proof) {
     proof[key] === snapshot[key]
   );
   const validIdentity = ['decision', 'head', 'run'].every(key =>
-    typeof snapshot?.[key] === 'string' && snapshot[key].length > 0
+    typeof snapshot?.[key] === 'string' && snapshot[key].trim().length > 0
   ) && Number.isSafeInteger(snapshot?.attempt) && snapshot.attempt > 0;
 
   return JSON.stringify({

@@ -26,3 +26,24 @@ test('empty observations give a zero lower bound while absent observations stay 
   expectWire(id, null, null, 'unknown');
   assert.throws(() => serializePartial({ ...id, misses: 'PRIVATE' }, proof), TypeError);
 });
+
+for (const key of ['decision', 'head', 'run']) {
+  test('matching blank ' + key + ' leaves terminal unknown', () => {
+    for (const blank of [' ', '\t', ' \t ']) {
+      const input = { ...snapshot, [key]: blank };
+      const evidence = { ...proof, [key]: blank };
+      expectWire(input, evidence, 2, 'unknown');
+      expectWire({ ...input, misses: [] }, evidence, 0, 'unknown');
+      expectWire({ ...id, [key]: blank }, evidence, null, 'unknown');
+    }
+  });
+
+  test('nonblank ' + key + ' must match exactly including padding', () => {
+    const padded = ' ' + id[key] + '\t';
+    const input = { ...snapshot, [key]: padded };
+    const evidence = { ...proof, [key]: padded };
+    expectWire(input, evidence, 2, 'confirmed');
+    expectWire(input, proof, 2, 'unknown');
+    expectWire(snapshot, evidence, 2, 'unknown');
+  });
+}
