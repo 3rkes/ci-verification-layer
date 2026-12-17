@@ -13,6 +13,9 @@ def payloads(attempts, overdue_nights):
     for run, attempt, tested, test, selected, outcome, culprit in attempts:
         if selected or outcome != "failed":
             continue
+        if type(attempt) is not int or attempt < 1:
+            yield dict(kind="rejected_row", reason="invalid_attempt")
+            continue
         occurrence = (run, attempt, tested, test)
         culprits = by_occurrence.setdefault(occurrence, set())
         if culprit is not None:
