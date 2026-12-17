@@ -94,13 +94,20 @@ func account(r *report, rows []job) error {
 			continue
 		}
 		seen[id] = row
+	}
+
+	// Reconcile all deliveries first, including conflicts across a boundary.
+	for _, row := range seen {
+		if !row.Start.IsZero() && (row.Start.Before(r.From) || !row.Start.Before(r.To)) {
+			continue
+		}
+		r.Distinct++
 		if row.Status != "completed" || row.Start.IsZero() || row.End.IsZero() || row.End.Before(row.Start) {
 			r.Unmeasured++
 			continue
 		}
 		seconds += int64(row.End.Sub(row.Start) / time.Second)
 	}
-	r.Distinct = len(seen)
 	if r.Coverage == "complete" && r.Unmeasured == 0 { r.Full = &seconds }
 	if r.Full != nil || r.Distinct > r.Unmeasured { r.Subtotal = &seconds }
 	return nil
@@ -115,6 +122,10 @@ type elapsed struct {
 
 func run(w window, pages [][]job, maxCalls int, budget time.Duration, truncated bool, now func() time.Time) ([]byte, elapsed, error) {
 	start := now()
+	w.From, w.To = w.From.UTC(), w.To.UTC()
+	if w.From.IsZero() || w.To.IsZero() || w.To.Sub(w.From) != days*24*time.Hour {
+		return nil, elapsed{}, fmt.Errorf("expected a nonzero 30-day UTC window")
+	}
 	rows, calls, coverage := acquire(pages, maxCalls, start.Add(budget), now, truncated)
 	acquired := now()
 	r := report{window: w, Evidence: "synthetic", Coverage: coverage, Calls: calls}
