@@ -26,7 +26,10 @@ function verify(args, finding) {
       cwd: new URL('.', import.meta.url), encoding: 'utf8'
     });
   }
-  assert.deepEqual(JSON.parse(render('json')), finding ? {...expected, finding} : expected);
+  const json = render('json');
+  const report = finding ? {...expected, finding} : expected;
+  assert.deepEqual(JSON.parse(json), report);
+  assert.equal(json, JSON.stringify(report, null, 2) + '\n');
   assert.equal(render('text'), [...lines, ...(finding ? [finding] : [])].join('\n') + '\n');
 }
 
@@ -63,4 +66,18 @@ for (const [reason, changes] of [
   test(`${reason} leaves the finding withheld in text and JSON`, t => {
     verifyReview(t, {...review, ...changes});
   });
+}
+
+for (const [order, runs] of [['forward', [first, second]], ['reversed', [second, first]]]) {
+  test(order + ' exact pair preserves a single-line non-ASCII review ID in text and JSON', t => {
+    verifyReview(t, {...review, runs, id:'révision-東京'}, 'Duplicate run work established by révision-東京.');
+  });
+
+  for (const [name, separator] of Object.entries({
+    LF:'\n', CR:'\r', CRLF:'\r\n', VT:'\v', FF:'\f', NEL:'\u0085', LS:'\u2028', PS:'\u2029'
+  })) {
+    test(order + ' exact pair with embedded ' + name + ' in review ID withholds finding in text and JSON', t => {
+      verifyReview(t, {...review, runs, id:'synthetic-review' + separator + 'extra evidence'});
+    });
+  }
 }
