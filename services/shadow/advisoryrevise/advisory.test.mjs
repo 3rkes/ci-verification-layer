@@ -8,10 +8,28 @@ function advisoryFixture() {
   let current;
 
   function start(head, decision, selected, skipped) {
+    function requireId(id) {
+      assert.ok(typeof id === 'string' && id.trim().length > 0);
+    }
+
+    requireId(head);
+    requireId(decision);
     assert.ok(!decisions.has(decision));
+    const ids = new Set();
+    for (const list of [selected, skipped]) {
+      assert.ok(Array.isArray(list));
+      for (let i = 0; i < list.length; i++) {
+        assert.ok(Object.hasOwn(list, i));
+        const id = list[i];
+        requireId(id);
+        assert.ok(!ids.has(id));
+        ids.add(id);
+      }
+    }
+
     current = decision;
     decisions.set(decision, {
-      head, decision, wouldRun: selected.length, inventory: selected.length + skipped.length,
+      head, decision, wouldRun: selected.length, inventory: ids.size,
       complete: false, misses: new Set(),
     });
   }
@@ -71,6 +89,49 @@ test('advisory moves from provisional counts to comparison, then a fresh head', 
   assert.deepEqual(f.summary(first.decision), compared);
   f.observe({ ...next, complete: true, missedAttempts: [] });
   assert.deepEqual(f.summary(), { ...pending, complete: true });
+});
+
+test('invalid starts leave the last verified advisory intact', () => {
+  const retry = 'run-1/attempt-2/skipped-test/1';
+  const verified = { ...first, wouldRun: 1, inventory: 2, complete: true, observedMisses: 2 };
+  function reject(head, decision, selected, skipped) {
+    const f = startFirst();
+    f.observe({ ...first, complete: true, missedAttempts: [miss, retry] });
+    assert.deepEqual(f.summary(), verified);
+    assert.throws(() => f.start(head, decision, selected, skipped), assert.AssertionError);
+    assert.deepEqual(f.summary(), verified);
+    assert.deepEqual(f.summary(first.decision), verified);
+
+    f.start(next.head, next.decision, ['one'], [' one ']);
+    assert.deepEqual(f.summary(), {
+      ...next, wouldRun: 1, inventory: 2, complete: false, observedMisses: 0,
+    });
+    assert.deepEqual(f.summary(first.decision), verified);
+  }
+
+  for (const invalid of ['', ' \t', new String('boxed'), 1, null]) {
+    reject(invalid, next.decision, ['one'], ['two']);
+    reject(next.head, invalid, ['one'], ['two']);
+    reject(next.head, next.decision, [invalid], ['two']);
+    reject(next.head, next.decision, ['one'], [invalid]);
+  }
+  for (const list of ['abc', ['a', 'a'], ['a', , 'b']]) {
+    reject(next.head, next.decision, list, ['two']);
+    reject(next.head, next.decision, ['one'], list);
+  }
+  reject(next.head, next.decision, ['one', 'two'], ['three', 'two']);
+  reject(next.head, first.decision, ['one'], ['two']);
+});
+
+test('all-selected and all-skipped inventories remain provisional', () => {
+  const ids = ['one', 'two'];
+  for (const [selected, skipped, wouldRun] of [[ids, [], 2], [[], ids, 0]]) {
+    const f = advisoryFixture();
+    f.start(first.head, first.decision, selected, skipped);
+    assert.deepEqual(f.summary(), {
+      ...first, wouldRun, inventory: 2, complete: false, observedMisses: 0,
+    });
+  }
 });
 
 test('correct decision with stale head cannot certify current counts', () => {
