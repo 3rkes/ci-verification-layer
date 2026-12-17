@@ -34,6 +34,38 @@ function temporaryHistory(t) {
   return join(dir, 'history.json');
 }
 
+test('invalid histories emit only bounded diagnostic categories', t => {
+  const path = temporaryHistory(t);
+  function check(input, category) {
+    const result = run(input);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Invalid replay evidence: ' + category + '\n');
+  }
+  function reject(source, category) {
+    writeFileSync(path, source);
+    check(path, category);
+  }
+
+  check(path + '.missing-sentinel', 'cannot read or parse history');
+  reject('{"broken-sentinel":oops}', 'cannot read or parse history');
+  reject(Buffer.from([0xff]), 'cannot read or parse history');
+  reject('{"field-sentinel":1,"field-sentinel":2}', 'duplicate field');
+
+  for (const [category, change] of [
+    ['duplicate entry', r => {
+      r.results[0].observation_id = r.results[1].observation_id = 'observation-sentinel';
+    }],
+    ['duplicate suite test', r => r.suite.push('suite-sentinel', 'suite-sentinel')],
+    ['unknown result test', r => r.results[0].test_id = 'result-sentinel'],
+    ['unknown decision test', r => r.before[0].test_id = 'decision-sentinel'],
+  ]) {
+    const data = history();
+    change(data.runs[0]);
+    reject(JSON.stringify(data), category);
+  }
+});
+
 test('CLI rejects rounded fractional observation milliseconds', t => {
   const path = temporaryHistory(t);
   const data = history();

@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+// Only fixed validation categories may reach stderr.
+class EvidenceError extends Error {}
+
 function requireEvidence(condition, message) {
-  if (!condition) throw new Error(message);
+  if (!condition) throw new EvidenceError(message);
 }
 
 function rows(value, name) {
@@ -16,14 +19,14 @@ function id(value, name) {
 }
 
 function insert(map, key, value) {
-  requireEvidence(!map.has(key), 'duplicate entry ' + key);
+  requireEvidence(!map.has(key), 'duplicate entry');
   map.set(key, value);
 }
 
 function decisions(entries, suite) {
   const byTest = new Map();
   for (const entry of rows(entries, 'decisions')) {
-    requireEvidence(suite.has(entry.test_id), 'unknown decision test ' + entry.test_id);
+    requireEvidence(suite.has(entry.test_id), 'unknown decision test');
     requireEvidence(['run', 'skip'].includes(entry.action), 'invalid decision');
     if (entry.action === 'skip') id(entry.reason, 'skip reason');
     insert(byTest, entry.test_id, entry);
@@ -37,13 +40,13 @@ function fullRun(record) {
   const suite = new Set();
   for (const test of rows(record.suite, 'suite inventory')) {
     id(test, 'suite test');
-    requireEvidence(!suite.has(test), 'duplicate suite test ' + test);
+    requireEvidence(!suite.has(test), 'duplicate suite test');
     suite.add(test);
   }
   const observations = new Map();
   const observed = new Set();
   for (const result of rows(record.results, 'full-run observations')) {
-    requireEvidence(suite.has(result.test_id), 'unknown result test ' + result.test_id);
+    requireEvidence(suite.has(result.test_id), 'unknown result test');
     requireEvidence(['failed', 'passed', 'skipped'].includes(result.outcome), 'invalid outcome');
     requireEvidence(typeof result.flaky === 'boolean', 'missing flaky flag');
     requireEvidence(Number.isSafeInteger(result.duration_ms) && result.duration_ms >= 0,
@@ -124,7 +127,7 @@ function readHistory(path) {
     else if (token.endsWith(':')) {
       const key = JSON.parse(token.slice(0, -1));
       const fields = objects.at(-1);
-      requireEvidence(!fields.has(key), 'duplicate field ' + key);
+      requireEvidence(!fields.has(key), 'duplicate field');
       fields.add(key);
       if (key === 'duration_ms') {
         number.lastIndex = match.index + token.length;
@@ -146,7 +149,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.exitCode = 1;
     }
   } catch (error) {
-    console.error('Invalid replay evidence: ' + error.message);
+    const category = error instanceof EvidenceError ? error.message : 'cannot read or parse history';
+    console.error('Invalid replay evidence: ' + category);
     process.exitCode = 2;
   }
 }
