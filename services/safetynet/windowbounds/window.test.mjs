@@ -47,3 +47,45 @@ test('adjacent windows own disjoint start instants', () => {
   assert.equal(recordWindow({ ...target, start: end, end: end + 86400000 },
     [{ ...tick, started: end, received: end }], end).status, 'on-time');
 });
+
+test('later delivery of the same start preserves timely evidence in either order', () => {
+  const retry = { ...tick, received: end };
+  for (const receipts of [[tick, retry], [retry, tick]]) {
+    assert.deepEqual(recordWindow(target, receipts, end),
+      { status: 'on-time', attempts: ['A'], missedDeadline: false });
+  }
+});
+
+test('one attempt becomes ambiguous exactly when its conflicting start is visible', () => {
+  const conflict = { ...tick, started: start + 1, received: end + 1 };
+  for (const first of [tick, { ...tick, received: end }]) {
+    const missedDeadline = first.received === end;
+    for (const receipts of [[first, conflict], [conflict, first]]) {
+      assert.deepEqual(recordWindow(target, receipts, end),
+        { status: missedDeadline ? 'late' : 'on-time', attempts: ['A'], missedDeadline });
+      assert.deepEqual(recordWindow(target, receipts, end + 1),
+        { status: 'ambiguous', attempts: ['A'], missedDeadline });
+    }
+  }
+});
+
+test('only eligible starts affect identity and deadline across attempts', () => {
+  const late = { ...tick, attempt: 'B', received: end };
+  const ignored = [
+    { ...late, started: start + 1, received: end - 1, verified: false },
+    { ...late, started: start + 2, received: end - 1, workflow: 'other' },
+    { ...late, started: start - 1, received: end - 1 },
+    { ...late, started: end },
+  ];
+  assert.deepEqual(recordWindow(target, ignored, end - 1),
+    { status: 'pending', attempts: [], missedDeadline: false });
+  assert.deepEqual(recordWindow(target, ignored, end), missing);
+  assert.deepEqual(recordWindow(target, [late, ...ignored], end),
+    { status: 'late', attempts: ['B'], missedDeadline: true });
+  const conflict = { ...late, started: start + 3 };
+  const receipts = [late, ...ignored, conflict, { ...tick, received: end }];
+  assert.deepEqual(recordWindow(target, receipts, end),
+    { status: 'ambiguous', attempts: ['A', 'B'], missedDeadline: true });
+  assert.deepEqual(recordWindow(target, [...receipts, tick], end),
+    { status: 'ambiguous', attempts: ['A', 'B'], missedDeadline: false });
+});
