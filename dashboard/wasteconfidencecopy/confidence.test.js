@@ -17,3 +17,33 @@ for (const [id, name, fixture] of cases) {
     assert.equal(renderStatus(fixture), readFileSync(snapshot, 'utf8'));
   });
 }
+
+const durationCases = [
+  ['partial empty history leaves activity and full duration unknown', 'partial', [], [
+    'Jobs observed so far: 0.',
+    'Jobs with measured duration observed so far: 0.',
+    'Full duration unknown.',
+  ]],
+  ['complete history with no measured durations omits the subtotal', 'complete', [null, null], [
+    'Jobs with measured duration: 0 of 2.',
+    'Full duration unknown.',
+  ]],
+  ['partial history reports measured zero without a roster denominator', 'partial', [0, null], [
+    'Jobs observed so far: 2.',
+    'Jobs with measured duration observed so far: 1.',
+    'Measured job minutes observed so far: 0.',
+    'Full duration unknown.',
+  ]],
+  ['complete history counts measured zero toward all three jobs and totals five minutes', 'complete', [3, 0, 2], [
+    'Jobs with measured duration: 3 of 3.',
+    'Measured job minutes: 5.',
+    'Full duration: 5 job minutes.',
+  ]],
+];
+
+for (const [name, membership, jobs, lines] of durationCases) {
+  test(name, () => {
+    const expected = ['30-day waste report', `History membership ${membership}.`, ...lines, ''];
+    assert.equal(renderStatus({ membership, jobs, durationsRun: true }), expected.join('\n'));
+  });
+}
