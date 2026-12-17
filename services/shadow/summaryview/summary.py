@@ -33,7 +33,7 @@ def _identities(ids: tuple[str, ...] | None) -> set[str] | None:
         return None
     unique = set()
     for test in ids:
-        if not isinstance(test, str) or not test.strip() or test in unique:
+        if type(test) is not str or not test.strip() or test in unique:
             return None
         unique.add(test)
     return unique

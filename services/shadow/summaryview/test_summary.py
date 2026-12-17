@@ -161,6 +161,34 @@ class ProposedCountTests(unittest.TestCase):
                                  "- ledger, attempt 1, classification: flaky\n"
                                  "- ledger, attempt 2 (retry), classification: unknown")
 
+    def test_expected_string_subclass_preserves_misses(self):
+        self._check_invalid_proposal(lambda bad: (("cart", bad), ("ledger",)))
+
+    def test_selected_string_subclass_preserves_misses(self):
+        self._check_invalid_proposal(lambda bad: (self.inventory, ("cart", bad)))
+
+    def _check_invalid_proposal(self, inventories):
+        class ProposalID(str):
+            pass
+
+        class UnhashableID(str):
+            __hash__ = None
+
+        details = ("- ledger, attempt 1, classification: flaky\n"
+                   "- ledger, attempt 2 (retry), classification: unknown")
+        for kind in (ProposalID, UnhashableID):
+            expected, selected = inventories(kind("ledger"))
+            for complete, misses, verdict in (
+                (True, RETRIES, "Verified: 2 misses.\n" + details),
+                (False, RETRIES, "Evidence incomplete. At least 2 known misses.\n" + details),
+                (False, (), "Evidence incomplete. Total misses unknown."),
+                (True, None, "Evidence missing. Total misses unknown."),
+                (True, (), "Verified: 0 misses."),
+            ):
+                with self.subTest(kind=kind.__name__, complete=complete, misses=misses):
+                    evidence = JoinedEvidence(HEAD, complete, misses, expected, selected)
+                    self.assertEqual(render(HEAD, evidence), TITLE + verdict)
+
     def test_opaque_ids_remain_distinct(self):
         evidence = JoinedEvidence(HEAD, True, (), ("cart", "Cart", "cart "), ("cart ",))
         self.assertEqual(render(HEAD, evidence),
