@@ -41,13 +41,17 @@ export function render(summary: Summary): string {
     reasons.add('conflicting_evidence');
   }
   const complete = summary.coverage === 'complete' && reasons.size === 0;
+  const messages: string[] = Array.from(reasons, reason => explanations[reason]);
+  if (summary.coverage === 'partial' && reasons.size === 0) {
+    messages.push('No reason was supplied for partial coverage.');
+  }
   const observed = minutesText(summary.observedMinutes);
   const verifiedEmpty = complete && summary.observedRuns === 0 &&
     summary.observedMinutes.state === 'known' && summary.observedMinutes.value === 0;
 
   return [
     'Coverage: ' + (verifiedEmpty ? 'Verified empty' : complete ? 'Complete' : 'Partial'),
-    ...Array.from(reasons, reason => explanations[reason]),
+    ...messages,
     'Observed runs: ' + summary.observedRuns,
     'Observed CI minutes (subtotal): ' + observed,
     'Whole-window CI minutes (total): ' + (complete ? observed : 'Unknown')

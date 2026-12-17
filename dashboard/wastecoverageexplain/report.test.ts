@@ -136,3 +136,24 @@ Observed CI minutes (subtotal): ${value}
 Whole-window CI minutes (total): ${value}`);
   }
 });
+
+test('partial-without-reason preserves observed subtotals and leaves the total unknown', () => {
+  const fallback = 'No reason was supplied for partial coverage.';
+  for (const [summary, subtotal] of [
+    [fixtures['Partial, no runs observed'], 0],
+    [fixtures['Partial, measured runs'], 17.5]
+  ] as const) {
+    assert.equal(render({ ...summary, reasons: [] }), `Coverage: Partial
+${fallback}
+Observed runs: ${summary.observedRuns}
+Observed CI minutes (subtotal): ${subtotal}
+Whole-window CI minutes (total): Unknown`);
+    assert.ok(!render(summary).includes(fallback));
+  }
+
+  const complete = fixtures['Complete, measured runs'];
+  assert.ok(!render(complete).includes(fallback));
+  const inferred = render({ ...complete, coverage: 'partial', observedMinutes: { state: 'missing' } });
+  assert.match(inferred, /Some run durations are missing/);
+  assert.ok(!inferred.includes(fallback));
+});
