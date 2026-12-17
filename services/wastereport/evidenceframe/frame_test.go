@@ -72,3 +72,38 @@ func TestNestedArrays(t *testing.T) {
 		t.Fatalf("got %d bytes, %v", len(got), err)
 	}
 }
+
+func TestReadObjectRejectsUnpairedSurrogates(t *testing.T) {
+	for name, raw := range map[string]string{
+		"high key":          `{"private\uD800":1}`,
+		"low key":           `{"x":[{"private\udfff":1}]}`,
+		"high value":        `{"x":[{"job":"private\uDBFF"}]}`,
+		"low value":         `{"x":[{"job":"private\uDC00"}]}`,
+		"reversed":          `{"x":"private\udc00\ud800"}`,
+		"ordinary text":     `{"x":"private\ud800text"}`,
+		"ordinary escape":   `{"x":"private\ud800\u0061"}`,
+		"escaped backslash": `{"x":"private\ud800\\udc00"}`,
+		"two highs":         `{"x":"private\ud800\ud800\udc00"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := evidenceframe.ReadObject(strings.NewReader(raw), int64(len(raw)))
+			if got != nil || err == nil || err.Error() != "unpaired JSON surrogate" {
+				t.Fatal("expected no bytes and a generic surrogate error")
+			}
+		})
+	}
+}
+
+func TestReadObjectPreservesUnicode(t *testing.T) {
+	for _, raw := range []string{
+		` {"\uD800\udc00":["\udBff\uDFFF\uD83D\uDE00"]} `,
+		`{"�":"�"}`,
+		`{"\\ud800":"\\udfff"}`,
+		`{"x":"\\\ud800\udc00"}`,
+	} {
+		got, err := evidenceframe.ReadObject(iotest.OneByteReader(strings.NewReader(raw)), int64(len(raw)))
+		if err != nil || string(got) != raw {
+			t.Fatalf("got %q, %v for %q", got, err, raw)
+		}
+	}
+}

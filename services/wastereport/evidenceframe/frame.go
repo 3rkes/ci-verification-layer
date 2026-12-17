@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -47,6 +48,9 @@ func ReadObject(r io.Reader, maxBytes int64) ([]byte, error) {
 	if !utf8.Valid(raw) || !json.Valid(raw) {
 		return nil, errors.New("expected one UTF-8 JSON value")
 	}
+	if !validSurrogatePairs(raw) {
+		return nil, errors.New("unpaired JSON surrogate")
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	first, err := dec.Token()
@@ -57,6 +61,31 @@ func ReadObject(r io.Reader, maxBytes int64) ([]byte, error) {
 		return nil, err
 	}
 	return raw, nil
+}
+
+// json.Valid guarantees complete escapes inside strings. Check them before
+// decoding, since encoding/json replaces unpaired surrogates with U+FFFD.
+func validSurrogatePairs(raw []byte) bool {
+	wantLow := false
+	for i := 0; i < len(raw); {
+		if raw[i] != '\\' || raw[i+1] != 'u' {
+			if wantLow {
+				return false
+			}
+			if raw[i] == '\\' {
+				i++ // Skip the escaped byte, including a second backslash.
+			}
+			i++
+			continue
+		}
+		unit, _ := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
+		if wantLow != (0xdc00 <= unit && unit <= 0xdfff) {
+			return false
+		}
+		wantLow = 0xd800 <= unit && unit <= 0xdbff
+		i += 6
+	}
+	return !wantLow
 }
 
 // json.Valid has already checked the entire document. Track one key set per
