@@ -32,17 +32,17 @@ type row struct {
 }
 
 // Track presence separately so even null or zero counts as a field.
-type attemptField struct {
+type singleField[T any] struct {
 	seen  bool
-	value int
+	value T
 }
 
-func (a *attemptField) UnmarshalJSON(data []byte) error {
-	if a.seen {
-		return errors.New("duplicate attempt")
+func (f *singleField[T]) UnmarshalJSON(data []byte) error {
+	if f.seen {
+		return errors.New("duplicate row field")
 	}
-	a.seen = true
-	return json.Unmarshal(data, &a.value)
+	f.seen = true
+	return json.Unmarshal(data, &f.value)
 }
 
 func (r *row) UnmarshalJSON(data []byte) error {
@@ -50,13 +50,15 @@ func (r *row) UnmarshalJSON(data []byte) error {
 	type plainRow row
 	var decoded struct {
 		plainRow
-		Attempt attemptField `json:"attempt"`
+		Attempt singleField[int]    `json:"attempt"`
+		Seconds singleField[*int64] `json:"seconds"`
 	}
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
 	*r = row(decoded.plainRow)
 	r.Attempt = decoded.Attempt.value
+	r.Seconds = decoded.Seconds.value
 	return nil
 }
 
