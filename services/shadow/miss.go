@@ -1,6 +1,9 @@
 package shadow
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Outcome is the normalized outcome of one full-run test result. Test-level
 // errors that are real failures must be normalized to Failed; an incomplete
@@ -33,6 +36,7 @@ type Miss struct {
 // in full-run result order. Repeated failed result rows are not silently
 // collapsed, even when their ID matches. Incoming delivery deduplication, if
 // needed, is the caller's responsibility, based on full evidence identity.
+// IDs must be nonblank and are compared exactly, including surrounding whitespace.
 // A nil input means evidence was not supplied. Use a non-nil empty slice for
 // a known-empty selection or report. An error is not zero-miss evidence.
 func ComputeMisses(selected []string, fullRun []TestResult) ([]Miss, error) {
@@ -41,7 +45,7 @@ func ComputeMisses(selected []string, fullRun []TestResult) ([]Miss, error) {
 	}
 	run := make(map[string]struct{}, len(selected))
 	for i, id := range selected {
-		if id == "" {
+		if strings.TrimSpace(id) == "" {
 			return nil, fmt.Errorf("selection test %d: empty test ID", i)
 		}
 		run[id] = struct{}{}
@@ -49,7 +53,7 @@ func ComputeMisses(selected []string, fullRun []TestResult) ([]Miss, error) {
 
 	misses := make([]Miss, 0)
 	for i, result := range fullRun {
-		if result.TestID == "" {
+		if strings.TrimSpace(result.TestID) == "" {
 			return nil, fmt.Errorf("full-run result %d: empty test ID", i)
 		}
 		switch result.Outcome {
