@@ -89,6 +89,17 @@ for (const [order, runs] of [['forward', [first, second]], ['reversed', [second,
     verifyReview(t, {...review, runs, id}, 'Duplicate run work established by ' + id + '.');
   });
 
+  for (const [name, id] of [
+    ['a lone high surrogate', '\ud800'],
+    ['a lone low surrogate', '\udfff'],
+    ['an unpaired high surrogate after text', 'review-\ud800'],
+    ['an unpaired low surrogate before text', '\udfffreview']
+  ]) {
+    test(order + ' exact pair with ' + name + ' withholds finding in text and JSON', t => {
+      verifyReview(t, {...review, runs, id});
+    });
+  }
+
   for (const [name, separator] of Object.entries({
     LF:'\n', CR:'\r', CRLF:'\r\n', VT:'\v', FF:'\f', NEL:'\u0085', LS:'\u2028', PS:'\u2029'
   })) {
