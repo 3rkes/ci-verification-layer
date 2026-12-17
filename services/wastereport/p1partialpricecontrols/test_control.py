@@ -5,7 +5,10 @@ from pathlib import Path
 
 
 FIXTURE = Path(__file__).resolve().parent
-CASES = ["fractional-rates", "mixed", "no-rates", "untimed-only", "zero-only"]
+CASES = [
+    "all-unpriced", "fractional-rates", "mixed", "no-rates",
+    "untimed-only", "zero-only", "zero-rate",
+]
 
 
 class PartialPriceControls(unittest.TestCase):
@@ -52,3 +55,9 @@ class PartialPriceControls(unittest.TestCase):
 
     def test_zero_only(self):
         self.check_case("zero-only")
+
+    def test_zero_rate_prices_one_minute_at_zero_cents(self):
+        self.check_case("zero-rate")
+
+    def test_all_unpriced_keeps_same_time_with_unknown_subtotal(self):
+        self.check_case("all-unpriced")

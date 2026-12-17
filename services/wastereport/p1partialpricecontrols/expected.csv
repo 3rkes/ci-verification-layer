@@ -1,6 +1,8 @@
 label,observed_rows,timed_rows,timed_seconds,timed_minutes,priced_timed_rows,priced_seconds,modeled_subtotal_cents
+all-unpriced,2,2,90,1.5,0,unknown,unknown
 fractional-rates,3,3,90,1.5,2,60,11.0
 mixed,4,3,75,1.25,2,45,6.0
 no-rates,4,3,75,1.25,0,unknown,unknown
 untimed-only,1,0,unknown,unknown,0,unknown,unknown
 zero-only,1,1,0,0.0,1,0,0.0
+zero-rate,2,2,90,1.5,1,60,0.0
