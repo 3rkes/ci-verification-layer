@@ -37,8 +37,15 @@ def matches_plan(jobs, plan):
     if len(jobs) != len(expected) or {job.name for job in jobs} != set(expected):
         return False
     for job in jobs:
-        observed = sorted(test for test, _ in job.tests)
-        if job.sku != "synthetic-standard" or observed != sorted(expected[job.name]):
+        observed = []
+        for entry in job.tests:
+            if len(entry) != 2:
+                return False
+            test, seconds = entry
+            if type(seconds) not in (int, float) or not 0 <= seconds < float("inf"):
+                return False
+            observed.append(test)
+        if job.sku != "synthetic-standard" or sorted(observed) != sorted(expected[job.name]):
             return False
     return True
 
@@ -135,6 +142,13 @@ class SyntheticMeterTest(unittest.TestCase):
             self.assertEqual(metered_minutes(jobs), 16)
         self.assertEqual(measured_work(Comparison(1)), 406)
 
+        zero_full = tuple(replace(job, tests=(("keep", 61), ("omit", 0.0)))
+                          for job in SHARDS) + (CRITICAL,)
+        zero = Comparison(1, full=zero_full)
+        self.assertEqual(measured_work(zero), 0)
+        self.assertEqual(summarize([zero]), (1, 0))
+        self.assertEqual(observed_baseline_minutes([zero]), 16)
+
     def test_ten_prs_and_nightly(self):
         prs = [Comparison(n) for n in range(1, 11)]
         self.assertEqual(summarize(prs), (10, 4060))
@@ -160,6 +174,23 @@ class SyntheticMeterTest(unittest.TestCase):
             with self.subTest(incomplete=incomplete):
                 self.assertIsNone(measured_work(incomplete))
                 self.assertEqual(summarize([valid, valid, incomplete]), (1, 406))
+
+        for side, jobs in (("full", FULL), ("selected", SELECTED)):
+            first = jobs[0]
+            name = first.tests[-1][0]
+            for duration in ((-1,), (True,), (False,), (), (None,), ("1",),
+                             (float("nan"),), (float("inf"),), (float("-inf"),)):
+                with self.subTest(side=side, duration=duration):
+                    tests = first.tests[:-1] + ((name, *duration),)
+                    report = (replace(first, tests=tests),) + jobs[1:]
+                    bad = Comparison(2, **{side: report})
+                    baseline = 16 if side == "selected" else 0
+                    self.assertIsNone(measured_work(bad))
+                    self.assertEqual(summarize([bad]), (0, 0))
+                    self.assertEqual(observed_baseline_minutes([bad]), baseline)
+                    for rows in ([bad, valid], [valid, bad]):
+                        self.assertEqual(summarize(rows), (1, 406))
+                        self.assertEqual(observed_baseline_minutes(rows), baseline + 16)
 
     def test_missing_keep_with_job_present(self):
         missing = replace(SELECTED[0], tests=())
