@@ -165,6 +165,23 @@ test('zone-free endpoints stay observed but untimed', () => {
   assert.match(zero, /^Timed \/ observed attempts: 1 \/ 1$/m);
 });
 
+test('submillisecond endpoints cannot certify measured or priced attempts', () => {
+  const control = { ...first, job_id: 'sibling' };
+  for (const fraction of ['0001', '12300010']) {
+    assertUntimed({ ...first, started_at: '2026-11-01T00:00:00.' + fraction + 'Z' }, control);
+    assertUntimed({ ...first, ended_at: '2026-11-01T00:01:01.' + fraction + '+00:00' }, control);
+  }
+
+  const exact = { ...first, started_at: '2026-10-31T19:00:00.123000-05:00',
+    ended_at: '2026-11-01T01:01:01.1230+0100' };
+  assert.equal(complete([exact]), complete([control]));
+  const zero = complete([{ ...exact, ended_at: '2026-11-01T00:00:00.123Z' }]);
+  assert.match(zero, /^Observed runtime: 0 s \(total\)$/m);
+  assert.match(zero, /^Timed \/ observed attempts: 1 \/ 1$/m);
+  assert.match(zero, /^Priced \/ observed attempts: 1 \/ 1$/m);
+  assert.match(zero, /^Estimated runner cost: USD 0\.000 \(total\)$/m);
+});
+
 function assertUntimed(invalid, control) {
   const { started_at, ended_at } = invalid;
   for (const [records, count, coverage, runtime, cost, excluded] of [
