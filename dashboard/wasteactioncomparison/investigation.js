@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -17,7 +18,8 @@ const report = {
   action: 'Compare the triggers for these two job records.'
 };
 if (recordFile) {
-  const record = JSON.parse(readFileSync(recordFile, 'utf8'));
+  const bytes = readFileSync(recordFile);
+  const record = isUtf8(bytes) ? JSON.parse(bytes.toString('utf8')) : null;
   const runs = jobs.map(({run, attempt}) => ({run, attempt}));
   if (record?.finding === 'equivalent' && typeof record.id === 'string' &&
       record.id.isWellFormed() &&
