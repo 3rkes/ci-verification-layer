@@ -49,7 +49,7 @@ function observe(root, originalExitStatus) {
   return {
     suites, leaves, hookFailures, failedLeaves, originalExitStatus,
     certifiedSuccess, requiresFullSuite: !certifiedSuccess,
-    misses: certifiedSuccess ? 0 : null,
+    misses: null,
   };
 }
 
