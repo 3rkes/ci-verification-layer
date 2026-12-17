@@ -21,11 +21,18 @@ const changes = {
   pr: 18, observed_at: '2026-11-01T10:00:01Z', attribution: { status: 'pending' },
 };
 
+function checkComparison(miss, candidate, expected) {
+  const originalMiss = structuredClone(miss);
+  const originalReceipt = structuredClone(candidate);
+  assert.equal(compareReceipt(miss, candidate), expected);
+  assert.deepEqual(miss, originalMiss);
+  assert.deepEqual(candidate, originalReceipt);
+}
+
 function checkConflict(candidate) {
   const miss = structuredClone(known);
-  assert.equal(compareReceipt(miss, candidate), 'conflict');
-  assert.deepEqual(miss, known);
-  assert.equal(compareReceipt(miss, receipt), 'match');
+  checkComparison(miss, candidate, 'conflict');
+  checkComparison(miss, structuredClone(receipt), 'match');
 }
 
 for (const [field, value] of Object.entries(changes)) {
@@ -37,4 +44,43 @@ for (const [field, value] of Object.entries(changes)) {
 test('missing observation time preserves the known miss', () => {
   const { observed_at, ...partial } = receipt;
   checkConflict(partial);
+});
+
+for (const field of Object.keys(receipt)) {
+  if (field === 'observed_at') continue; // Covered by the observation time test above.
+  test('missing ' + field + ' conflicts before exact redelivery', () => {
+    const partial = structuredClone(receipt);
+    delete partial[field];
+    checkConflict(partial);
+  });
+}
+
+for (const field of ['pr', 'test_attempt']) {
+  test('string ' + field + ' conflicts before exact redelivery', () => {
+    checkConflict({ ...receipt, [field]: String(receipt[field]) });
+  });
+}
+
+test('numeric run_attempt_id conflicts before exact redelivery', () => {
+  checkConflict({ ...receipt, run_attempt_id: 1 });
+});
+
+test('unexpected receipt fields conflict before exact redelivery', () => {
+  checkConflict({ ...receipt, flaky_classification: known.flaky_classification });
+  checkConflict({ ...receipt, extra: true });
+});
+
+test('reordered receipt fields match without mutation', () => {
+  const reordered = Object.fromEntries(Object.entries(receipt).reverse());
+  checkComparison(structuredClone(known), reordered, 'match');
+});
+
+test('independent annotation updates preserve the exact receipt', () => {
+  const miss = structuredClone(known);
+  const snapshot = structuredClone(receipt);
+  checkComparison(miss, snapshot, 'match');
+  miss.attribution = { status: 'pending' };
+  checkComparison(miss, snapshot, 'match');
+  miss.flaky_classification = 'flaky';
+  checkComparison(miss, snapshot, 'match');
 });
