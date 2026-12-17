@@ -22,6 +22,24 @@ function matchesRoster(ids, roster) {
   return true;
 }
 
+function parseReport(json) {
+  const report = JSON.parse(json);
+  // Syntax is valid. Scan whole strings so punctuation inside values is inert.
+  // Only a string followed by a colon names a member of the current object.
+  const objects = [];
+  for (const [token, name, colon] of json.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}]/g)) {
+    if (token === '{') objects.push(new Set());
+    else if (token === '}') objects.pop();
+    else if (colon) {
+      const key = JSON.parse(name);
+      const keys = objects.at(-1);
+      if (keys.has(key)) assert.fail('duplicate JSON key: ' + key);
+      keys.add(key);
+    }
+  }
+  return report;
+}
+
 function checkViews(olderParentsCovered, text, json, evidence = completeEvidence) {
   const roster = new Set(observed);
   const complete = olderParentsCovered === true && evidence.retained === true &&
@@ -38,7 +56,7 @@ function checkViews(olderParentsCovered, text, json, evidence = completeEvidence
     ['Priced among observed rows', 'priced_among_observed_rows', '0/2'],
   ];
   const lines = text.trimEnd().split('\n');
-  const report = JSON.parse(json);
+  const report = parseReport(json);
   for (const [label, key, expected] of fields) {
     assert.deepEqual(lines.filter(line => line.startsWith(label + ':')),
       [label + ': ' + (expected ?? 'unknown')], label);
@@ -140,3 +158,25 @@ for (const [name, text, json] of [['partial', partialText, partialJSON], ['compl
     });
   }
 }
+
+for (const [name, members, key] of [
+  ['numeric then null', '"full_cohort_total":2,"full_cohort_total":null', 'full_cohort_total'],
+  ['null then numeric', '"full_cohort_total":null,"full_cohort_total":2', 'full_cohort_total'],
+  ['agreeing totals', '"full_cohort_total":null,"full_cohort_total":null', 'full_cohort_total'],
+  ['escaped equivalent', '"full_cohort_\\u0074otal":2,"full_cohort_total":null', 'full_cohort_total'],
+  ['agreeing billing', '"actual_billing":null,"actual_billing":null', 'actual_billing'],
+]) {
+  test('synthetic partial roster rejects duplicate JSON evidence: ' + name, () => {
+    const raw = partialJSON.replace('"' + key + '": null', members);
+    assert.throws(() => checkViews(false, partialText, raw), { message: 'duplicate JSON key: ' + key });
+  });
+}
+
+test('synthetic roster ignores key-like text and names in separate objects', () => {
+  const json = JSON.stringify({
+    ...JSON.parse(partialJSON),
+    note: '}"full_cohort_total":2{',
+    metadata: [{ observed_rows: 2 }, { observed_rows: 2 }],
+  });
+  checkViews(false, partialText, json);
+});
