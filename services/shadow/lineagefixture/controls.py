@@ -39,7 +39,9 @@ def compare(expected, selected, rows, complete) -> Optional[set]:
 
 def compare_evidence(expected, selected, rows, complete) -> Union[set, LowerBound, None]:
     """Return an exact set, a nonempty lower bound, or None if unknown."""
-    if selected is None or rows is None:
+    if rows is None or type(selected) not in (set, frozenset, list, tuple):
+        return None
+    if any(type(test) is not str or not test for test in selected):
         return None
     if not isinstance(expected, Scope) or not positive_identity(expected.run_attempt):
         return None
@@ -105,6 +107,24 @@ def main():
           LowerBound({(scope, opaque.test, 1)}))
     check("missing selection", compare_evidence(scope, None, [first], True), None)
     check("selected failure", compare_evidence(scope, {first.test}, [first], True), set())
+
+    longer = first.test + "-long"
+    failures = [first, retry, first, retry]
+    inventories = [
+        ("scalar exact", first.test, True, None),
+        ("scalar substring", longer, True, None),
+        ("noncollection", 42, True, None),
+        ("mixed nonstring", {first.test, 1}, True, None),
+        ("mixed empty", [longer, ""], True, None),
+        ("mixed incomplete", [longer, None], False, None),
+        ("longer ID", {longer}, True, {one, two}),
+        ("exact ID", {first.test}, True, set()),
+        ("longer ID incomplete", {longer}, False, LowerBound({one, two})),
+    ]
+    for name, selected, complete, wanted in inventories:
+        check(name, compare_evidence(scope, selected, failures, complete), wanted)
+        check(f"projection {name}", compare(scope, selected, failures, complete),
+              wanted if complete else None)
 
     check("projection missing report", compare(scope, set(), None, True), None)
     check("projection verified empty", compare(scope, set(), [], True), set())
