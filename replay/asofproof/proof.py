@@ -24,12 +24,19 @@ def _require_pr(pr):
         raise ValueError("PR must be a positive integer")
 
 
+def _require_tick(tick):
+    if type(tick) is not int:
+        raise ValueError("tick must be an integer")
+
+
 def seal(pr, tick, inventory, training):
     _require_pr(pr)
+    _require_tick(tick)
     tests = tuple(sorted(inventory))
     rows = list(training)
     for row in rows:
         _require_pr(row.pr)
+        _require_tick(row.available)
     rows.sort()
     rows = tuple(rows)
     if not tests or len(tests) != len(set(tests)):
@@ -74,8 +81,11 @@ class OccurrenceLedger(NamedTuple):
 def misses(decision, report, ledger):
     for record in (decision, report, ledger):
         _require_pr(record.pr)
+    for tick in (decision.sealed_at, ledger.sealed_at, report.started, report.reported):
+        _require_tick(tick)
     for row in decision.training:
         _require_pr(row.pr)
+        _require_tick(row.available)
     for attempt in (report.attempt, ledger.attempt):
         if type(attempt) is not int or attempt < 1:
             raise ValueError("attempt must be a positive integer")
