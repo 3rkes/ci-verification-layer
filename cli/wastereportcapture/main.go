@@ -90,7 +90,12 @@ func seconds(row history.Observation) (*float64, error) {
 	if err != nil {
 		return nil, err
 	}
-	value := end.Sub(begin).Seconds()
+	elapsed := end.Sub(begin)
+	// Time.Sub saturates when the interval exceeds the duration range.
+	if !begin.Add(elapsed).Equal(end) {
+		return nil, fmt.Errorf("capture rejected: elapsed duration overflow")
+	}
+	value := elapsed.Seconds()
 	return &value, nil
 }
 
