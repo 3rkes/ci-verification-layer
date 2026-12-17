@@ -9,13 +9,18 @@ const otherDecision = ['d2', ...shared.slice(1)];
 const shadow = { misses: [shared, retry], prs: [1, 2], complete: true };
 const safetyNet = { misses: [shared, otherDecision], prs: [2, 3], complete: true };
 
-function hasCompleteInventory(lane) {
+function snapshotInventory(lane) {
   const { complete, prs } = lane ?? {};
-  if (complete !== true || !Array.isArray(prs)) return false;
-  for (let i = 0; i < prs.length; i++) {
-    if (!Object.hasOwn(prs, i) || !Number.isSafeInteger(prs[i]) || prs[i] <= 0) return false;
+  if (complete !== true || !Array.isArray(prs)) return null;
+  const snapshot = [];
+  const length = prs.length;
+  for (let i = 0; i < length; i++) {
+    if (!Object.hasOwn(prs, i)) return null;
+    const pr = prs[i];
+    if (!Number.isSafeInteger(pr) || pr <= 0) return null;
+    snapshot.push(pr);
   }
-  return true;
+  return snapshot;
 }
 
 function snapshotOccurrence(row) {
@@ -53,12 +58,14 @@ function reconcile(left, right) {
       misses.set(JSON.stringify(occurrence), occurrence);
     }
   }
+  const leftPRs = snapshotInventory(left);
+  const rightPRs = snapshotInventory(right);
   return {
     occurrences: [...misses.values()],
     // Keep confirmed misses, but require complete evidence to report zero.
     count: incomplete && !misses.size ? null : misses.size,
-    denominator: hasCompleteInventory(left) && hasCompleteInventory(right)
-      ? new Set([...left.prs, ...right.prs]).size
+    denominator: leftPRs && rightPRs
+      ? new Set([...leftPRs, ...rightPRs]).size
       : null,
   };
 }
@@ -136,6 +143,36 @@ for (const [reason, evidence] of [
     });
   }
 }
+
+test('PR union uses one validated snapshot per lane', () => {
+  for (const lane of [shadow, safetyNet]) {
+    const unique = lane === shadow ? 1 : 3;
+    for (const first of [2, 0]) {
+      let rosterReads = 0;
+      let indexReads = 0;
+      let iterations = 0;
+      const prs = [unique, first];
+      Object.defineProperty(prs, 1, {
+        get() { return ++indexReads === 1 ? first : 99; },
+      });
+      prs[Symbol.iterator] = function* () {
+        iterations++;
+        yield unique;
+        yield 2;
+        yield 98;
+      };
+      const changing = {
+        ...lane,
+        get prs() { return ++rosterReads === 1 ? prs : [unique, 2, 97]; },
+      };
+      const result = lane === shadow ? reconcile(changing, safetyNet) : reconcile(shadow, changing);
+      assert.deepEqual(result, { ...expected, denominator: first === 2 ? 3 : null });
+      assert.equal(rosterReads, 1);
+      assert.equal(indexReads, 1);
+      assert.equal(iterations, 0);
+    }
+  }
+});
 
 test('dense inventories count repeated and overlapping safe PR IDs once', () => {
   const left = { ...shadow, prs: [1, 1, Number.MAX_SAFE_INTEGER] };
