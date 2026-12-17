@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixtures } from './fixtures.ts';
-import { render } from './report.ts';
+import { render, type Summary } from './report.ts';
 
 test('Partial empty shows observed zero and explains the unknown total', () => {
   assert.equal(render(fixtures['Partial, no runs observed']), `Coverage: Partial
@@ -156,4 +156,16 @@ Whole-window CI minutes (total): Unknown`);
   const inferred = render({ ...complete, coverage: 'partial', observedMinutes: { state: 'missing' } });
   assert.match(inferred, /Some run durations are missing/);
   assert.ok(!inferred.includes(fallback));
+});
+
+test('unknown duration tag cannot certify a window', () => {
+  for (const summary of [fixtures['Confirmed empty roster'], fixtures['Complete, measured runs']]) {
+    for (const observedMinutes of [{}, { state: 'unexpected', value: 0 }, { state: null }]) {
+      const input = { ...summary, observedMinutes } as unknown as Summary;
+      assert.throws(() => render(input), {
+        name: 'TypeError',
+        message: 'observedMinutes.state must be known, missing or unavailable'
+      });
+    }
+  }
 });

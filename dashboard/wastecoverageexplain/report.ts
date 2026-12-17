@@ -18,10 +18,15 @@ export type Summary = {
 };
 
 function minutesText(minutes: Minutes): string {
-  switch (minutes.state) {
-    case 'known': return String(minutes.value);
+  switch (minutes?.state) {
+    case 'known':
+      if (!Number.isFinite(minutes.value) || minutes.value < 0) {
+        throw new RangeError('observedMinutes.value must be finite and nonnegative');
+      }
+      return String(minutes.value);
     case 'missing': return 'Missing';
     case 'unavailable': return 'Unavailable';
+    default: throw new TypeError('observedMinutes.state must be known, missing or unavailable');
   }
 }
 
@@ -30,9 +35,7 @@ export function render(summary: Summary): string {
     throw new RangeError('observedRuns must be a nonnegative safe integer');
   }
   const minutes = summary.observedMinutes;
-  if (minutes.state === 'known' && (!Number.isFinite(minutes.value) || minutes.value < 0)) {
-    throw new RangeError('observedMinutes.value must be finite and nonnegative');
-  }
+  const observed = minutesText(minutes);
 
   const reasons = new Set(summary.reasons);
   if (minutes.state === 'missing') reasons.add('missing_duration');
@@ -45,9 +48,8 @@ export function render(summary: Summary): string {
   if (summary.coverage === 'partial' && reasons.size === 0) {
     messages.push('No reason was supplied for partial coverage.');
   }
-  const observed = minutesText(summary.observedMinutes);
   const verifiedEmpty = complete && summary.observedRuns === 0 &&
-    summary.observedMinutes.state === 'known' && summary.observedMinutes.value === 0;
+    minutes.state === 'known' && minutes.value === 0;
 
   return [
     'Coverage: ' + (verifiedEmpty ? 'Verified empty' : complete ? 'Complete' : 'Partial'),
