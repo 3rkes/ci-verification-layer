@@ -59,6 +59,7 @@ type event struct {
 
 var sha = regexp.MustCompile("^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 var drive = regexp.MustCompile("^[a-zA-Z]:")
+var observedTimeWire = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$`)
 
 func textOK(s string) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= 1024 && !strings.ContainsFunc(s, func(r rune) bool { return r < 32 || r == 127 })
@@ -106,7 +107,7 @@ func decode(raw []byte) (event, bool) {
 	if json.Unmarshal(raw, &e) != nil || e.Version != "test-events.v1" || !e.Binding.valid() || !idOK(e.ID) || e.AttemptNumber < 1 || e.Duration == nil || *e.Duration < 0 {
 		return e, false
 	}
-	if !slices.Contains([]string{"passed", "failed", "skipped", "error"}, e.Result) || !strings.HasSuffix(e.Observed, "Z") {
+	if !slices.Contains([]string{"passed", "failed", "skipped", "error"}, e.Result) || !observedTimeWire.MatchString(e.Observed) {
 		return e, false
 	}
 	if _, err := time.Parse(time.RFC3339Nano, e.Observed); err != nil {
