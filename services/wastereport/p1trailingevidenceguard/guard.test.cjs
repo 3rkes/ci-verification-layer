@@ -3,17 +3,29 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 
 const specimen = '{"observed":0} \t\r\n';
-for (const [name, suffix, status, output] of [
-  ['synthetic object with JSON whitespace', '', 0, specimen],
-  ['synthetic trailing second value', 'false', 1, ''],
-  ['synthetic standalone trailing comma', ',', 1, ''],
+const multilingual = Buffer.from(' \t{\r\n  "text": "café 東京 🌍\\n\\u0041"\r\n} \t\r\n');
+const malformed = Buffer.concat([
+  Buffer.from('{"text":"'),
+  Buffer.from([0xc3, 0x28]),
+  Buffer.from('"}'),
+]);
+
+for (const [name, input, status] of [
+  ['synthetic object with JSON whitespace', Buffer.from(specimen), 0],
+  ['synthetic trailing second value', Buffer.from(specimen + 'false'), 1],
+  ['synthetic standalone trailing comma', Buffer.from(specimen + ','), 1],
+  ['preserves multilingual text, escapes and whitespace byte for byte', multilingual, 0],
+  ['rejects malformed UTF-8 inside a JSON string', malformed, 1],
+  ['rejects top-level null', Buffer.from('null'), 1],
+  ['rejects a top-level array', Buffer.from('[]'), 1],
+  ['rejects a top-level string', Buffer.from('"text"'), 1],
+  ['rejects a top-level number', Buffer.from('42'), 1],
+  ['rejects a top-level boolean', Buffer.from('true'), 1],
 ]) {
   test(name, () => {
-    const result = spawnSync(process.execPath, [require.resolve('./guard.cjs')], {
-      input: specimen + suffix,
-      encoding: 'utf8',
-    });
+    const result = spawnSync(process.execPath, [require.resolve('./guard.cjs')], { input });
     assert.equal(result.status, status);
-    assert.equal(result.stdout, output);
+    assert.deepEqual(result.stdout, status === 0 ? input : Buffer.alloc(0));
+    assert.deepEqual(result.stderr, Buffer.alloc(0));
   });
 }
