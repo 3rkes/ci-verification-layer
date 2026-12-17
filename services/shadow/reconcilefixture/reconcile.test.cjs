@@ -3,11 +3,12 @@ const assert = require('node:assert/strict');
 
 // Synthetic summaries of already identified misses. Occurrence tuples are
 // [decision, repo, head, runner, run, run attempt, test ID, test attempt].
+const target = Object.freeze({ repo: 'fixture/repo', windowId: 'window-A' });
 const shared = ['d1', 'fixture/repo', 'a'.repeat(40), 'pytest', 'run1', '1', 'test_x', 1];
 const retry = [...shared.slice(0, -1), 2];
 const otherDecision = ['d2', ...shared.slice(1)];
-const shadow = { misses: [shared, retry], prs: [1, 2], complete: true };
-const safetyNet = { misses: [shared, otherDecision], prs: [2, 3], complete: true };
+const shadow = { ...target, misses: [shared, retry], prs: [1, 2], complete: true };
+const safetyNet = { ...target, misses: [shared, otherDecision], prs: [2, 3], complete: true };
 
 function snapshotInventory(lane) {
   const { complete, prs } = lane ?? {};
@@ -39,27 +40,30 @@ function snapshotOccurrence(row) {
   return fields;
 }
 
-// Both lanes summarize the same synthetic repository and reporting window.
+function targetLane(lane) {
+  return lane?.repo === target.repo && lane.windowId === target.windowId ? lane : null;
+}
+
 // Count the union of evaluated PRs only when both inventories are complete.
 function reconcile(left, right) {
+  const lanes = [targetLane(left), targetLane(right)];
   const misses = new Map();
   let incomplete = false;
-  for (const lane of [left, right]) {
+  for (const lane of lanes) {
     if (!Array.isArray(lane?.misses)) {
       incomplete = true;
       continue;
     }
     for (const row of lane.misses) {
       const occurrence = snapshotOccurrence(row);
-      if (!occurrence) {
+      if (!occurrence || occurrence[1] !== target.repo) {
         incomplete = true;
         continue;
       }
       misses.set(JSON.stringify(occurrence), occurrence);
     }
   }
-  const leftPRs = snapshotInventory(left);
-  const rightPRs = snapshotInventory(right);
+  const [leftPRs, rightPRs] = lanes.map(snapshotInventory);
   return {
     occurrences: [...misses.values()],
     // Keep confirmed misses, but require complete evidence to report zero.
@@ -74,6 +78,33 @@ const expected = { occurrences: [shared, retry, otherDecision], count: 3, denomi
 
 test('shared occurrence and PR count once, distinct attempt and decision survive', () => {
   assert.deepEqual(reconcile(shadow, safetyNet), expected);
+});
+
+test('only target repository and window contribute to reconciliation', () => {
+  const empty = { ...target, misses: [], prs: [], complete: true };
+  const foreign = ['d3', 'fixture/other', ...shared.slice(2)];
+  const unknown = { occurrences: [], count: null, denominator: null };
+  const confirmed = { occurrences: [shared, retry], count: 2, denominator: null };
+
+  function checkBoth(left, right, result) {
+    assert.deepEqual(reconcile(left, right), result);
+    assert.deepEqual(reconcile(right, left), result);
+  }
+
+  for (const lane of [
+    { ...safetyNet, repo: foreign[1], misses: [foreign, otherDecision] },
+    { ...safetyNet, windowId: 'window-B' },
+    { ...safetyNet, repo: undefined },
+    { ...safetyNet, windowId: undefined },
+  ]) {
+    checkBoth(shadow, lane, confirmed);
+    checkBoth(empty, { ...lane, misses: [] }, unknown);
+    checkBoth(lane, { ...lane, prs: [1, 2] }, unknown);
+  }
+
+  checkBoth({ ...shadow, misses: [shared, foreign, retry] },
+    { ...safetyNet, misses: [] }, { ...confirmed, denominator: 3 });
+  checkBoth(empty, { ...shadow, misses: [foreign] }, { ...unknown, denominator: 2 });
 });
 
 test('redelivery within one lane preserves counts', () => {
@@ -112,7 +143,7 @@ for (const lane of ['shadow', 'safety net']) {
 }
 
 test('complete empty inventories have a known zero denominator', () => {
-  const empty = { misses: [], prs: [], complete: true };
+  const empty = { ...target, misses: [], prs: [], complete: true };
   assert.deepEqual(reconcile(empty, empty), { occurrences: [], count: 0, denominator: 0 });
 });
 
@@ -181,7 +212,7 @@ test('dense inventories count repeated and overlapping safe PR IDs once', () => 
 });
 
 test('an observed empty lane leaves the other complete PR count intact', () => {
-  const empty = { misses: [], prs: [], complete: true };
+  const empty = { ...target, misses: [], prs: [], complete: true };
   for (const result of [reconcile(empty, shadow), reconcile(shadow, empty)]) {
     assert.deepEqual(result, { occurrences: [shared, retry], count: 2, denominator: 2 });
   }
@@ -210,7 +241,7 @@ test('invalid occurrences preserve independent misses in either lane', () => {
 });
 
 test('missing or malformed miss evidence cannot establish zero', () => {
-  const inventory = { prs: [2, 3], complete: true };
+  const inventory = { ...target, prs: [2, 3], complete: true };
   const empty = { ...shadow, misses: [] };
   const malformed = [null, 'bad', {}, [null]].map(misses => ({ ...inventory, misses }));
   for (const lane of [inventory, ...malformed]) {
@@ -222,7 +253,7 @@ test('missing or malformed miss evidence cannot establish zero', () => {
 });
 
 test('absent lane leaves the reporting window outstanding', () => {
-  const empty = { misses: [], prs: [], complete: true };
+  const empty = { ...target, misses: [], prs: [], complete: true };
   const surviving = { ...shadow, misses: [shared, retry, [...shared]] };
   const unknown = { occurrences: [], count: null, denominator: null };
 
