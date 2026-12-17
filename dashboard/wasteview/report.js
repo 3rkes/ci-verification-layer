@@ -27,13 +27,15 @@ function group(title, metrics) {
 }
 
 function modeled(amount, minutes, kind) {
-  if (amount === 'Unknown') return amount;
-  if (minutes === '0 min') return `Modeled ${amount} (no ${kind} minutes to price)`;
-  // Partial fixture amounts already include their own priced-minute fraction.
-  if (amount.includes(' min priced)')) {
+  if (amount === 'Unknown' || minutes === 'Unknown') return 'Unknown';
+  if (amount.includes(' partial ')) {
+    const fraction = amount.match(/ partial \((\d+)\/([1-9]\d*) min priced\)$/);
+    if (!fraction) return 'Unknown';
+    const [, priced, observed] = fraction;
+    if (minutes !== `${observed} min` || BigInt(priced) > BigInt(observed)) return 'Unknown';
     return `Modeled ${amount.replace(' min priced)', ` ${kind} minutes priced)`)}`;
   }
-  if (minutes === 'Unknown') return 'Unknown';
+  if (minutes === '0 min') return `Modeled ${amount} (no ${kind} minutes to price)`;
   const total = minutes.replace(/ min$/, '');
   return `Modeled ${amount} (${total}/${total} ${kind} minutes priced)`;
 }
