@@ -78,7 +78,15 @@ unless the witness overrides it. The projection alone cannot prove membership.
 | r | old | first | missing | unknown | original |
 | r | old | first | reversed | unknown | original |
 
-**November match.** Expect 63 observed seconds including 2 verified retry
+**November match.** The same invocation must independently admit partial
+traversal for the November scope and explicit unpriced status for each of
+the four keys above. Infer neither fact from the other, missing duration,
+missing pricing or retry proof. Withhold each claim until every fact it
+depends on is independently admitted and bound to this exact repository,
+UTC window and four-key roster. Existing offline fixtures demonstrate
+complementary parts only. They do not establish both in one invocation.
+
+Expect 63 observed seconds including 2 verified retry
 seconds, four known jobs, 2/4 timed and 0/4 priced. Traversal is partial.
 Full duration and billing remain unknown.
 
