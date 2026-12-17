@@ -108,3 +108,26 @@ test('runner enrichment in either order and identical replay count each attempt 
   assert.equal(complete([unknownFirst, unknownOther, first, first]), baseline);
   assert.equal(complete([first, unknownOther, unknownFirst, unknownFirst]), baseline);
 });
+
+test('compatible replay counts 61 rated and 2 unrated seconds once without changing rated cost', () => {
+  const output = complete([unknownFirst, unknownOther, first, unknownOther, unknownFirst]);
+  assert.match(output, /^Observed runtime: 63 s \(total\)$/m);
+  assert.match(output, /^Timed attempts excluded from estimate: 1 \(2 s observed\)$/m);
+  assert.match(output, /^Estimated runner cost: USD 0\.016 \(partial subtotal\)$/m);
+});
+
+test('verified zero unpriced timed work differs from unavailable history', () => {
+  for (const name of ['complete', 'empty']) {
+    assert.match(run(name).stdout, /^Timed attempts excluded from estimate: 0 \(0 s observed\)$/m);
+  }
+  assert.match(run('unavailable').stdout, /^Timed attempts excluded from estimate: unknown$/m);
+});
+
+test('quarantined and untimed attempts contribute no unpriced work while the warning remains', () => {
+  const conflict = { ...unknownFirst, workflow_id: 'another-workflow' };
+  const untimed = { ...unknownOther, job_id: 'untimed', ended_at: null };
+  const output = complete([unknownFirst, conflict, unknownFirst, unknownOther, untimed]);
+  assert.match(output, /^Timed attempts excluded from estimate: 1 \(2 s observed\)$/m);
+  assert.match(output, /^Conflicting attempts: 1$/m);
+  assert.match(output, /^Estimated runner cost: unverified \(conflicting evidence\)$/m);
+});
