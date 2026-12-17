@@ -1,0 +1,7 @@
+{
+  "name": "vitest-unhandled",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
