@@ -14,17 +14,18 @@ export function renderStatus({ membership, jobs, durationsRun }) {
       throw new RangeError('Job duration must be finite and nonnegative.');
     }
     const total = measured.reduce((sum, minutes) => sum + minutes, 0);
+    const hasTotal = measured.length > 0 && Number.isFinite(total);
     if (complete) {
       lines.push(`Jobs with measured duration: ${measured.length} of ${count}.`);
     } else {
       lines.push(`Jobs observed so far: ${count}.`,
         `Jobs with measured duration observed so far: ${measured.length}.`);
     }
-    if (measured.length) {
+    if (hasTotal) {
       const scope = complete ? '' : ' observed so far';
       lines.push(`Measured job minutes${scope}: ${total}.`);
     }
-    lines.push(complete && measured.length === count
+    lines.push(hasTotal && complete && measured.length === count
       ? `Full duration: ${total} job minutes.` : 'Full duration unknown.');
   }
   return lines.join('\n') + '\n';

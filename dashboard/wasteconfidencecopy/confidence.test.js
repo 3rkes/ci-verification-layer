@@ -19,6 +19,17 @@ for (const [id, name, fixture] of cases) {
 }
 
 const durationCases = [
+  ['complete history reports the largest finite total', 'complete', [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2], [
+    'Jobs with measured duration: 2 of 2.',
+    `Measured job minutes: ${Number.MAX_VALUE}.`,
+    `Full duration: ${Number.MAX_VALUE} job minutes.`,
+  ]],
+  ['partial history reports the largest finite subtotal only', 'partial', [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2], [
+    'Jobs observed so far: 2.',
+    'Jobs with measured duration observed so far: 2.',
+    `Measured job minutes observed so far: ${Number.MAX_VALUE}.`,
+    'Full duration unknown.',
+  ]],
   ['partial empty history leaves activity and full duration unknown', 'partial', [], [
     'Jobs observed so far: 0.',
     'Jobs with measured duration observed so far: 0.',
@@ -49,6 +60,23 @@ for (const [name, membership, jobs, lines] of durationCases) {
 }
 
 const measurementCases = [
+  ['complete history keeps coverage but omits overflowing totals', 'complete', [Number.MAX_VALUE, Number.MAX_VALUE], [
+    'Jobs in history: 2.',
+    'Duration measurements not run.',
+    'Full duration unknown.',
+  ], [
+    'Jobs with measured duration: 2 of 2.',
+    'Full duration unknown.',
+  ]],
+  ['partial history keeps observed counts but omits an overflowing subtotal', 'partial', [Number.MAX_VALUE, Number.MAX_VALUE], [
+    'Jobs observed so far: 2.',
+    'Duration measurements not run.',
+    'Full duration unknown.',
+  ], [
+    'Jobs observed so far: 2.',
+    'Jobs with measured duration observed so far: 2.',
+    'Full duration unknown.',
+  ]],
   ['fractional minutes and measured zero count only after measurement', 'complete', [0, 0.25], [
     'Jobs in history: 2.',
     'Duration measurements not run.',
