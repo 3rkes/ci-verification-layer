@@ -30,7 +30,8 @@ function evaluate(row) {
   const failed = [];
   if (row.marks?.repositoryPublic !== true || row.marks?.reportPublic !== true)
     failed.push('public-marks');
-  if (!/^[a-f0-9]{40}$/.test(row.testedTree ?? '') || row.testedTree !== row.provenance.expectedTree)
+  const tree = row.testedTree;
+  if (typeof tree !== 'string' || !/^[a-f0-9]{40}$/.test(tree) || tree !== row.provenance.expectedTree)
     failed.push('tested-tree');
 
   const tests = row.inventory?.tests;
