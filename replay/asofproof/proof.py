@@ -29,10 +29,16 @@ def _require_tick(tick):
         raise ValueError("tick must be an integer")
 
 
+def _require_test_name(test):
+    if type(test) is not str or not test.strip():
+        raise ValueError("test name must be a nonblank string")
+
+
 def _require_training_row(row):
     _require_pr(row.pr)
     _require_occurrence_id(row.occurrence)
     _require_tick(row.available)
+    _require_test_name(getattr(row, "test", None))
     if type(getattr(row, "failed", None)) is not bool:
         raise ValueError("training outcome must be a boolean")
 
@@ -40,10 +46,13 @@ def _require_training_row(row):
 def seal(pr, tick, inventory, training):
     _require_pr(pr)
     _require_tick(tick)
-    tests = tuple(sorted(inventory))
+    tests = list(inventory)
+    for test in tests:
+        _require_test_name(test)
     rows = list(training)
     for row in rows:
         _require_training_row(row)
+    tests = tuple(sorted(tests))
     rows.sort()
     rows = tuple(rows)
     if not tests or len(tests) != len(set(tests)):
@@ -110,10 +119,12 @@ def misses(decision, report, ledger):
         raise ValueError("report outside ledger scope")
     if ledger.sealed_at >= report.started:
         raise ValueError("ledger must precede the run")
-    for occ, _ in ledger.occurrences:
+    for occ, test in ledger.occurrences:
         _require_occurrence_id(occ)
-    for occ, _, _ in report.rows:
+        _require_test_name(test)
+    for occ, test, _ in report.rows:
         _require_occurrence_id(occ)
+        _require_test_name(test)
     observed = frozenset((occ, test) for occ, test, _ in report.rows)
     if observed != ledger.occurrences:
         raise ValueError("incomplete or foreign occurrence ledger")
