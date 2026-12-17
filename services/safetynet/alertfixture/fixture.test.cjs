@@ -120,3 +120,30 @@ test('invalid selection cannot resolve a skipped failure', () => {
     }
   }
 });
+
+test('malformed occurrence rows cannot suppress neighboring confirmed alerts', () => {
+  const invalid = [];
+  for (const index of [0, 2, 3]) {
+    const missing = failure(second);
+    missing.splice(index, 1);
+    invalid.push(missing);
+    for (const value of [null, '', ' \t', [], {}, 1, false]) {
+      const row = failure(second);
+      row[index] = value;
+      invalid.push(row);
+    }
+  }
+  for (const sha of ['0'.repeat(40), 'g'.repeat(40), tested.slice(1), tested + '\n']) {
+    const row = failure(second);
+    row[2] = sha;
+    invalid.push(row);
+  }
+
+  const retry = failure(first, 2);
+  const pending = failure(null);
+  assert.deepEqual(alerts([retry, ...invalid, pending, retry, pending], ['2026-01-02']), [
+    ...invalid.map(() => ({ kind: 'rejected_row', reason: 'invalid_occurrence' })),
+    miss(2, first), miss(1, null),
+    { kind: 'missing_night', night: '2026-01-02', evidence: 'overdue', misses: null },
+  ]);
+});
