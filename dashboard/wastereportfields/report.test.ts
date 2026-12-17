@@ -33,3 +33,30 @@ test('independent classifications cannot imply savings or fill missing fields', 
     ['Authored-by-agent share', 'Unavailable'], ['Flaky time', '0 min'], ['Estimated savings', 'Unavailable']
   ]);
 });
+
+const fields = [
+  ['unrelatedMinutes', 'Unrelated-change time', 1.25, '1.25 min', '0 min'],
+  ['agentPercent', 'Authored-by-agent share', 37.5, '37.5%', '0%'],
+  ['flakyMinutes', 'Flaky time', 2.75, '2.75 min', '0 min'],
+  ['estimatedSavingsMinutes', 'Estimated savings', 3.125, '3.125 min', '0 min']
+] as const;
+
+for (const mode of ['fractional', 'zero']) {
+  for (let mask = 0; mask < 2 ** fields.length; mask++) {
+    const present = fields.filter((_, index) => mask & (1 << index));
+    const names = present.map(([key]) => key).join(', ') || 'none';
+    test(`${mode} optional fields present: ${names}`, () => {
+      const optional = Object.fromEntries(present.map(([key, , amount]) =>
+        [key, mode === 'zero' ? 0 : amount]
+      ));
+      const report = renderReport({ observedMinutes: 12.75, ...optional });
+      assert.deepEqual(rows(report), [
+        ['Observed CI time', '12.75 min'],
+        ...fields.map(([key, label, , fractional, zero]) => {
+          const expected = mode === 'zero' ? zero : fractional;
+          return [label, Object.hasOwn(optional, key) ? expected : 'Unavailable'];
+        })
+      ]);
+    });
+  }
+}
