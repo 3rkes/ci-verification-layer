@@ -147,3 +147,37 @@ test('caller mutations cannot rewrite attribution history across retries and cor
     assert.deepEqual(fixture.observedMisses, expected);
   }
 });
+
+const inheritedEntry = Object.setPrototypeOf([a, ,], [a, a]);
+const sparse = [a, ,];
+sparse[Symbol.iterator] = () => [a].values();
+
+for (const [name, snapshot] of [
+  ['inherited completion', { __proto__: { complete: true }, candidates: [a] }],
+  ['inherited candidates', { __proto__: { candidates: [a] }, complete: true }],
+  ['inherited candidate entry', { complete: true, candidates: inheritedEntry }],
+  ['sparse candidates with a custom iterator', { complete: true, candidates: sparse }],
+  ['computed completion', { get complete() { return true; }, candidates: [a] }],
+  ['computed candidates', { complete: true, get candidates() { return [a]; } }],
+  ['computed candidate entry', { complete: true, candidates: Object.defineProperty([], 0, {
+    get() { return a; },
+  }) }],
+]) {
+  test(`${name} leaves only the affected retry pending until explicit evidence arrives`, () => {
+    const fixture = new MissFixture();
+    const retry = { ...miss, test_attempt: 2, flaky_classification: 'flaky' };
+    fixture.observe(miss);
+    fixture.observe(retry);
+    fixture.updateCandidates(miss, { complete: true, candidates: [b] });
+    const sibling = { ...miss, attribution: { status: 'attributed', commit_sha: b } };
+    const explicit = { complete: true, candidates: [a, a] };
+    fixture.updateCandidates(retry, explicit);
+    fixture.updateCandidates({ ...retry, flaky_classification: 'unknown' }, snapshot);
+    assert.deepEqual(fixture.observedMisses, [sibling, retry]);
+
+    fixture.updateCandidates(retry, explicit);
+    assert.deepEqual(fixture.observedMisses, [
+      sibling, { ...retry, attribution: { status: 'attributed', commit_sha: a } },
+    ]);
+  });
+}
