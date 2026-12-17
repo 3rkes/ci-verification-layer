@@ -19,9 +19,19 @@ class Decision(NamedTuple):
     choices: tuple
 
 
+def _require_pr(pr):
+    if type(pr) is not int or pr < 1:
+        raise ValueError("PR must be a positive integer")
+
+
 def seal(pr, tick, inventory, training):
+    _require_pr(pr)
     tests = tuple(sorted(inventory))
-    rows = tuple(sorted(training))
+    rows = list(training)
+    for row in rows:
+        _require_pr(row.pr)
+    rows.sort()
+    rows = tuple(rows)
     if not tests or len(tests) != len(set(tests)):
         raise ValueError("ambiguous inventory")
     if any(row.pr == pr for row in rows):
@@ -62,6 +72,10 @@ class OccurrenceLedger(NamedTuple):
 
 
 def misses(decision, report, ledger):
+    for record in (decision, report, ledger):
+        _require_pr(record.pr)
+    for row in decision.training:
+        _require_pr(row.pr)
     for attempt in (report.attempt, ledger.attempt):
         if type(attempt) is not int or attempt < 1:
             raise ValueError("attempt must be a positive integer")
