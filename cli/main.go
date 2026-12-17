@@ -115,7 +115,7 @@ func choose(args []string, in io.Reader) decision {
 		return full
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0 {
 		return full
 	}
 	body, ok := bounded(resp.Body)
