@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from copy import deepcopy
 from pathlib import Path
 
 from handoff import Handoff, ObservationConflict
@@ -31,6 +32,51 @@ class HandoffTest(unittest.TestCase):
         self.consumer_path = self.path.with_name("consumer.sqlite")
         example = Path(__file__).resolve().parents[3] / "api/examples/miss-pending.json"
         self.miss = json.loads(example.read_text())
+
+    def test_consumer_mutation_before_exception_preserves_redelivery(self):
+        self._check_mutating_consumer(raises=True)
+
+    def test_consumer_mutation_before_wrong_ack_preserves_redelivery(self):
+        self._check_mutating_consumer(raises=False)
+
+    def _check_mutating_consumer(self, *, raises):
+        sender = Handoff(self.path)
+        scope = self.miss["repo"], self.miss["decision_id"]
+        retry = dict(self.miss, test_attempt=2)
+        key = sender.accept(deepcopy(self.miss))
+        retry_key = sender.accept(deepcopy(retry))
+        self.assertNotEqual(key, retry_key)
+        offered = []
+
+        def mutate(delivered_key, miss):
+            offered.append(delivered_key)
+            self.assertEqual(miss, self.miss)
+            miss["attribution"]["status"] = "changed"
+            miss["test_attempt"] = 2
+            if raises:
+                raise ConnectionError("consumer offline")
+            return retry_key
+
+        if raises:
+            with self.assertRaisesRegex(ConnectionError, "consumer offline"):
+                sender.deliver(key, mutate)
+        else:
+            self.assertFalse(sender.deliver(key, mutate))
+        self.assertEqual(offered, [key])
+
+        reopened = Handoff(self.path)
+        self.assertEqual(reopened.pending(), [key, retry_key])
+        self.assertEqual(reopened.recovery(*scope),
+                         [(key, self.miss, False), (retry_key, retry, False)])
+        consumer = LocalConsumer(self.consumer_path)
+        self.assertTrue(reopened.deliver(key, consumer.receive))
+        self.assertEqual(consumer.receipts(), {key: self.miss})
+
+        reopened = Handoff(self.path)
+        self.assertEqual(reopened.pending(), [retry_key])
+        self.assertEqual(reopened.recovery(*scope),
+                         [(key, self.miss, True), (retry_key, retry, False)])
+        self.assertFalse(reopened.deliver(key, lambda *_: self.fail("unexpected redelivery")))
 
     def test_recovery_preserves_acceptance_order_and_exact_scope(self):
         sender = Handoff(self.path)
