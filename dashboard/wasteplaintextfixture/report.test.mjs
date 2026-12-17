@@ -9,7 +9,7 @@ function run(name) {
   });
 }
 
-for (const name of ['partial', 'partial-zero', 'verified-zero']) {
+for (const name of ['complete', 'partial', 'partial-zero', 'verified-zero']) {
   test(name + ' matches the plain text snapshot byte for byte', () => {
     const result = run(name);
     assert.equal(result.status, 0, result.stderr.toString());
@@ -32,4 +32,17 @@ test('zero observed minutes with a missing day stays incomplete', () => {
   assert.match(text, /^Status: Incomplete history$/m);
   assert.match(text, /^Observed CI minutes: 0 min [(]partial, 2\/3 days observed[)]$/m);
   assert.doesNotMatch(text, /verified zero/i);
+});
+
+test('complete history sums changes and retries and lists each flaky test once in order', () => {
+  const result = run('complete');
+  assert.equal(result.status, 0, result.stderr.toString());
+  const text = result.stdout.toString();
+  assert.match(text, /^History: 3\/3 days observed$/m);
+  assert.match(text, /^Status: Complete$/m);
+  // Sum counts across days (1/1, 1/3, 2/6) before taking the share.
+  assert.match(text, /^Changes with a recorded agent signal: 4\/10 changes$/m);
+  assert.match(text, /^Observed flaky retry time: 9 min$/m);
+  assert.match(text, /^Observed flaky tests: test_cache, test_clock, test_queue$/m);
+  assert.doesNotMatch(text, /partial|incomplete|verified zero|no observed changes|none recorded/i);
 });
