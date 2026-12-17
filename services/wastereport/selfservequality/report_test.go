@@ -40,6 +40,40 @@ func TestCompleteEmptyWindow(t *testing.T) {
 	}
 }
 
+func TestCompleteWithOutstandingCursor(t *testing.T) {
+	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	w := window{"r", start, start.Add(time.Hour)}
+	cursor := "next"
+	for _, tc := range []struct {
+		name    string
+		rows    []record
+		runs    int
+		unknown int
+	}{
+		{"empty", nil, 0, 0},
+		{"retry", []record{
+			{"r", "run", "1", "build", "completed", &start, &start},
+			{"r", "run", "1", "test", "completed", &start, nil},
+			{"r", "run", "2", "test", "completed", &start, &start},
+		}, 2, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := page{State: "complete", Cursor: &cursor, Records: tc.rows}
+			got := summarize(w, []page{first})
+			if got.State != "more" || got.WindowRuns != nil || got.WindowJobs != nil ||
+				got.Runs != tc.runs || got.Jobs != len(tc.rows) || got.UnknownDuration != tc.unknown {
+				t.Fatalf("outstanding cursor: %+v", got)
+			}
+
+			got = summarize(w, []page{first, {State: "complete"}})
+			if got.State != "complete" || got.WindowRuns == nil || *got.WindowRuns != tc.runs ||
+				got.WindowJobs == nil || *got.WindowJobs != len(tc.rows) || got.UnknownDuration != tc.unknown {
+				t.Fatalf("after final page: %+v", got)
+			}
+		})
+	}
+}
+
 func TestMeasuredZero(t *testing.T) {
 	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	w := window{"r", start, start.Add(time.Hour)}

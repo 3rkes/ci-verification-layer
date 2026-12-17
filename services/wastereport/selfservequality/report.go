@@ -152,8 +152,10 @@ func summarize(w window, pages []page) summary {
 	if len(pages) > 0 {
 		last := pages[len(pages)-1]
 		s.State, s.Reason = last.State, last.Reason
-		if last.State == "complete" && last.Cursor == nil {
-			if uncertain {
+		if last.State == "complete" {
+			if last.Cursor != nil {
+				s.State = "more"
+			} else if uncertain {
 				reason := "unknown_start"
 				s.State, s.Reason = "partial", &reason
 			} else {
