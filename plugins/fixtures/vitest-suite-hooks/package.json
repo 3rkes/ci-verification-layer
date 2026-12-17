@@ -1,0 +1,7 @@
+{
+  "name": "vitest-suite-hooks",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
