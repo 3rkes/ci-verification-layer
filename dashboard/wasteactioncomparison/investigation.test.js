@@ -36,13 +36,31 @@ test('independent equivalence for both run attempts supports the finding in text
   verify(['equivalent.json'], 'Duplicate run work established by synthetic-review-3.');
 });
 
-test('equivalence for another attempt leaves the finding withheld in text and JSON', t => {
+function verifyReview(t, review, finding) {
   const dir = mkdtempSync(join(tmpdir(), 'synthetic-review-'));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   const file = join(dir, 'review.json');
-  writeFileSync(file, JSON.stringify({
-    id:'synthetic-review-4', finding:'equivalent',
-    runs:[{run:'synthetic-run-11', attempt:1}, {run:'synthetic-run-12', attempt:2}]
-  }));
-  verify([file]);
+  writeFileSync(file, JSON.stringify(review));
+  verify([file], finding);
+}
+
+const [first, second] = expected.jobs.map(({run, attempt}) => ({run, attempt}));
+const review = {id:'synthetic-review-4', finding:'equivalent', runs:[first, second]};
+
+test('reversed exact pair supports the finding in text and JSON', t => {
+  verifyReview(t, {...review, runs:[second, first]}, 'Duplicate run work established by synthetic-review-4.');
 });
+
+for (const [reason, changes] of [
+  ['equivalence for another attempt', {runs:[first, {...second, attempt:2}]}],
+  ['a duplicated run', {runs:[first, first]}],
+  ['an omitted run', {runs:[first]}],
+  ['an extra run', {runs:[first, second, {run:'synthetic-run-13', attempt:1}]}],
+  ['a string attempt ID', {runs:[{...first, attempt:'1'}, second]}],
+  ['a blank review ID', {id:'   '}],
+  ['a non-equivalent finding', {finding:'not-equivalent'}]
+]) {
+  test(`${reason} leaves the finding withheld in text and JSON`, t => {
+    verifyReview(t, {...review, ...changes});
+  });
+}
