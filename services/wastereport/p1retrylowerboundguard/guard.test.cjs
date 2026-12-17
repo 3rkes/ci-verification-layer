@@ -90,6 +90,10 @@ function runGuard(ms, lower = '0', exact = '0', attempt = null) {
   // Keep numeric tokens verbatim through stdin, including fractions below Number precision.
   const input = `{"rows":[{"ms":${ms},"attempt":${JSON.stringify(attempt)}}],
     "report":{"lower_ms":${lower},"exact_ms":${exact}}}`;
+  return runRaw(input);
+}
+
+function runRaw(input) {
   const result = spawnSync(process.execPath, [require.resolve('./guard.cjs')], { input, encoding: 'utf8' });
   assert.ifError(result.error);
   return result;
@@ -116,4 +120,29 @@ test('stdin preserves true zero and positive unknown integer equivalents', () =>
 test('stdin accepts the safe integer limit and rejects the next integer', () => {
   assert.equal(runGuard(`${limit}.0`, limit, limit, 'retry').status, 0);
   assert.equal(runGuard(limit + 1n, '0', 'null').status, 1);
+});
+
+test('duplicate retry fields cannot certify exact zero', () => {
+  const first = '{"ms":1,"attempt":"first"}';
+  const uncertain = '{"ms":1,"attempt":null}';
+  const report = '"report":{"lower_ms":0,"exact_ms":0}';
+  const cases = [
+    ['attempt', 'null', '"first"', fields => `{"rows":[{"ms":1,${fields}}],${report}}`],
+    ['ms', '1', '0', fields => `{"rows":[{"attempt":null,${fields}}],${report}}`],
+    ['exact_ms', 'null', '0', fields => `{"rows":[${first}],"report":{"lower_ms":0,${fields}}}`],
+    ['rows', `[${uncertain}]`, `[${first}]`, fields => `{${fields},${report}}`]
+  ];
+  for (const [key, a, b, wrap] of cases) {
+    const escaped = '\\u' + key.charCodeAt(0).toString(16).padStart(4, '0') + key.slice(1);
+    for (const second of [key, escaped]) {
+      for (const [left, right] of [[a, b], [b, a], [b, b]]) {
+        const input = wrap(`"${key}":${left}, "${second}" : ${right}`);
+        const result = runRaw(input);
+        assert.equal(result.status, 1, input);
+        assert.match(result.stderr, /duplicate JSON key/, input);
+      }
+    }
+  }
+  assert.equal(runRaw(`{"rows":[${first},${first}],${report}}`).status, 0);
+  assert.equal(runRaw(`{"rows":[${first},${uncertain}],"report":{"lower_ms":0,"exact_ms":null}}`).status, 0);
 });
