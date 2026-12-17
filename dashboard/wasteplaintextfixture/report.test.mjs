@@ -89,6 +89,20 @@ function isolatedReport(t) {
   };
 }
 
+test('combined daily counts preserve a one-change gap beyond safe integer precision', t => {
+  const report = isolatedReport(t);
+  const max = [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER];
+  for (const name of ['complete', 'partial']) {
+    const suffix = name === 'partial' ? ' (partial, 2/3 days observed)' : '';
+    for (const counts of [[max, [1, 2], [0, 0]], [[1, 2], max, [0, 0]]]) {
+      const result = report(name, counts);
+      assert.equal(result.status, 0, result.stderr.toString());
+      assert.ok(result.stdout.toString().includes(
+        'Changes with a recorded agent signal: 9007199254740992/9007199254740993 changes' + suffix + '\n'));
+    }
+  }
+});
+
 test('daily agent overcount cannot hide in a valid aggregate', t => {
   const report = isolatedReport(t);
   for (const name of ['complete', 'partial']) {

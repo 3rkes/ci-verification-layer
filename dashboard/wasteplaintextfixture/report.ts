@@ -21,14 +21,16 @@ function render({ days }: Scenario): string {
   }
   const coverage = observed.length + '/3 days observed';
   const complete = observed.length === days.length;
-  const sum = (key: Exclude<keyof Day, 'flakyTests'>) => {
+  const sum = (key: 'ciMinutes' | 'unrelatedMinutes' | 'retryMinutes') => {
     const total = observed.reduce((total, day) => total + day[key], 0);
     if (!Number.isFinite(total)) throw new Error('Nonfinite minute total');
     return total;
   };
   const ci = sum('ciMinutes');
   const unrelated = sum('unrelatedMinutes');
-  const changes = sum('changes');
+  const sumCounts = (key: 'changes' | 'changesWithAgentSignal') =>
+    observed.reduce((total, day) => total + BigInt(day[key]), 0n);
+  const changes = sumCounts('changes');
   const tests = [...new Set(observed.flatMap(day => day.flakyTests))].sort();
   const value = (text: string) => {
     if (observed.length === 0) return 'Unknown';
@@ -40,7 +42,7 @@ function render({ days }: Scenario): string {
     'Status: ' + (complete ? (ci === 0 ? 'Verified zero CI minutes' : 'Complete') : 'Incomplete history'),
     'Observed CI minutes: ' + value(ci + ' min'),
     'Observed unrelated-test time: ' + value(unrelated + ' min'),
-    'Changes with a recorded agent signal: ' + value(changes ? sum('changesWithAgentSignal') + '/' + changes + ' changes' : 'N/A (no observed changes)'),
+    'Changes with a recorded agent signal: ' + value(changes ? sumCounts('changesWithAgentSignal') + '/' + changes + ' changes' : 'N/A (no observed changes)'),
     'Observed flaky retry time: ' + value(sum('retryMinutes') + ' min'),
     'Observed flaky tests: ' + value(tests.join(', ') || 'None recorded on observed days'),
   ].join('\n') + '\n';
