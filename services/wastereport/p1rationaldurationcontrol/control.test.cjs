@@ -32,3 +32,21 @@ test('synthetic measured zero', () => {
 test('synthetic zero numerator cannot mask an invalid denominator', () => {
   assert.throws(() => nanoseconds('0/0'), /invalid denominator/);
 });
+
+test('synthetic adjacent large minute numerators stay one tick apart', () => {
+  const lower = nanoseconds('9007199254740992/60000000');
+  const upper = nanoseconds('9007199254740993/60000000');
+  assert.equal(lower, 9_007_199_254_740_992_000n);
+  assert.equal(upper, 9_007_199_254_740_993_000n);
+  assert.equal(upper - lower, 1_000n);
+});
+
+test('synthetic unreduced large rational preserves the exact duration', () => {
+  const doubled = nanoseconds('18014398509481986/120000000');
+  assert.equal(doubled, 9_007_199_254_740_993_000n);
+  assert.equal(doubled, nanoseconds('9007199254740993/60000000'));
+});
+
+test('synthetic half tick between large adjacent ticks refuses rounding', () => {
+  assert.throws(() => nanoseconds('18014398509481985/120000000'), /below source precision/);
+});
