@@ -110,3 +110,13 @@ At 09:46 Ulaanbaatar time, the owner required a case-specific approval card iden
 At 11:05:50 Ulaanbaatar time, the manager confirmed the owner's standing delegation for this limited case. Builders may open ordinary drafts without an owner label. On an open PR from a `dot-N/` branch with no owner label and consistent ownership evidence, only Claude may apply the matching `owner:dot-N` label through the existing owner-approved route without a separate card. If ownership is ambiguous, evidence conflicts or an owner label already exists, leave the PR unchanged for the owner.
 
 This delegation gives neither builders nor the preflight authority to write labels. It authorizes no workflow changes or label automation. A branch prefix alone cannot establish merge eligibility. Preserve opening failures and verify the latest checks and required approval against the exact current head SHA. All merge gates and holds remain in force.
+
+## D19 — Keep launch work ready for each builder
+
+Target 20 useful, ready-to-start code issues per builder. Count only unblocked issues with no linked PR and no overlap with other work. If fewer than 10 qualify, replenish that builder’s queue toward 20 during the same queue review.
+
+Apply the ownership label when creating each issue. Tie each issue to a launch criterion and scope it to one PR that takes about 30–60 minutes to implement.
+
+The buffer helps builders pick up useful work without waiting for planning. Small PRs keep review focused on a specific launch criterion.
+
+This operating practice leaves product scope, workflows, permissions, merge holds, required approvals and checks against the exact PR head SHA unchanged.
