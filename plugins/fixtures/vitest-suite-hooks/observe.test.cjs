@@ -52,5 +52,7 @@ test('suiteHooks', () => {
   }
   check(suite([leaf('failed')], { afterAll: undefined }), 1, 0, 1);
   check(green, 9, 0, 0);
-  assert.equal(observe(green, 0).misses, 0);
+  const success = observe(green, 0);
+  assert.equal(success.certifiedSuccess, true);
+  assert.equal(success.misses, null);
 });
