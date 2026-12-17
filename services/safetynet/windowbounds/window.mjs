@@ -1,25 +1,31 @@
+function snapshot(source, keys) {
+  const result = Object.create(null);
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(source, key);
+    if (descriptor && Object.hasOwn(descriptor, 'value')) result[key] = descriptor.value;
+  }
+  return result;
+}
+
 // All inputs are normalized, synthetic adapter receipts. Times are epoch milliseconds.
 export function recordWindow(target, receipts, asOf) {
-  const { start, end } = target;
+  const fields = ['repository', 'head', 'runner', 'branch', 'workflow'];
+  const configured = snapshot(target, [...fields, 'start', 'end']);
+  const { start, end } = configured;
   if (![start, end, asOf].every(Number.isSafeInteger) || start >= end) {
     throw new RangeError('Invalid window or observation time');
   }
   const startsByAttempt = new Map();
   let onTime = false;
-  const fields = ['repository', 'head', 'runner', 'branch', 'workflow'];
-  if (fields.some(key => typeof target[key] !== 'string' || !target[key].trim())) {
+  if (fields.some(key => typeof configured[key] !== 'string' || !configured[key].trim())) {
     throw new TypeError('Missing configured target identity');
   }
   const required = [...fields, 'kind', 'verified', 'attempt', 'started', 'received'];
   for (const receipt of receipts) {
     if (receipt == null) continue;
-    const tick = Object.create(null);
-    for (const key of required) {
-      const descriptor = Object.getOwnPropertyDescriptor(receipt, key);
-      if (descriptor && Object.hasOwn(descriptor, 'value')) tick[key] = descriptor.value;
-    }
+    const tick = snapshot(receipt, required);
     if (tick.kind !== 'schedule' || tick.verified !== true ||
-        fields.some(key => tick[key] !== target[key]) ||
+        fields.some(key => tick[key] !== configured[key]) ||
         typeof tick.attempt !== 'string' || !tick.attempt.trim() ||
         !Number.isSafeInteger(tick.started) || !Number.isSafeInteger(tick.received) ||
         tick.started < start || tick.started >= end ||
