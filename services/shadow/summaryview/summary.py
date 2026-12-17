@@ -51,15 +51,25 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
 
     expected = _identities(evidence.expected_ids)
     selected = _identities(evidence.selected_ids)
+    omitted = None
     if expected is not None and selected is not None and selected <= expected:
+        omitted = expected - selected
         lines.append(f"Would run {len(selected)} of {len(expected)} tests.")
 
     if evidence.misses is None:
         lines.append("Evidence missing. Total misses unknown.")
     else:
         count = len(evidence.misses)
+        conflicts = 0
+        if omitted is not None:
+            conflicts = sum(miss.test not in omitted for miss in evidence.misses)
+            count -= conflicts
         unit = "miss" if count == 1 else "misses"
-        if evidence.complete is True:
+        if conflicts:
+            rows = "1 row conflicts" if conflicts == 1 else f"{conflicts} rows conflict"
+            lines.append(f"Evidence incomplete. At least {count} known {unit}. "
+                         f"{rows} with the proposal.")
+        elif evidence.complete is True:
             lines.append(f"Verified: {count} {unit}.")
         elif count:
             lines.append(f"Evidence incomplete. At least {count} known {unit}.")

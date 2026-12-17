@@ -149,3 +149,45 @@ class ProposedCountTests(unittest.TestCase):
         evidence = JoinedEvidence(HEAD, True, (), ("cart", "Cart", "cart "), ("cart ",))
         self.assertEqual(render(HEAD, evidence),
                          TITLE + "Would run 1 of 3 tests.\nVerified: 0 misses.")
+
+    def test_contradictions_keep_proposal_and_detail(self):
+        for test, selected, proposed in (
+            ("cart", ("cart",), 1),
+            ("outside", ("cart",), 1),
+            ("Ledger", ("cart",), 1),
+            (" ledger ", ("cart",), 1),
+            ("cart", self.inventory, 3),
+        ):
+            with self.subTest(test=test, selected=selected):
+                evidence = JoinedEvidence(HEAD, True, (Miss(test, 1),),
+                                          self.inventory, selected)
+                self.assertEqual(render(HEAD, evidence),
+                                 TITLE + f"Would run {proposed} of 3 tests.\n"
+                                 "Evidence incomplete. At least 0 known misses. "
+                                 "1 row conflicts with the proposal.\n"
+                                 f"- {test}, attempt 1, classification: unknown")
+
+    def test_conflict_between_omitted_attempts(self):
+        misses = (Miss("cart\nitem", 1, "non_flaky"),
+                  Miss(r"cart\nitem", 1, "flaky"),
+                  Miss("cart\nitem", 2))
+        evidence = JoinedEvidence(HEAD, True, misses,
+                                  ("cart\nitem", r"cart\nitem"), (r"cart\nitem",))
+        self.assertEqual(render(HEAD, evidence),
+                         TITLE + "Would run 1 of 2 tests.\n"
+                         "Evidence incomplete. At least 2 known misses. "
+                         "1 row conflicts with the proposal.\n"
+                         "- cart\\nitem, attempt 1, classification: non_flaky\n"
+                         "- cart\\\\nitem, attempt 1, classification: flaky\n"
+                         "- cart\\nitem, attempt 2 (retry), classification: unknown")
+
+    def test_exact_omission_and_multiple_conflicts(self):
+        misses = (Miss(" Cart ", 1), Miss("cart", 1), Miss("Cart", 1))
+        evidence = JoinedEvidence(HEAD, True, misses, (" Cart ", "cart"), ("cart",))
+        self.assertEqual(render(HEAD, evidence),
+                         TITLE + "Would run 1 of 2 tests.\n"
+                         "Evidence incomplete. At least 1 known miss. "
+                         "2 rows conflict with the proposal.\n"
+                         "-  Cart , attempt 1, classification: unknown\n"
+                         "- cart, attempt 1, classification: unknown\n"
+                         "- Cart, attempt 1, classification: unknown")
