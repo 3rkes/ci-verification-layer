@@ -162,10 +162,34 @@ test('duplicate retry fields cannot certify exact zero', () => {
         const input = wrap(`"${key}":${left}, "${second}" : ${right}`);
         const result = runRaw(input);
         assert.equal(result.status, 1, input);
-        assert.match(result.stderr, /duplicate JSON key/, input);
+        assert.equal(result.stdout, '');
+        assert.equal(result.stderr, 'duplicate JSON key\n', input);
       }
     }
   }
   assert.equal(runRaw(`{"rows":[${first},${first}],${report}}`).status, 0);
   assert.equal(runRaw(`{"rows":[${first},${uncertain}],"report":{"lower_ms":0,"exact_ms":null}}`).status, 0);
+});
+
+test('retry CLI failures never echo synthetic evidence', () => {
+  const marker = 'SYNTHETIC_RETRY_MARKER';
+  const report = { lower_ms: 750, exact_ms: null };
+  const cases = [
+    ['{"rows":' + marker, 'invalid retry input'],
+    [JSON.stringify({ rows: [{ ms: 1, attempt: marker }], report }), 'invalid retry rows'],
+    [JSON.stringify({ rows: mixed, report: marker }), 'invalid retry report'],
+    [JSON.stringify({ rows: mixed, report: { ...report, lower_ms: marker } }), 'known retry lower bound'],
+    [JSON.stringify({ rows: mixed, report: { ...report, exact_ms: marker } }), 'exact observed retry subtotal']
+  ];
+  for (const [input, diagnostic] of cases) {
+    const result = runRaw(input);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, diagnostic + '\n');
+  }
+
+  const valid = runRaw(JSON.stringify({ rows: mixed, report }));
+  assert.equal(valid.status, 0);
+  assert.equal(valid.stdout, '');
+  assert.equal(valid.stderr, '');
 });

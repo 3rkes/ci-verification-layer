@@ -33,7 +33,7 @@ function validateMilliseconds(key, value, context) {
   return value;
 }
 
-function rejectDuplicateKeys(input) {
+function hasDuplicateKeys(input) {
   // A reviver only sees the last value. Consume whole strings so braces and
   // escaped quotes in values cannot change the scope of an object key.
   const scopes = [];
@@ -43,21 +43,40 @@ function rejectDuplicateKeys(input) {
     else if (token.endsWith(':')) {
       const keys = scopes.at(-1);
       const name = JSON.parse(key);
-      assert.ok(!keys.has(name), 'duplicate JSON key');
+      if (keys.has(name)) return true;
       keys.add(name);
     }
+  }
+  return false;
+}
+
+function run() {
+  let diagnostic = 'invalid retry input';
+  try {
+    const bytes = fs.readFileSync(0);
+    if (!isUtf8(bytes)) return 'retry input requires valid UTF-8';
+    const input = bytes.toString('utf8');
+    if (hasDuplicateKeys(input)) return 'duplicate JSON key';
+    const { rows, report } = JSON.parse(input, validateMilliseconds);
+    if (!report || typeof report !== 'object' || Array.isArray(report)) return 'invalid retry report';
+    diagnostic = 'invalid retry rows';
+    check(rows, report);
+  } catch (error) {
+    // Assertion messages may contain a diff. Only emit the fixed category.
+    if (error instanceof assert.AssertionError && error.operator === 'strictEqual') {
+      for (const category of ['known retry lower bound', 'exact observed retry subtotal']) {
+        if (error.message.startsWith(category)) return category;
+      }
+    }
+    return diagnostic;
   }
 }
 
 if (require.main === module) {
-  const bytes = fs.readFileSync(0);
-  if (!isUtf8(bytes)) {
-    console.error('retry input requires valid UTF-8');
-    process.exit(1);
+  const diagnostic = run();
+  if (diagnostic) {
+    console.error(diagnostic);
+    process.exitCode = 1;
   }
-  const input = bytes.toString('utf8');
-  rejectDuplicateKeys(input);
-  const { rows, report } = JSON.parse(input, validateMilliseconds);
-  check(rows, report);
 }
 module.exports = { check };
