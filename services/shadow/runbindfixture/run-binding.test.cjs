@@ -35,20 +35,21 @@ function compare({ prepared, fullRun, events }) {
   const seen = new Map();
   let complete = inventoryMatches && bound(fullRun)
     && fullRun.terminalFullSuite === true && fullRun.deliveryComplete === true;
-  let observedMisses = 0;
+  const missedAttempts = new Set();
   for (const event of events) {
     const id = key(event.test_id, event.test_attempt);
     if (!bound(event) || !expected.has(id) || !['passed', 'failed', 'error'].includes(event.outcome)) {
       complete = false;
       continue;
     }
+    if (event.test_id === login && event.outcome !== 'passed') missedAttempts.add(id);
     if (seen.has(id)) {
       if (seen.get(id) !== event.outcome) complete = false;
       continue;
     }
     seen.set(id, event.outcome);
-    if (event.test_id === login && event.outcome !== 'passed') observedMisses++;
   }
+  const observedMisses = missedAttempts.size;
   return { observedMisses, total: complete && seen.size === expected.size ? observedMisses : null };
 }
 
@@ -84,6 +85,27 @@ test('foreign or missing run binding cannot certify even an apparent zero', () =
       data.events[1].outcome = 'passed';
       for (const record of [data.fullRun, data.prepared, ...data.events]) record[field] = replacement;
       assert.deepEqual(compare(data), { observedMisses: 0, total: null }, field);
+    }
+  }
+});
+
+test('conflicting delivery order retains observed failure', () => {
+  for (const outcome of ['failed', 'error']) {
+    const [selected, original, retry] = sample().events;
+    const pass = { ...original, outcome: 'passed' };
+    const failure = { ...original, outcome };
+    for (const pair of [[pass, failure], [failure, pass]]) {
+      const data = sample();
+      const boundRetry = { ...retry };
+      data.events = [{ ...selected, outcome: 'failed' }, ...pair, boundRetry];
+      assert.deepEqual(compare(data), { observedMisses: 1, total: null });
+
+      data.events.push(...pair, { ...failure, test_attempt: 3 },
+        { ...retry, run_attempt_id: 'foreign', outcome });
+      assert.deepEqual(compare(data), { observedMisses: 1, total: null });
+
+      boundRetry.outcome = 'failed';
+      assert.deepEqual(compare(data), { observedMisses: 2, total: null });
     }
   }
 });
