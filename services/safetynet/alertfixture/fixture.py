@@ -11,7 +11,12 @@ TEST = "synthetic/test_total"
 def payloads(attempts, overdue_nights):
     by_occurrence = {}
     for run, attempt, tested, test, selected, outcome, culprit in attempts:
-        if selected or outcome != "failed":
+        if outcome != "failed":
+            continue
+        if type(selected) is not bool:
+            yield dict(kind="rejected_row", reason="invalid_selection")
+            continue
+        if selected:
             continue
         if type(attempt) is not int or attempt < 1:
             yield dict(kind="rejected_row", reason="invalid_attempt")
