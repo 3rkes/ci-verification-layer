@@ -13,9 +13,9 @@ const intervals = new Map([
   ['synthetic-private-charlie', { start: 35, end: 35 }]
 ]);
 
-function syntheticReport() {
-  const rows = roster.map(({ label, id }) => {
-    const { start, end } = intervals.get(id);
+function syntheticReport(people = roster, byId = intervals) {
+  const rows = people.map(({ label, id }) => {
+    const { start, end } = byId.get(id);
     if (end === undefined) return { label, reason: 'missing_end', seconds: null };
     if (end < start) return { label, reason: 'end_before_start', seconds: null };
     return { label, reason: 'measured', seconds: end - start };
@@ -53,3 +53,35 @@ for (const [name, corrupt] of [
     assert.throws(() => accept(report), assert.AssertionError);
   });
 }
+
+const fourRows = [...roster, { label: 'D', id: 'synthetic-private-delta' }];
+const entries = [...intervals, ['synthetic-private-delta', { start: 41, end: 48 }]];
+
+function acceptFour(report) {
+  assert.deepStrictEqual(report, {
+    rows: [
+      { label: 'A', reason: 'missing_end', seconds: null },
+      { label: 'B', reason: 'end_before_start', seconds: null },
+      { label: 'C', reason: 'measured', seconds: 0 },
+      { label: 'D', reason: 'measured', seconds: 7 }
+    ],
+    timed: 2, observed: 4
+  });
+  const serialized = JSON.stringify(report);
+  for (const { id } of fourRows) assert.ok(!serialized.includes(id));
+}
+
+test('synthetic PASS: fixed labels retain reasons and 2/4 timed across map orders', () => {
+  for (const order of [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 3, 2]]) {
+    const byId = new Map(order.map(index => entries[index]));
+    acceptFour(syntheticReport(fourRows, byId));
+  }
+});
+
+test('synthetic expected rejection: swapped untimed reasons with 2/4 still timed', () => {
+  const report = syntheticReport(fourRows, new Map(entries));
+  acceptFour(report);
+  const [a, b] = report.rows;
+  [a.reason, b.reason] = [b.reason, a.reason];
+  assert.throws(() => acceptFour(report), assert.AssertionError);
+});
