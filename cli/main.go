@@ -45,7 +45,28 @@ func bounded(r io.Reader) ([]byte, bool) {
 	b, err := io.ReadAll(io.LimitReader(r, limit+1))
 	return b, err == nil && len(b) <= limit && utf8.Valid(b)
 }
+
+// choose owns the one-shot CLI input. A blocked pipe read may outlive
+// the deadline until process exit. Only main writes the final decision.
 func choose(args []string, in io.Reader) decision {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	done := make(chan decision, 1)
+	go func() { done <- chooseWithContext(ctx, args, in) }()
+
+	select {
+	case result := <-done:
+		// Both cases may be ready, or the deadline timer may run late.
+		if time.Now().Before(deadline) {
+			return result
+		}
+	case <-ctx.Done():
+	}
+	return decision{Full: true}
+}
+
+func chooseWithContext(ctx context.Context, args []string, in io.Reader) decision {
 	full := decision{Full: true}
 	var q request
 	f := flag.NewFlagSet("ci-select", flag.ContinueOnError)
@@ -87,7 +108,7 @@ func choose(args []string, in io.Reader) decision {
 		return full
 	}
 	diff, ok := bounded(in)
-	if !ok || len(diff) == 0 || diff[len(diff)-1] != 0 {
+	if ctx.Err() != nil || !ok || len(diff) == 0 || diff[len(diff)-1] != 0 {
 		return full
 	}
 	q.Files = strings.Split(string(diff[:len(diff)-1]), "\x00")
@@ -102,14 +123,18 @@ func choose(args []string, in io.Reader) decision {
 	if err != nil {
 		return full
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "POST", u.String(), bytes.NewReader(payload))
 	if err != nil {
 		return full
 	}
 	req.Header.Set("Content-Type", "application/json")
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// Validation and marshaling can consume the remaining budget before
+	// the context timer delivers cancellation.
+	deadline, limited := ctx.Deadline()
+	if ctx.Err() != nil || (limited && !time.Now().Before(deadline)) {
+		return full
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return full
