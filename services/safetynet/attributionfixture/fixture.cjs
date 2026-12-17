@@ -1,10 +1,16 @@
 // Input observations are normalized, revision-bound miss.v1 records. Each
 // evidence snapshot contains verified candidate revisions for one occurrence.
 const fields = ['decision_id', 'repo', 'head_sha', 'runner', 'run_id',
-  'run_attempt_id', 'test_id', 'test_attempt'];
+  'run_attempt_id', 'test_id'];
 
 function occurrence(record) {
-  return JSON.stringify(fields.map(field => record[field]));
+  const identity = fields.map(field => ownValue(record, field));
+  const attempt = ownValue(record, 'test_attempt');
+  if (identity.some(value => typeof value !== 'string') ||
+      !Number.isSafeInteger(attempt) || attempt < 1) {
+    throw new Error('Invalid miss identity');
+  }
+  return JSON.stringify([...identity, attempt]);
 }
 
 // Read only supplied data, without invoking accessors or array iterators.
