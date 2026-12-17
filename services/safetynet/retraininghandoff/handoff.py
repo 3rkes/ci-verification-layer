@@ -55,6 +55,17 @@ class Handoff:
             return [row[0] for row in db.execute(
                 "SELECT occurrence_key FROM occurrences WHERE acknowledged = 0 ORDER BY rowid")]
 
+    def recovery(self, repo, decision_id):
+        """Return (key, original snapshot, acknowledged) tuples in acceptance order."""
+        with self._transaction() as db:
+            rows = db.execute(
+                """SELECT occurrence_key, record, acknowledged FROM occurrences
+                   WHERE json_extract(record, '$.repo') = ?
+                     AND json_extract(record, '$.decision_id') = ?
+                   ORDER BY rowid""",
+                (repo, decision_id))
+            return [(key, json.loads(record), bool(ack)) for key, record, ack in rows]
+
     def occurrence(self, key):
         with self._transaction() as db:
             row = db.execute("SELECT record FROM occurrences WHERE occurrence_key = ?",
