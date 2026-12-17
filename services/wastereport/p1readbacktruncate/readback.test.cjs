@@ -23,7 +23,7 @@ function stage(root, generation, source) {
   return receipts
 }
 
-function accept(root, generation, receipts, expected) {
+function accept(root, generation, receipts, expected, rename = fs.renameSync) {
   for (const format of formats) {
     const bytes = fs.readFileSync(join(root, generation, format))
     const receipt = receipts[format]
@@ -32,8 +32,18 @@ function accept(root, generation, receipts, expected) {
       throw new Error('reopened ' + format + ' mismatch')
     }
   }
-  fs.symlinkSync(generation, join(root, 'next'))
-  fs.renameSync(join(root, 'next'), join(root, 'current'))
+  const next = join(root, 'next')
+  fs.symlinkSync(generation, next)
+  try {
+    rename(next, join(root, 'current'))
+  } catch (error) {
+    try {
+      fs.unlinkSync(next)
+    } catch {
+      // Cleanup must not mask the original rename failure.
+    }
+    throw error
+  }
 }
 
 // Independent source expectations for the two synthetic generations.
@@ -58,6 +68,40 @@ test('synthetic healthy reopened pair replaces previous pair', t => {
   const { root, receipts } = fixture(t)
   accept(root, 'candidate', receipts, newPair)
   checkCurrent(root, 'candidate', newPair)
+})
+
+test('failed pointer rename preserves current and permits retry', t => {
+  const { root, receipts } = fixture(t)
+  const next = join(root, 'next')
+  const failure = new Error('injected rename failure')
+  function failRename(from, to) {
+    assert.equal(from, next)
+    assert.equal(to, join(root, 'current'))
+    assert.equal(fs.readlinkSync(from), 'candidate')
+    throw failure
+  }
+
+  assert.throws(() => accept(root, 'candidate', receipts, newPair, failRename),
+    error => error === failure)
+  checkCurrent(root, 'previous', oldPair)
+  for (const format of formats) {
+    assert.deepEqual(fs.readFileSync(join(root, 'candidate', format)), newPair[format])
+  }
+  assert.equal(fs.lstatSync(next, { throwIfNoEntry: false }), undefined)
+
+  accept(root, 'candidate', receipts, newPair)
+  checkCurrent(root, 'candidate', newPair)
+  assert.equal(fs.lstatSync(next, { throwIfNoEntry: false }), undefined)
+})
+
+test('failed link creation leaves a pre-existing next pointer untouched', t => {
+  const { root, receipts } = fixture(t)
+  const next = join(root, 'next')
+  fs.symlinkSync('previous', next)
+  assert.throws(() => accept(root, 'candidate', receipts, newPair),
+    { code: 'EEXIST', syscall: 'symlink' })
+  assert.equal(fs.readlinkSync(next), 'previous')
+  checkCurrent(root, 'previous', oldPair)
 })
 
 test('synthetic final newline deletion preserves JSON but fails the byte receipt', t => {
