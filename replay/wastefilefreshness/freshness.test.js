@@ -33,7 +33,7 @@ async function descriptor(file) {
 }
 
 // Keep the original reader alive even when its directory entry is replaced.
-async function fixture(t, invocation, padded = false) {
+async function fixture(t, invocation, supplied = reports) {
   const root = await mkdtemp(join(tmpdir(), 'report-freshness-'));
   const pins = [];
   t.after(async () => {
@@ -48,7 +48,7 @@ async function fixture(t, invocation, padded = false) {
   const files = {};
   for (const role of roles) {
     const path = join(dir, role);
-    const bytes = Buffer.from(padded ? reports[role].padEnd(limit) : reports[role]);
+    const bytes = Buffer.from(supplied[role]);
     files[role] = await withFile(path, 'wx', async writer => {
       const original = await descriptor(writer);
       const pin = await open(path, 'r');
@@ -189,7 +189,9 @@ for (const role of roles) {
   });
 
   test(role + ' accepts independent 1 MiB at EOF and rejects one extra space', async t => {
-    const run = await fixture(t, 'A', true);
+    const run = await fixture(t, 'A', {
+      text: reports.text.padEnd(limit), json: reports.json.padEnd(limit),
+    });
     await verify(run);
     const { path } = run.files[role];
     await chmod(path, 0o600);
@@ -214,4 +216,95 @@ test('short reads must reach the one-byte probe and propagate its I/O error', as
     },
   };
   await assert.rejects(boundedRead(reader), error => error === fault);
+});
+
+const eof = Symbol('EOF');
+
+function collect(role, stream) {
+  const chunks = [];
+  let length = 0;
+  for (const chunk of stream) {
+    if (chunk === eof) return Buffer.concat(chunks, length);
+    if (chunk instanceof Error) throw chunk;
+    if (chunk.length > limit - length) throw new Error(role + ' overflow');
+    chunks.push(chunk);
+    length += chunk.length;
+  }
+  throw new Error(role + ' missing EOF');
+}
+
+async function intake(streams, complete, write) {
+  const supplied = {};
+  for (const role of roles) supplied[role] = collect(role, streams[role]);
+  if (complete() !== 0) throw new Error('producer failed');
+  return write(supplied);
+}
+
+function fixedStreams() {
+  return {
+    text: [Buffer.from(' \tObserved '), Buffer.from('12 s\r'), Buffer.from('\n '), eof],
+    json: [Buffer.from(' {"observed":'), Buffer.from('12}\n\t'), eof],
+  };
+}
+
+function observedWriter(t) {
+  const receipts = [];
+  const write = t.mock.fn(async supplied => {
+    const run = await fixture(t, 'streams', supplied);
+    for (const role of roles) receipts.push(run.files[role].receipt);
+    return run;
+  });
+  return { write, receipts };
+}
+
+for (const role of roles) {
+  test(role + ' intake accepts exactly 1,048,576 bytes and preserves both streams', async t => {
+    const streams = fixedStreams();
+    const expected = { text: ' \tObserved 12 s\r\n ', json: ' {"observed":12}\n\t' };
+    streams[role].splice(-1, 0, Buffer.alloc(1_048_576 - expected[role].length, 32));
+    expected[role] = expected[role].padEnd(1_048_576);
+    const { write, receipts } = observedWriter(t);
+    const run = await intake(streams, () => {
+      assert.equal(write.mock.callCount(), 0);
+      assert.deepEqual(receipts, []);
+      return 0;
+    }, write);
+    assert.equal(write.mock.callCount(), 1);
+    assert.equal(receipts.length, 2);
+    await verify(run);
+    for (const name of roles) {
+      await withFile(run.files[name].path, 'r', async file => {
+        assert.deepEqual(await boundedRead(file), Buffer.from(expected[name]));
+      });
+    }
+  });
+
+  for (const [name, stream, message] of [
+    ['one extra byte', [Buffer.alloc(1_048_576), Buffer.from(' '), eof], role + ' overflow'],
+    ['missing EOF', [Buffer.alloc(1_048_576)], role + ' missing EOF'],
+    ['read error', [Buffer.from(reports[role]), new Error('read failed'), eof], 'read failed'],
+  ]) {
+    test(role + ' intake rejects ' + name + ' with a valid peer', async t => {
+      const streams = fixedStreams();
+      streams[role] = stream;
+      const { write, receipts } = observedWriter(t);
+      await assert.rejects(intake(streams, () => 0, write), { message });
+      assert.equal(write.mock.callCount(), 0);
+      assert.deepEqual(receipts, []);
+    });
+  }
+}
+
+test('late failed completion after both EOFs publishes no receipts', async t => {
+  const { write, receipts } = observedWriter(t);
+  const streams = fixedStreams();
+  for (const role of roles) streams[role] = streams[role].values();
+  const complete = t.mock.fn(() => {
+    for (const role of roles) assert.ok(streams[role].next().done);
+    return 1;
+  });
+  await assert.rejects(intake(streams, complete, write), { message: 'producer failed' });
+  assert.equal(complete.mock.callCount(), 1);
+  assert.equal(write.mock.callCount(), 0);
+  assert.deepEqual(receipts, []);
 });
