@@ -67,6 +67,7 @@ func format(runner string, rows [][]string, d decision) decision {
 		return full
 	}
 	refs := map[string]testRef{}
+	pathSpelling := map[string]string{}
 	foldedPaths := map[string]string{}
 	ambiguous := map[testRef]bool{}
 	foldedNames := map[testRef]bool{}
@@ -81,8 +82,16 @@ func format(runner string, rows [][]string, d decision) decision {
 		}
 		refs[row[0]] = ref
 		unique[ref] = true
+		// Paths are ASCII. An empty spelling marks multiple distinct paths
+		// that could resolve to one file or package on this checkout.
+		foldedPath := strings.ToLower(ref.file)
+		if previous, seen := pathSpelling[foldedPath]; seen && previous != ref.file {
+			pathSpelling[foldedPath] = ""
+		} else {
+			pathSpelling[foldedPath] = ref.file
+		}
 		if runner == "vitest" {
-			foldedPaths[ref.file] = strings.ToLower(ref.file)
+			foldedPaths[ref.file] = foldedPath
 		}
 		switch runner {
 		case "jest", "vitest":
@@ -108,7 +117,7 @@ func format(runner string, rows [][]string, d decision) decision {
 	selected := map[string][]string{}
 	for _, id := range d.Tests {
 		ref, ok := refs[id]
-		if !ok {
+		if !ok || pathSpelling[strings.ToLower(ref.file)] != ref.file {
 			return full
 		}
 		key := ref
