@@ -53,3 +53,34 @@ test('unattributed 1 ms preserves the 425 ms lower bound but rules out exactness
     assert.throws(() => check(order, { exact_ms: null, lower_ms: 426 }), /known retry lower bound/);
   }
 });
+
+const limit = 2n ** 53n - 1n;
+const largeRetry = { ms: Number(limit - 2n), attempt: 'retry' };
+const unknown = { ms: 1, attempt: null };
+
+test('synthetic retry sum at the safe limit excludes a large first attempt even with unknown attribution', () => {
+  const rows = [
+    largeRetry,
+    { ms: Number(limit), attempt: 'first' },
+    { ms: 2, attempt: 'retry' }
+  ];
+  const total = BigInt(largeRetry.ms) + 2n;
+  assert.equal(total, limit);
+  const lower_ms = Number(total);
+  check(rows, { exact_ms: lower_ms, lower_ms });
+  check([...rows, unknown], { exact_ms: null, lower_ms });
+});
+
+for (const extra of [1n, 2n]) {
+  test(`synthetic retry sum ${extra} ms above the safe limit rejects numeric reports even with unknown attribution`, () => {
+    const smallRetry = { ms: Number(2n + extra), attempt: 'retry' };
+    const rows = [largeRetry, smallRetry];
+    for (const row of rows) assert.ok(Number.isSafeInteger(row.ms));
+    const total = BigInt(largeRetry.ms) + BigInt(smallRetry.ms);
+    assert.equal(total, limit + extra);
+    // Both unsafe totals convert to the same Number, rounding the second down.
+    const lower_ms = Number(total);
+    assert.throws(() => check(rows, { exact_ms: lower_ms, lower_ms }), assert.AssertionError);
+    assert.throws(() => check([unknown, ...rows], { exact_ms: null, lower_ms }), assert.AssertionError);
+  });
+}
