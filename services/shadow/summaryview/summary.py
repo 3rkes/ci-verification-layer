@@ -94,7 +94,9 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
         for miss in valid:
             label = " (retry)" if miss.attempt > 1 else ""
             test = miss.test.translate(_LINE_ESCAPES)
-            classification = miss.flaky_classification.translate(_LINE_ESCAPES)
+            annotation = getattr(miss, "flaky_classification", None)
+            classification = (annotation.translate(_LINE_ESCAPES)
+                              if type(annotation) is str and annotation.strip() else "unknown")
             lines.append(f"- {test}, attempt {miss.attempt}{label}, "
                          f"classification: {classification}")
     return "\n".join(lines)

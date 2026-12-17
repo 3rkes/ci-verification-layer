@@ -21,6 +21,28 @@ class GoldenSummaryTests(unittest.TestCase):
                          "- ledger, attempt 1, classification: flaky\n"
                          "- ledger, attempt 2 (retry), classification: unknown")
 
+    def test_invalid_classification_preserves_verified_misses(self):
+        test = "ledger\nentry"
+        original = Miss(test, 1, " flaky\nreview ")
+        details = ("\n- ledger\\nentry, attempt 1, classification:  flaky\\nreview "
+                   "\n- ledger\\nentry, attempt 2 (retry), classification: unknown")
+        for retry in (
+            SimpleNamespace(test=test, attempt=2),
+            Miss(test, 2, None),
+            Miss(test, 2, 42),
+            Miss(test, 2, ""),
+            Miss(test, 2, " \t "),
+            Miss(test, 2, "\n"),
+            Miss(test, 2, "\r\n\u2028\u2029"),
+        ):
+            for complete, verdict in (
+                (True, "Verified: 2 misses."),
+                (False, "Evidence incomplete. At least 2 known misses."),
+            ):
+                with self.subTest(retry=retry, complete=complete):
+                    evidence = JoinedEvidence(HEAD, complete, (original, retry))
+                    self.assertEqual(render(HEAD, evidence), TITLE + verdict + details)
+
     def test_invalid_attempt_with_confirmed_retries(self):
         class Attempt(int):
             pass
