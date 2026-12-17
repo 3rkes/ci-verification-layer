@@ -36,6 +36,30 @@ testEnvelope('duplicate top-level version',
   '{"version":"synthetic-v1","version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"partial"}}',
   'duplicate field: version');
 
+testEnvelope('duplicate top-level projection',
+  '{"version":"synthetic-v1","projection":{"coverage":"complete"},"projection":{"coverage":"partial"},"verification":{"coverage":"partial"}}',
+  'duplicate field: projection');
+
+testEnvelope('escaped duplicate top-level projection',
+  String.raw`{"version":"synthetic-v1","projection":{"coverage":"complete"},"projectio\u006e":{"coverage":"partial"},"verification":{"coverage":"partial"}}`,
+  'duplicate field: projection');
+
+testEnvelope('duplicate verification coverage ending partial',
+  '{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"complete","coverage":"partial"}}',
+  'duplicate field: coverage');
+
+testEnvelope('duplicate verification coverage ending complete',
+  '{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"partial","coverage":"complete"}}',
+  'duplicate field: coverage');
+
+testEnvelope('escaped duplicate verification coverage ending partial',
+  String.raw`{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"complete","co\u0076erage":"partial"}}`,
+  'duplicate field: coverage');
+
+testEnvelope('escaped duplicate verification coverage ending complete',
+  String.raw`{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"partial","co\u0076erage":"complete"}}`,
+  'duplicate field: coverage');
+
 testEnvelope('duplicate top-level verification',
   '{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"complete"},"verification":{"coverage":"partial"}}',
   'duplicate field: verification');
