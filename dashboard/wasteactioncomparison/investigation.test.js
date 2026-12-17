@@ -62,6 +62,8 @@ for (const [reason, changes] of [
   ['a string attempt ID', {runs:[{...first, attempt:'1'}, second]}],
   ['a blank review ID', {id:'   '}],
   ['Unicode whitespace only', {id:'\t\u00a0\u3000'}],
+  ['a Braille blank alone', {id:'\u2800'}],
+  ['Braille blanks with whitespace and format marks', {id:' \u2800\u200b\u2800\t'}],
   ['format marks only', {id:'\u200b\u200d\u200e\u2060'}],
   ['whitespace mixed with invisible marks', {id:' \u034f\t\ufe0f\u200c '}],
   ['control characters only', {id:'\u0000\u001b'}],
@@ -80,6 +82,11 @@ for (const [order, runs] of [['forward', [first, second]], ['reversed', [second,
   test(order + ' exact pair preserves a visible Unicode reference verbatim in text and JSON', t => {
     const id = ' \u200b👩\u200d💻\u00a0';
     verifyReview(t, {...review, runs, id}, `Duplicate run work established by ${id}.`);
+  });
+
+  test(order + ' exact pair preserves visible Braille surrounded by blanks in text and JSON', t => {
+    const id = '\u2800\u2801\u2800';
+    verifyReview(t, {...review, runs, id}, 'Duplicate run work established by ' + id + '.');
   });
 
   for (const [name, separator] of Object.entries({
