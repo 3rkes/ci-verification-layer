@@ -39,6 +39,20 @@ Never substitute these example constants, candidate fields, inferred values or
 an echoed inventory ID for independent evidence. Hold the positive case until
 Dot 3 supplies the reviewed pair of inputs.
 
+### Local run and checkout evidence
+
+Before preparing the request, the fixture supervisor freezes an independent
+local witness for the repository, run ID, attempt ID and expected tested tree.
+Keep it outside the payload. The merged `selection.v1` wire has no attempt
+field. A `decision_id` scopes reason records and cannot establish provenance.
+
+Pass a separately observed checkout witness to the fixture callback. Before
+invoking the underlying selector, the callback must match the observed
+repository, run, attempt and tested tree to the frozen expectation and check
+the tree against the expected head. Missing, stale, mismatched or untrusted
+evidence requires the normal full suite without calling the selector. A trust
+flag of `false` fails this check. A boolean alone cannot establish identity.
+
 ## Request and positive control
 
 The proposed POST body has exactly these members. The independent expectation
@@ -86,7 +100,8 @@ Change one input at a time while retaining the independent expectation.
 | --- | --- |
 | Same count | Replace `fixture/omitted` with `fixture/other` even in a matching candidate partition. Reject the extra and missing IDs despite count two. |
 | Partial inventory | Remove one ID, duplicate an ID or withhold the independent roster. No subset is admissible. |
-| Wrong tree | Vary base or head alone, supply a different checkout with an unchanged request, or change the path or status. Reject each independently. |
+| Wrong tree | Keep the entire request unchanged. Give the callback a separately observed checkout witness for a different tree. Assert zero underlying selector calls, full suite and no subset. |
+| Other binding failures | Vary base, head, path or status individually. Separately replay a prior attempt or supply a false trust flag. Reject each independently. |
 | Missing reason evidence | Fail save, return no record, or read a different decision, ID or rule. A reason in the response alone cannot authorize omission. |
 
 For a valid binding require a bound full response with a decision ID,
