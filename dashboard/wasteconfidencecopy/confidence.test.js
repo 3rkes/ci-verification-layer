@@ -187,3 +187,21 @@ for (const [name, jobs] of [
     }
   });
 }
+
+test('only an actual empty job array can certify no activity', () => {
+  for (const membership of ['complete', 'partial']) {
+    for (const durationsRun of [true, false]) {
+      for (const roster of [{ jobs: '' }, { jobs: { length: 0 } }, { jobs: null }, {}]) {
+        assert.throws(() => renderStatus({ membership, durationsRun, ...roster }), {
+          name: 'TypeError',
+          message: 'Jobs must be an array.',
+        });
+      }
+    }
+  }
+
+  const report = jobs => renderStatus({ membership: 'complete', durationsRun: true, jobs });
+  assert.match(report([]), /No activity in the confirmed window\./);
+  assert.match(report([0]), /Jobs with measured duration: 1 of 1\.\nMeasured job minutes: 0\.\nFull duration: 0 job minutes\./);
+  assert.match(report([null]), /Jobs with measured duration: 0 of 1\.\nFull duration unknown\./);
+});
