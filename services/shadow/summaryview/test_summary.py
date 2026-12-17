@@ -56,6 +56,22 @@ class GoldenSummaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(HEAD[:7])
 
+    def test_rejects_non_plain_string_heads(self):
+        class HeadString(str):
+            pass
+
+        for head in (list(HEAD), tuple(HEAD), HEAD.encode(), 123, None, HeadString(HEAD)):
+            with self.subTest(head_type=type(head).__name__):
+                with self.assertRaises(ValueError):
+                    render(head)
+
+    def test_accepts_full_lowercase_string_heads(self):
+        for head in (HEAD, "0123456789abcdef" * 4):
+            with self.subTest(length=len(head)):
+                evidence = JoinedEvidence(head, True, (Miss("ledger", 1, "flaky"),))
+                self.assertEqual(render(head, evidence),
+                                 f"Shadow summary for {head}\nVerified: 1 miss.\n"
+                                 "- ledger, attempt 1, classification: flaky")
 
     def test_one_line_per_miss(self):
         for separator, escaped in (
