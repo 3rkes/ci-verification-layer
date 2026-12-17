@@ -36,6 +36,28 @@ class AsOfProof(unittest.TestCase):
             for tests in permutations(TESTS):
                 self.assertEqual(seal(9, 10, tests, rows), first)
 
+    def test_training_reason_requires_identifiable_source(self):
+        tied = (Evidence(6, "01", 7, "parser", True),
+                Evidence(6, "1", 7, "parser", True))
+        for rows in permutations(tied):
+            decision = seal(9, 10, TESTS, rows)
+            self.assertEqual(decision.training, tied)
+            self.assertEqual(decision.choices, (
+                ("parser", True, ("prior failure", 6, "1")),
+                ("writer", False, ("no prior failure",)),
+            ))
+            self.assertEqual(misses(decision, FULL, LEDGER), EXPECTED)
+
+        for row in (Evidence(7, "new", 8, "parser", True), TRAINING[0], TRAINING[-1]):
+            valid = seal(9, 10, TESTS, (*tied, row))
+            for occ in ("", "   ", False, True, 1, 1.5, []):
+                training = (*tied, row._replace(occurrence=occ))
+                with self.subTest(row=row, occ=occ):
+                    with self.assertRaisesRegex(ValueError, "occurrence ID"):
+                        seal(9, 10, TESTS, training)
+                    with self.assertRaisesRegex(ValueError, "occurrence ID"):
+                        misses(valid._replace(training=training), FULL, LEDGER)
+
     def test_snapshot_owns_effective_inputs(self):
         tests, training = list(TESTS), list(TRAINING)
         original = seal(9, 10, tests, training)

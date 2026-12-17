@@ -31,6 +31,7 @@ def _require_tick(tick):
 
 def _require_training_row(row):
     _require_pr(row.pr)
+    _require_occurrence_id(row.occurrence)
     _require_tick(row.available)
     if type(getattr(row, "failed", None)) is not bool:
         raise ValueError("training outcome must be a boolean")
