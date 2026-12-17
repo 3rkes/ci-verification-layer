@@ -19,24 +19,28 @@ function attribution(snapshot) {
   return { status: 'pending' };
 }
 
+function checkProvenance(record, existing) {
+  if (record.pr == null || record.observed_at == null ||
+      (existing && (record.pr !== existing.pr || record.observed_at !== existing.observed_at))) {
+    throw new Error('Conflicting observation for the same occurrence');
+  }
+}
+
 class MissFixture {
   #observed = new Map();
 
   observe(record) {
     const key = occurrence(record);
     const existing = this.#observed.get(key);
-    if (existing) {
-      if (record.pr !== existing.pr || record.observed_at !== existing.observed_at) {
-        throw new Error('Conflicting observation for the same occurrence');
-      }
-      return;
-    }
+    checkProvenance(record, existing);
+    if (existing) return;
     this.#observed.set(key, { ...record, attribution: { status: 'pending' } });
   }
 
-  updateCandidates(identity, snapshot) {
-    const record = this.#observed.get(occurrence(identity));
+  updateCandidates(observation, snapshot) {
+    const record = this.#observed.get(occurrence(observation));
     if (!record) throw new Error('Unknown miss occurrence');
+    checkProvenance(observation, record);
     record.attribution = attribution(snapshot);
   }
 
