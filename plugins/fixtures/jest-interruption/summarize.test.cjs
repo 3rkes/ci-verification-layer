@@ -74,3 +74,67 @@ test('interruption preserves observed failures and native exit without reading r
   });
   assert.ok(!JSON.stringify(summary).includes('RAW_SENTINEL'));
 });
+
+const assertionCounts = Object.freeze({
+  numTotalTests: 7,
+  numPassedTests: 3,
+  numFailedTests: 1,
+  numPendingTests: 2,
+  numTodoTests: 1,
+});
+
+function checkAssertions(fields, diagnostics, exit = 1) {
+  const summary = summarize({
+    ...balanced,
+    wasInterrupted: false,
+    ...fields,
+    get testResults() { assert.fail('read file rows'); },
+    get assertionResults() { assert.fail('read assertion rows'); },
+  }, exit);
+  assert.deepEqual(summary.diagnostics, diagnostics);
+  assert.equal(summary.interruptionCheckPassed, diagnostics.length === 0);
+  assert.equal(summary.nativeExit, exit);
+  assert.equal(summary.inventoryComplete, null);
+  return summary;
+}
+
+test('balanced suites can hide assertion shortfalls and overcounts', () => {
+  checkAssertions({ ...assertionCounts, numTotalTests: 8 }, ['assertion-shortfall'], 0);
+  checkAssertions({ ...assertionCounts, numTotalTests: 6 }, ['assertion-overcount']);
+});
+
+test('pending and todo each count once and remain separate from tested outcomes', () => {
+  assert.deepEqual(checkAssertions(assertionCounts, []).assertions,
+    { total: 7, passed: 3, failed: 1, pending: 2, todo: 1 });
+});
+
+test('missing assertion counters stay unknown even when known counts balance', () => {
+  assert.equal(checkAssertions({}, []).assertions, undefined);
+  for (const key of Object.keys(assertionCounts)) {
+    const fields = { ...assertionCounts, numTotalTests: 6 };
+    delete fields[key];
+    const { assertions } = checkAssertions(fields, ['unknown-assertion-count']);
+    assert.equal(Object.values(assertions).filter(value => value === null).length, 1);
+    assert.equal(assertions.failed, key === 'numFailedTests' ? null : 1);
+  }
+});
+
+test('invalid assertion counters leave known suite and assertion failures intact', () => {
+  for (const key of Object.keys(assertionCounts)) {
+    for (const value of [-1, 0.5, '1', null, undefined, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      const summary = checkAssertions({
+        ...assertionCounts, [key]: value, numPassedTestSuites: 2, numFailedTestSuites: 1,
+      }, ['invalid-assertion-count']);
+      assert.equal(summary.suites.failed, 1);
+      assert.equal(summary.assertions.failed, key === 'numFailedTests' ? null : 1);
+    }
+  }
+});
+
+test('assertion reconciliation preserves interruption and suite diagnostics without reading rows', () => {
+  const summary = checkAssertions({
+    ...assertionCounts, wasInterrupted: true, numPassedTestSuites: 2, numTotalTests: 8,
+  }, ['interrupted', 'suite-shortfall', 'assertion-shortfall'], 137);
+  assert.equal(summary.assertions.failed, 1);
+  checkAssertions({ ...assertionCounts, wasInterrupted: undefined }, ['unknown-interruption']);
+});
