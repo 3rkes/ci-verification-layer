@@ -36,6 +36,15 @@ type Report struct {
 	Incomplete   bool
 }
 
+func snapshotObservation(ev Observation) Observation {
+	if ev.DurationMS != nil {
+		duration := *ev.DurationMS
+		ev.DurationMS = &duration
+	}
+	ev.Coverage = slices.Clone(ev.Coverage)
+	return ev
+}
+
 // Attribute takes validated event fields and independently supplied occurrence classifications.
 // The caller must bind both inputs to one exact job execution before calling Attribute.
 // Matrix jobs may share all seven event-key fields.
@@ -45,7 +54,7 @@ func Attribute(events []Observation, classifications map[Key]string) Report {
 	for _, ev := range events {
 		k := ev.Key
 		if k.Repo == "" || k.HeadSHA == "" || k.Runner == "" || k.RunID == "" || k.RunAttemptID == "" || k.TestID == "" || k.TestAttempt < 1 {
-			r.MissingIdentity = append(r.MissingIdentity, ev)
+			r.MissingIdentity = append(r.MissingIdentity, snapshotObservation(ev))
 			r.Incomplete = true
 			continue
 		}
@@ -57,7 +66,7 @@ func Attribute(events []Observation, classifications map[Key]string) Report {
 		if slices.ContainsFunc(e.Observations, func(prior Observation) bool { return reflect.DeepEqual(prior, ev) }) {
 			e.Redeliveries++
 		} else {
-			e.Observations = append(e.Observations, ev)
+			e.Observations = append(e.Observations, snapshotObservation(ev))
 		}
 	}
 	var total int64

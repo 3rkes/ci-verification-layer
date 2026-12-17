@@ -80,3 +80,69 @@ func TestSubtotalBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestAttributeFreezesObservations(t *testing.T) {
+	duration := int64(8)
+	coverage := []string{"widget.go"}
+	clean := Observation{
+		Key:    Key{"example/widgets", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "pytest", "run-11", "attempt-1", "login", 1},
+		Result: "failed", DurationMS: &duration, Coverage: coverage,
+	}
+	first := clean
+	first.TestAttempt++
+	second := first
+	second.Result = "passed"
+	missing := clean
+	missing.TestID = ""
+
+	r := Attribute([]Observation{clean, clean, first, second, second, missing}, map[Key]string{
+		clean.Key: "flaky", first.Key: "flaky",
+	})
+	duration, coverage[0] = 99, "reused.go"
+	a, b := r.Entries[clean.Key], r.Entries[first.Key]
+	if !r.Incomplete || len(r.Entries) != 2 || a == nil || b == nil ||
+		len(a.Observations) != 1 || len(b.Observations) != 2 || len(r.MissingIdentity) != 1 ||
+		a.Redeliveries != 1 || b.Redeliveries != 1 {
+		t.Fatalf("unexpected ledger: %+v", r)
+	}
+
+	rows := []Observation{a.Observations[0], b.Observations[0], b.Observations[1], r.MissingIdentity[0]}
+	for i, row := range rows {
+		if row.DurationMS == nil || *row.DurationMS != 8 || len(row.Coverage) != 1 || row.Coverage[0] != "widget.go" {
+			t.Fatalf("row %d changed after source reuse: %+v", i, row)
+		}
+	}
+	for i, row := range rows {
+		*row.DurationMS, row.Coverage[0] = 42, "edited.go"
+		if duration != 99 || coverage[0] != "reused.go" {
+			t.Fatalf("editing row %d changed the source", i)
+		}
+		for j, sibling := range rows {
+			if i != j && (*sibling.DurationMS != 8 || sibling.Coverage[0] != "widget.go") {
+				t.Fatalf("editing row %d changed row %d", i, j)
+			}
+		}
+		if r.KnownFlakyMS == nil || *r.KnownFlakyMS != 8 {
+			t.Fatal("expected only the clean 8 ms measurement")
+		}
+		*row.DurationMS, row.Coverage[0] = 8, "widget.go"
+	}
+}
+
+func TestAttributePreservesNilEvidence(t *testing.T) {
+	absent := Observation{Key: Key{"example/widgets", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "pytest", "run-11", "attempt-1", "login", 1}}
+	empty := absent
+	empty.Coverage = []string{}
+	zero := absent
+	zero.DurationMS = new(int64)
+	r := Attribute([]Observation{absent, empty, zero, empty}, nil)
+	e := r.Entries[absent.Key]
+	if e == nil || len(e.Observations) != 3 || e.Redeliveries != 1 {
+		t.Fatalf("unexpected variants: %+v", e)
+	}
+	rows := e.Observations
+	if rows[0].DurationMS != nil || rows[0].Coverage != nil || rows[1].Coverage == nil ||
+		len(rows[1].Coverage) != 0 || rows[2].DurationMS == nil || *rows[2].DurationMS != 0 {
+		t.Fatalf("lost nil distinctions: %+v", rows)
+	}
+}
