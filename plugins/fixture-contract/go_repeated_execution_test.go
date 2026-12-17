@@ -2,6 +2,7 @@ package contract
 
 import (
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 )
@@ -29,6 +30,40 @@ func repeatedGoFixture(t *testing.T) (authority, scope) {
 	return v, j
 }
 
+// Read keys before assigning values so duplicate decoded names and case
+// aliases cannot overwrite the identity of a pending execution.
+func repeatedGoFields(line string) (map[string]string, bool) {
+	d := json.NewDecoder(strings.NewReader(line))
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return nil, false
+	}
+	fields := make(map[string]string)
+	for d.More() {
+		name, err := d.Token()
+		if err != nil {
+			return nil, false
+		}
+		key, ok := name.(string)
+		if !ok || (key != "Action" && key != "Package" && key != "Test") {
+			return nil, false
+		}
+		if _, seen := fields[key]; seen {
+			return nil, false
+		}
+		tok, err := d.Token()
+		value, ok := tok.(string)
+		if err != nil || !ok || value == "" {
+			return nil, false
+		}
+		fields[key] = value
+	}
+	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
+		return nil, false
+	}
+	_, err := d.Token()
+	return fields, err == io.EOF
+}
+
 // Interpret only the actions in this synthetic excerpt. Each run opens
 // exactly one ordinal and a terminal consumes it.
 func repeatedGoTrace(t *testing.T, transcript string) ([]event, int, bool) {
@@ -37,18 +72,15 @@ func repeatedGoTrace(t *testing.T, transcript string) ([]event, int, bool) {
 	active := false
 	exit := -1
 	for _, line := range strings.Split(strings.TrimSpace(transcript), "\n") {
-		var e struct{ Action, Package, Test string }
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			t.Fatal(err)
-		}
-		if exit != -1 || e.Package != "example/widgets" {
+		e, valid := repeatedGoFields(line)
+		if !valid || exit != -1 || e["Package"] != "example/widgets" {
 			return events, exit, false
 		}
-		if e.Test == "" {
+		if e["Test"] == "" {
 			if active {
 				return events, exit, false
 			}
-			switch e.Action {
+			switch e["Action"] {
 			case "fail":
 				exit = 1
 			case "pass":
@@ -58,10 +90,10 @@ func repeatedGoTrace(t *testing.T, transcript string) ([]event, int, bool) {
 			}
 			continue
 		}
-		if e.Test != "TestWidget" {
+		if e["Test"] != "TestWidget" {
 			return events, exit, false
 		}
-		switch e.Action {
+		switch e["Action"] {
 		case "run":
 			if active {
 				return events, exit, false
@@ -72,7 +104,7 @@ func repeatedGoTrace(t *testing.T, transcript string) ([]event, int, bool) {
 				return events, exit, false
 			}
 			active = false
-			r := row(b, len(events)+1, e.Action+"ed")
+			r := row(b, len(events)+1, e["Action"]+"ed")
 			r.Runner = "go"
 			events = append(events, r)
 		default:
@@ -115,4 +147,28 @@ func TestGoRepeatedExecutionRejectsStaleAttempt(t *testing.T) {
 	check(t, reconcile(v, j, catalog, events), false)
 	events[0].Attempt = j.Attempt
 	check(t, reconcile(v, j, catalog, events), true, key{b, 1})
+}
+
+func TestGoRepeatedExecutionAmbiguousFields(t *testing.T) {
+	v, j := repeatedGoFixture(t)
+	for _, tc := range []struct{ key, escaped, good, bad string }{
+		{"Action", `\u0041ction`, "pass", "fail"},
+		{"Package", `\u0050ackage`, "example/widgets", "example/other"},
+		{"Test", `\u0054est`, "TestWidget", "TestOther"},
+	} {
+		original := `"` + tc.key + `":"` + tc.good + `"`
+		for _, name := range []string{tc.key, strings.ToLower(tc.key), tc.escaped} {
+			conflict := `"` + name + `":"` + tc.bad + `"`
+			for _, pair := range []string{original + "," + conflict, conflict + "," + original} {
+				t.Run(pair, func(t *testing.T) {
+					transcript := repeatedGoFailure + repeatedGoRun + strings.Replace(repeatedGoEnd, original, pair, 1)
+					events, exit, ok := repeatedGoTrace(t, transcript)
+					if ok || exit != -1 || len(events) != 1 || events[0].outcome != v.Attempts[0] {
+						t.Fatalf("expected only the confirmed failure, got %v exit=%d valid=%t", events, exit, ok)
+					}
+					check(t, reconcile(v, j, map[string]string{b: "skipped"}, events), false, key{b, 1})
+				})
+			}
+		}
+	}
 }
