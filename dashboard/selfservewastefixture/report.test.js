@@ -131,3 +131,35 @@ test('quarantined and untimed attempts contribute no unpriced work while the war
   assert.match(output, /^Conflicting attempts: 1$/m);
   assert.match(output, /^Estimated runner cost: unverified \(conflicting evidence\)$/m);
 });
+
+test('invalid calendar day cannot earn a runner estimate', () => {
+  const leap = { ...other, runner_category: 'linux',
+    started_at: '2024-02-29T00:00:00Z', ended_at: '2024-02-29T00:01:01Z' };
+  const valid = complete([leap]);
+  assert.match(valid, /^Observed runtime: 61 s \(total\)$/m);
+  assert.match(valid, /^Estimated runner cost: USD 0\.016 \(total\)$/m);
+
+  // Each pair would have positive elapsed time if the impossible day rolled over.
+  for (const [started_at, ended_at] of [
+    ['2024-02-30T00:00:00Z', '2024-03-01T00:00:05Z'],
+    ['2023-02-28T23:59:55Z', '2023-02-29T00:00:00Z'],
+    ['2024-04-30T23:59:55Z', '2024-04-31T00:00:00Z']
+  ]) {
+    const invalid = { ...first, started_at, ended_at };
+    for (const [records, count, coverage, runtime, cost, excluded] of [
+      [[invalid], '1 / 1', '0 / 1', 'unknown', 'unknown', 'unknown'],
+      [[invalid, leap], '2 / 2', '1 / 2', '61 s (partial subtotal)', 'USD 0.016 (partial subtotal)', '0 (0 s observed)']
+    ]) {
+      const lines = complete(records).split('\n');
+      for (const expected of [
+        'Observed job attempts / window attempts: ' + count,
+        'Observed runtime: ' + runtime,
+        'Timed / observed attempts: ' + coverage,
+        'Observed attempts with unknown duration: 1',
+        'Estimated runner cost: ' + cost,
+        'Priced / observed attempts: ' + coverage,
+        'Timed attempts excluded from estimate: ' + excluded
+      ]) assert.ok(lines.includes(expected), started_at + ' to ' + ended_at + ' expected ' + expected);
+    }
+  }
+});
