@@ -9,3 +9,53 @@ test('fixture stdout matches all safety-net alert golden bytes', () => {
   const expected = readFileSync(join(__dirname, 'expected.jsonl'));
   assert.deepEqual(actual, expected);
 });
+
+const tested = 'a'.repeat(40);
+const first = 'b'.repeat(40);
+const second = 'c'.repeat(40);
+
+function failure(culprit, attempt = 1, selected = false, outcome = 'failed') {
+  return ['night-1', attempt, tested, 'synthetic/test_total', selected, outcome, culprit];
+}
+
+function alerts(attempts, nights = []) {
+  const script = `
+import json, sys
+from fixture import payloads
+attempts, nights = json.load(sys.stdin)
+print(json.dumps(list(payloads(iter(attempts), nights))))
+`;
+  return JSON.parse(execFileSync('python3', ['-B', '-c', script], {
+    cwd: __dirname, input: JSON.stringify([attempts, nights]), encoding: 'utf8',
+  }));
+}
+
+function miss(attempt, culprit) {
+  return {
+    kind: 'confirmed_miss', run: 'night-1', attempt, tested_sha: tested,
+    test: 'synthetic/test_total', attribution: culprit === null ? 'pending' : 'resolved',
+    culprit_sha: culprit,
+  };
+}
+
+test('one distinct culprit resolves a miss in either order and emits once', () => {
+  for (const evidence of [[null, first], [first, null], [first, first]]) {
+    assert.deepEqual(alerts(evidence.map(sha => failure(sha))), [miss(1, first)]);
+  }
+});
+
+test('conflicting culprits stay pending after repeated evidence', () => {
+  assert.deepEqual(alerts([failure(first), failure(second), failure(first)]), [miss(1, null)]);
+});
+
+test('retries retain first occurrence order and only skipped failures contribute', () => {
+  const attempts = [
+    failure(first, 1, true), failure(null, 2), failure(first, 1),
+    failure(second, 2, true), failure(second, 2, false, 'passed'),
+    failure(second, 1, false, 'passed'),
+  ];
+  assert.deepEqual(alerts(attempts, ['2026-01-02', '2026-01-02']), [
+    miss(2, null), miss(1, first),
+    { kind: 'missing_night', night: '2026-01-02', evidence: 'overdue', misses: null },
+  ]);
+});
