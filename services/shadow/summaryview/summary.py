@@ -46,7 +46,7 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
         raise ValueError("expected a full lowercase commit SHA")
 
     lines = [f"Shadow summary for {head}"]
-    if evidence is None or evidence.head != head:
+    if evidence is None or type(evidence.head) is not str or evidence.head != head:
         lines.append("Evidence missing. Total misses unknown.")
         return "\n".join(lines)
 
