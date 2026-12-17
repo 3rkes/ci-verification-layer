@@ -31,7 +31,10 @@ function instantNs(value) {
 }
 
 function attribute(store, evidence, at) {
-  const row = store.misses[key(evidence)];
+  const { attempt } = evidence;
+  if (!Number.isSafeInteger(attempt) || attempt < 1) return;
+  const { repo, run, tested_sha, test } = evidence;
+  const row = store.misses[key({ repo, run, attempt, tested_sha, test })];
   if (!row || row.attributed_at || evidence.source !== 'independent-history'
       || evidence.parent_outcome !== 'passed' || evidence.change_outcome !== 'failed'
       || typeof evidence.change_sha !== 'string' || !/^[a-f0-9]{40}$/.test(evidence.change_sha)) return;
