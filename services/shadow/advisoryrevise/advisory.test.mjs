@@ -16,11 +16,24 @@ function advisoryFixture() {
     });
   }
 
-  function observe({ head, decision, complete, missedAttempts }) {
+  function observe(update) {
+    if (!update) return;
+    const { head, decision, complete, missedAttempts } = update;
     const revision = decisions.get(decision);
     if (!revision || revision.head !== head) return;
-    for (const occurrence of missedAttempts) revision.misses.add(occurrence);
-    revision.complete ||= complete;
+    if (!Array.isArray(missedAttempts)) return;
+
+    // Keep each known miss even when a sibling entry prevents completion.
+    let valid = complete === true;
+    for (let i = 0; i < missedAttempts.length; i++) {
+      const occurrence = missedAttempts[i];
+      if (!Object.hasOwn(missedAttempts, i) || typeof occurrence !== 'string' || !occurrence.trim()) {
+        valid = false;
+        continue;
+      }
+      revision.misses.add(occurrence);
+    }
+    revision.complete ||= valid;
   }
 
   function summary(decision = current) {
@@ -80,5 +93,54 @@ test('empty stale update and repeated occurrence preserve established evidence',
   f.observe({ ...first, complete: true, missedAttempts: [miss] });
   f.observe({ ...first, complete: false, missedAttempts: [] });
   assert.equal(f.summary().observedMisses, 1);
+  assert.equal(f.summary().complete, true);
+});
+
+test('only boolean true can establish a completed zero-miss comparison', () => {
+  const f = startFirst();
+  const pending = f.summary();
+  for (const complete of [undefined, null, false, 0, 1, 'false', 'true', {}, []]) {
+    f.observe({ ...first, complete, missedAttempts: [] });
+    assert.deepEqual(f.summary(), pending);
+  }
+  f.observe({ ...first, complete: true, missedAttempts: [] });
+  assert.deepEqual(f.summary(), { ...pending, complete: true });
+});
+
+test('malformed deliveries before and after valid proof preserve revision evidence', () => {
+  const sparse = new Array(2);
+  sparse[1] = miss;
+  for (const missedAttempts of [undefined, null, miss, {}, [null], [''], [' \t'], [1], sparse]) {
+    const f = startFirst();
+    const malformed = { ...first, complete: true, missedAttempts };
+    f.observe(malformed);
+    assert.equal(f.summary().complete, false);
+    assert.equal(f.summary().observedMisses, missedAttempts === sparse ? 1 : 0);
+
+    f.observe({ ...first, complete: true, missedAttempts: [miss] });
+    const compared = f.summary();
+    assert.equal(compared.complete, true);
+    assert.equal(compared.observedMisses, 1);
+    f.start(next.head, next.decision, ['one'], ['two']);
+    const pending = f.summary();
+    f.observe(malformed);
+    assert.deepEqual(f.summary(first.decision), compared);
+    assert.deepEqual(f.summary(), pending);
+  }
+});
+
+test('mixed updates retain distinct misses on both sides of invalid entries exactly once', () => {
+  const f = startFirst();
+  const retry = 'run-1/attempt-2/skipped-test/1';
+  f.observe({ ...first, complete: 'true', missedAttempts: [miss] });
+  assert.equal(f.summary().observedMisses, 1);
+  assert.equal(f.summary().complete, false);
+  const mixed = { ...first, complete: true, missedAttempts: [miss, null, retry, retry] };
+  f.observe(mixed);
+  assert.equal(f.summary().observedMisses, 2);
+  assert.equal(f.summary().complete, false);
+  f.observe({ ...first, complete: true, missedAttempts: [] });
+  f.observe(mixed);
+  assert.equal(f.summary().observedMisses, 2);
   assert.equal(f.summary().complete, true);
 });
