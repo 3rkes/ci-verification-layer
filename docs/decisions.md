@@ -120,3 +120,34 @@ Apply the ownership label when creating each issue. Tie each issue to a launch c
 The buffer helps builders pick up useful work without waiting for planning. Small PRs keep review focused on a specific launch criterion.
 
 This operating practice leaves product scope, workflows, permissions, merge holds, required approvals and checks against the exact PR head SHA unchanged.
+
+## D20 — Plan and review launch work against evidence
+
+During the manager’s time-limited capacity extension (17 December 2026, 18:32 and 18:37 Ulaanbaatar time), prioritize authorized end-to-end evidence in this order:
+
+1. Standalone waste report (#1456)
+2. Runner inputs and native Action (#1458)
+3. Recorded shadow replay (#1457)
+4. Nightly safety net (#1460)
+5. Selection measurement (#1461)
+
+Revisit the order as evidence changes. Work on the next authorized slice when blocked. Priority grants no permission to run blocked work. Finish existing epics before starting speculative work. Keep `main` working by making each slice independently usable or disabled by default with fail-safe behavior. Update `docs/epics/<epic>.md` daily through reviewed PRs with the current state, what is proven and the next three steps. Keep private evidence out of these updates.
+
+Builders may draft issues with the matching `owner:dot-N` label and `needs-lead-ok` at creation. The Lead validates ownership, scope, dependencies, overlap and acceptance criteria before work starts. Pending proposals do not count toward D19. Target 20 ready code issues per builder. Below 10, replenish toward 20 during the same review. Count only unblocked, nonoverlapping issues without a linked PR. Tie each to a launch criterion and scope it to one 30–60 minute PR.
+
+Batch only single-area test or documentation reviews. Review cross-area, API, permission and product-rule changes in depth. In either path, verify ownership and acceptance evidence for each PR and verify all required approvals and checks against its exact current head SHA. Repeat after a push. Preserve opening failures and all holds. The Lead does not merge.
+
+D15 permits private, read-only offline replay of existing CI evidence from `3rkes/ci-verification-layer` only. Apply its bounded preflight and admission rules. Retain incomplete cases and count every confirmed miss. If no comparison qualifies, record the gap and report no rate. Keep full suites unchanged. Under D15a, do not upload reports or change workflows.
+
+D14 separately permits one standalone waste-report acceptance run. Confirm #391 and #392 are ready and the authorization is unused. Use anonymous read-only public GitHub REST requests for one large public OSS target and this repository as control, with the same 30-day UTC window fixed before collection. Follow all D14 collection and retention limits. Keep captures local, independently recount both rosters and mark mismatches unknown. Only P1 Done-when pass/fail and timing may appear in an issue or PR. Neither decision permits additional data collection, uploads, live shadow, public results or external claims.
+
+Record daily progress privately for each launch criterion. Divide verified passes by all required items on its dated checklist and show the count and percentage. Equal weighting is a reporting convention. Acceptance still requires the specified evidence for every gate. Reference evidence for each pass and keep failed, pending and unknown items separate and in the denominator. Report unknown for a missing or empty checklist. Synthetic data cannot prove a real-evidence gate.
+
+At each scheduled 09:00 Ulaanbaatar report (01:00 UTC), use the preceding 24 hours, including the start and excluding the scheduled cutoff. Record both bounds and the underlying issue and PR numbers. Report both shares as numerator, denominator and percentage:
+
+- Link at least 70% of all issues created in the window to a launch epic. Use `created_at`, exclude PRs and count only verified direct epic links in the numerator.
+- Divide merged PRs with a verified direct epic link or an explicit link to an issue with a verified epic link by all repository PRs merged in the window. Use `merged_at` regardless of creation date.
+
+Record the link path at reporting time. Count each item once, retain unverified items only in the denominator and report N/A for an empty denominator. The 70% target applies only to new issues.
+
+We estimate that ready queues and batched reviews will reduce waiting and increase throughput. This benefit has not been measured. Product scope, workflows, permissions, authorizations and merge gates remain unchanged.
