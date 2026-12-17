@@ -44,8 +44,12 @@ function reconcile(events, updates = []) {
     const miss = misses.find(row => row.attempt === update.attempt);
     if (!miss || disputed.has(miss)) continue;
     if (typeof update.culprit !== 'string' || !update.culprit.trim() ||
-        typeof update.attributedAt !== 'string' || !update.attributedAt.trim() ||
-        Date.parse(update.attributedAt) < Date.parse(miss.observedAt)) {
+        typeof update.attributedAt !== 'string') {
+      incomplete = true;
+      continue;
+    }
+    const attributedAt = Date.parse(update.attributedAt);
+    if (!Number.isFinite(attributedAt) || attributedAt < Date.parse(miss.observedAt)) {
       incomplete = true;
       continue;
     }
@@ -283,4 +287,21 @@ test('a backdated annotation cannot resolve or dispute a retry', () => {
   assert.deepEqual(reconcile(history, [attribution, equal]), {
     history, misses: [sibling, { ...failedRetry, ...equal }], incomplete: false
   });
+});
+
+test('an unparseable annotation cannot resolve or dispute a retained failure', () => {
+  const failedRetry = { ...retry, outcome: 'errored' };
+  const history = [failure, failedRetry];
+  const sibling = { ...failure, ...attribution };
+  const invalid = { attempt: 2, culprit: 'other-change', attributedAt: 'not-a-timestamp' };
+  const valid = { ...attribution, attempt: 2, culprit: 'retry-change' };
+
+  assert.deepEqual(reconcile(history, [attribution, invalid]), {
+    history, misses: [sibling, { ...failedRetry, culprit: null, attributedAt: null }], incomplete: true
+  });
+  for (const updates of [[invalid, attribution, valid], [valid, attribution, invalid]]) {
+    assert.deepEqual(reconcile(history, updates), {
+      history, misses: [sibling, { ...failedRetry, ...valid }], incomplete: true
+    });
+  }
 });
