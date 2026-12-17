@@ -1,0 +1,7 @@
+{
+  "name": "jest-suite-errors",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
