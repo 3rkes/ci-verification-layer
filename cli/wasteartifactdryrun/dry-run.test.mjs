@@ -73,3 +73,30 @@ test('preexisting JSON survives a failed exclusive write after current text succ
   assert.ok(lines.includes('status=written'));
   assert.deepEqual(readFileSync(join(cwd, 'report.json')), oldJson);
 });
+
+for (const [scenario, jsonTick, staleText] of [
+  ['json-last', 163, false],
+  ['equal-ticks', 147, false],
+  ['old-text', 124, true],
+]) {
+  test(scenario + ' checks both persisted receipts before reporting elapsed', t => {
+    const { result, cwd } = run(t, scenario, staleText ? 1 : 0);
+    const text = readFileSync(join(cwd, 'report.txt'), 'utf8');
+    const json = JSON.parse(readFileSync(join(cwd, 'report.json'), 'utf8'));
+    const textTick = 147;
+    const textInvocation = staleText ? 'historical' : result.invocation;
+    if (staleText) assert.notEqual(textInvocation, result.invocation);
+    assert.deepEqual(text.split('\n'), [
+      'Synthetic waste report',
+      ...Object.entries(scope).map(([key, value]) => key + '=' + value),
+      'invocation=' + textInvocation, 'kind=text', 'tick=' + textTick, 'status=written',
+      'knownSubtotalMinutes=7', 'fullTotalMinutes=unknown', '',
+    ]);
+    assert.deepEqual(json, {
+      scope, knownSubtotalMinutes: 7, fullTotalMinutes: null,
+      receipt: { ...scope, invocation: result.invocation, kind: 'json', tick: jsonTick, status: 'written' },
+    });
+    assert.equal(result.status, staleText ? 'incomplete' : 'synthetic-complete');
+    assert.equal(result.syntheticElapsedSeconds, staleText ? null : Math.max(textTick, jsonTick) - 100);
+  });
+}
