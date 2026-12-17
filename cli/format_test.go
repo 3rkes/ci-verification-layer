@@ -89,7 +89,7 @@ func TestExactNameSelection(t *testing.T) {
 		}
 		for i, args := range got.Argv {
 			if runner == "go" {
-				if args[3] != "./"+files[i] {
+				if len(args) != 5 || args[3] != "-count=1" || args[4] != "./"+files[i] {
 					t.Fatal(args)
 				}
 				parts := strings.Split(names[i], "/")
@@ -157,5 +157,31 @@ func TestGoPackagePlan(t *testing.T) {
 	want := map[string]bool{"TestSuite": true, "TestSuite/a+b": true, "TestSuite/a+b/[1]": true, "TestOther": true, "TestOther/x|y": true}
 	if !reflect.DeepEqual(passed, want) {
 		t.Fatalf("passed %v, want %v", passed, want)
+	}
+}
+
+func TestGoFreshPackageArguments(t *testing.T) {
+	rows := [][]string{
+		{"second", "internal/pkg", "TestSuite/z"},
+		{"root", ".", "TestRoot"},
+		{"first", "internal/pkg", "TestSuite/a+b"},
+		{"omit", "internal/pkg", "TestSuite/other"},
+	}
+	d := decision{Tests: []string{"second", "root", "first"}, Reasons: map[string]string{"omit": "unchanged"}}
+	want := decision{
+		Argv: [][]string{
+			{"test", "-run", "^TestRoot$", "-count=1", "."},
+			{"test", "-run", `^TestSuite$/^a\+b$|^TestSuite$/^z$`, "-count=1", "./internal/pkg"},
+		},
+		Tests:   []string{"second", "root", "first"},
+		Reasons: map[string]string{"omit": "unchanged"},
+	}
+	if got := format("go", rows, d); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+
+	rows[3][2] = "TestSuite"
+	if got := format("go", rows, d); !reflect.DeepEqual(got, decision{Full: true}) {
+		t.Fatalf("ambiguous parent and child: got %#v, want full suite only", got)
 	}
 }
