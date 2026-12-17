@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const repo = "fixture/one"
@@ -72,6 +73,10 @@ func decodeExact[T any](data []byte, dst *T) error {
 		var value json.RawMessage
 		if err := dec.Decode(&value); err != nil {
 			return err
+		}
+		// Reject malformed labels before Unmarshal replaces invalid bytes with U+FFFD.
+		if name == "Workflow" && !utf8.Valid(value) {
+			return fmt.Errorf("invalid workflow encoding")
 		}
 		if bytes.Equal(value, []byte("null")) {
 			return fmt.Errorf("null field")
