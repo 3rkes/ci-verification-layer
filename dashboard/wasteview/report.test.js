@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -5,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { panel } from './report.js';
 
 const html = execFileSync(process.execPath, [fileURLToPath(new URL('report.js', import.meta.url))], { encoding: 'utf8' });
+const panels = html.match(/<section>[\s\S]*?<\/section>/g);
 const examples = [
   ['Measured totals', ['50 min', '14 min', '1/2 (50%)', '3 min', 'test_clock'],
     ['Modeled $1.20 (50/50 CI minutes priced)', 'Modeled $0.32 (14/14 unrelated-test minutes priced)']],
@@ -15,9 +17,21 @@ const examples = [
     ['Modeled $0.00 (no CI minutes to price)', 'Modeled $0.00 (no unrelated-test minutes to price)']]
 ];
 
+test('agent share counts one of two changes (50%) despite 40 of 50 CI minutes', () => {
+  const fixture = new URL('../testdata/waste-report/cases.json', import.meta.url);
+  const { complete } = JSON.parse(readFileSync(fixture, 'utf8'));
+  assert.deepEqual(complete.changes.map(({ author, ci_minutes }) => [author, ci_minutes]), [
+    ['agent', 40], ['human', 10]
+  ]);
+
+  const intro = html.slice(html.indexOf('<main>'), html.indexOf('<section>'));
+  assert.ok(intro.includes('The share of agent-written changes counts each change once, regardless of its elapsed CI minutes.'));
+  const measured = panels.find(section => section.includes('<h2>Measured totals</h2>'));
+  assert.ok(measured.includes('<dt>Agent-written changes</dt><dd>1/2 (50%)</dd>'));
+});
+
 for (const [title, observed, estimated] of examples) {
-  test(title, () => {
-    const panels = html.match(/<section>[\s\S]*?<\/section>/g);
+  test(`${title} preserves observed and estimated labels and values`, () => {
     assert.equal(panels.length, 4);
     const panel = panels.find(section => section.includes(`<h2>${title}</h2>`));
     assert.ok(panel);

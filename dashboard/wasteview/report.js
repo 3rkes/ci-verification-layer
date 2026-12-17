@@ -72,5 +72,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 dd ul { margin: 0; padding-inline-start: 1.25rem }
 </style>
 <main><h1>CI waste report</h1><p>Synthetic evidence · November 1–30, 2026 UTC</p>
+<p>The share of agent-written changes counts each change once, regardless of its elapsed CI minutes.</p>
 <article>${Object.entries(cases).map(panel).join('\n')}</article></main></html>`);
 }
