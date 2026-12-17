@@ -191,7 +191,7 @@ func parseNotification(body []byte, event string) (notification, bool) {
 	if !utf8.Valid(body) || !json.Valid(body) {
 		return notification{}, false
 	}
-	root, ok := fields(body, "installation", "repository", "action", "number", "pull_request", "workflow_run")
+	root, ok := fields(body, "installation", "repository", "action", "number", "pull_request", "workflow_run", "after")
 	if !ok {
 		return notification{}, false
 	}
@@ -232,12 +232,15 @@ func parseNotification(body []byte, event string) (notification, bool) {
 			return notification{}, false
 		}
 		n.Revision = stringValue(head["sha"])
+		if after, present := root["after"]; n.Action == "synchronize" && present && stringValue(after) != n.Revision {
+			return notification{}, false
+		}
 	} else {
 		n.Kind = "workflow_run"
 		if event != n.Kind || root["number"] != nil {
 			return notification{}, false
 		}
-		obj, ok := fields(run, "id", "run_attempt", "head_sha")
+		obj, ok := fields(run, "id", "run_attempt", "head_sha", "status")
 		if !ok {
 			return notification{}, false
 		}
@@ -246,7 +249,10 @@ func parseNotification(body []byte, event string) (notification, bool) {
 		if n.Run == 0 || n.Attempt == 0 {
 			return notification{}, false
 		}
+		if status, present := obj["status"]; n.Action == "completed" && present && stringValue(status) != "completed" {
+			return notification{}, false
+		}
 		n.Revision = stringValue(obj["head_sha"])
 	}
-	return n, commitSHA.MatchString(n.Revision)
+	return n, commitSHA.MatchString(n.Revision) && n.Revision != "0000000000000000000000000000000000000000"
 }
