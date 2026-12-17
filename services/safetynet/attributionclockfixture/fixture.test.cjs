@@ -106,3 +106,13 @@ test('invalid clocks on either side preserve the miss and valid evidence survive
   }
   checkResolution(JSON.parse(JSON.stringify(store)), '2026-02-28T23:59:59.999999999Z', true);
 });
+
+for (const [kind, change_sha] of [['array', [culprit]], ['boxed string', new String(culprit)], ['null', null]]) {
+  test(`rejects ${kind} as a revision and attributes a plain string from the original observation`, () => {
+    const store = confirmed(observed);
+    const initial = structuredClone(store);
+    attribute(store, { ...history, change_sha }, '2026-01-01T23:59:00Z');
+    assert.deepEqual(store, initial);
+    checkResolution(store, '2026-01-02T00:00:00Z', false);
+  });
+}
