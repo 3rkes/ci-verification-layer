@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 
 # Escape every str.splitlines() boundary and keep literal escapes distinct.
-_TEST_ID_ESCAPES = str.maketrans({
+_LINE_ESCAPES = str.maketrans({
     "\\": r"\\", "\n": r"\n", "\r": r"\r", "\v": r"\v", "\f": r"\f",
     "\x1c": r"\x1c", "\x1d": r"\x1d", "\x1e": r"\x1e", "\x85": r"\x85",
     "\u2028": r"\u2028", "\u2029": r"\u2029",
@@ -77,7 +77,8 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
             lines.append("Evidence incomplete. Total misses unknown.")
         for miss in evidence.misses:
             label = " (retry)" if miss.attempt > 1 else ""
-            test = miss.test.translate(_TEST_ID_ESCAPES)
+            test = miss.test.translate(_LINE_ESCAPES)
+            classification = miss.flaky_classification.translate(_LINE_ESCAPES)
             lines.append(f"- {test}, attempt {miss.attempt}{label}, "
-                         f"classification: {miss.flaky_classification}")
+                         f"classification: {classification}")
     return "\n".join(lines)
