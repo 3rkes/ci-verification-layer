@@ -29,14 +29,20 @@ def _require_tick(tick):
         raise ValueError("tick must be an integer")
 
 
+def _require_training_row(row):
+    _require_pr(row.pr)
+    _require_tick(row.available)
+    if type(getattr(row, "failed", None)) is not bool:
+        raise ValueError("training outcome must be a boolean")
+
+
 def seal(pr, tick, inventory, training):
     _require_pr(pr)
     _require_tick(tick)
     tests = tuple(sorted(inventory))
     rows = list(training)
     for row in rows:
-        _require_pr(row.pr)
-        _require_tick(row.available)
+        _require_training_row(row)
     rows.sort()
     rows = tuple(rows)
     if not tests or len(tests) != len(set(tests)):
@@ -84,8 +90,7 @@ def misses(decision, report, ledger):
     for tick in (decision.sealed_at, ledger.sealed_at, report.started, report.reported):
         _require_tick(tick)
     for row in decision.training:
-        _require_pr(row.pr)
-        _require_tick(row.available)
+        _require_training_row(row)
     for attempt in (report.attempt, ledger.attempt):
         if type(attempt) is not int or attempt < 1:
             raise ValueError("attempt must be a positive integer")
