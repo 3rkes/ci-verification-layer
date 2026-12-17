@@ -239,3 +239,32 @@ test('null revision candidates leave only the affected occurrence pending', () =
     }
   }
 });
+
+test('blank identities cannot reserve or revise a miss', () => {
+  const fields = ['decision_id', 'repo', 'head_sha', 'runner', 'run_id',
+    'run_attempt_id', 'test_id'];
+  const sibling = { ...miss, attribution: { status: 'attributed', commit_sha: a } };
+  const correction = { complete: true, candidates: [b] };
+  for (const field of fields) {
+    for (const blank of ['', ' \t\n']) {
+      const fixture = new MissFixture();
+      fixture.observe(miss);
+      fixture.updateCandidates(miss, { complete: true, candidates: [a] });
+
+      const invalid = { ...miss, [field]: blank };
+      const error = { message: 'Invalid miss identity' };
+      assert.throws(() => fixture.observe(invalid), error, field);
+      assert.deepEqual(fixture.observedMisses, [sibling]);
+      assert.throws(() => fixture.updateCandidates(invalid, correction), error, field);
+      assert.deepEqual(fixture.observedMisses, [sibling]);
+
+      const retry = { ...miss, [field]: ` ${miss[field]} ` };
+      fixture.observe(retry);
+      assert.deepEqual(fixture.observedMisses, [sibling, retry]);
+      fixture.updateCandidates(retry, correction);
+      assert.deepEqual(fixture.observedMisses, [
+        sibling, { ...retry, attribution: { status: 'attributed', commit_sha: b } },
+      ]);
+    }
+  }
+});

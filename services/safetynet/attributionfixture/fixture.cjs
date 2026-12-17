@@ -6,7 +6,7 @@ const fields = ['decision_id', 'repo', 'head_sha', 'runner', 'run_id',
 function occurrence(record) {
   const identity = fields.map(field => ownValue(record, field));
   const attempt = ownValue(record, 'test_attempt');
-  if (identity.some(value => typeof value !== 'string') ||
+  if (identity.some(value => typeof value !== 'string' || value.trim() === '') ||
       !Number.isSafeInteger(attempt) || attempt < 1) {
     throw new Error('Invalid miss identity');
   }
