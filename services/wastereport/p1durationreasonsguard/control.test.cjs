@@ -16,7 +16,11 @@ const intervals = new Map([
 function syntheticReport(people = roster, byId = intervals) {
   const rows = people.map(({ label, id }) => {
     const { start, end } = byId.get(id);
-    if (end === undefined) return { label, reason: 'missing_end', seconds: null };
+    if (start == null) return { label, reason: 'missing_start', seconds: null };
+    if (end == null) return { label, reason: 'missing_end', seconds: null };
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      return { label, reason: 'invalid_endpoint', seconds: null };
+    }
     if (end < start) return { label, reason: 'end_before_start', seconds: null };
     return { label, reason: 'measured', seconds: end - start };
   });
@@ -85,3 +89,50 @@ test('synthetic expected rejection: swapped untimed reasons with 2/4 still timed
   [a.reason, b.reason] = [b.reason, a.reason];
   assert.throws(() => acceptFour(report), assert.AssertionError);
 });
+
+const mixedRoster = [
+  ...fourRows,
+  { label: 'E', id: 'synthetic-private-echo' },
+  { label: 'F', id: 'synthetic-private-foxtrot' },
+  { label: 'G', id: 'synthetic-private-golf' },
+  { label: 'H', id: 'synthetic-private-hotel' }
+];
+const mixedEntries = [
+  ...entries,
+  ['synthetic-private-echo', { end: 12 }],
+  ['synthetic-private-foxtrot', { start: 0, end: null }],
+  ['synthetic-private-golf', { start: '11', end: 18 }],
+  ['synthetic-private-hotel', { start: 15, end: 'unknown' }]
+];
+
+function acceptMixed(report) {
+  assert.deepStrictEqual(report, {
+    rows: [
+      { label: 'A', reason: 'missing_end', seconds: null },
+      { label: 'B', reason: 'end_before_start', seconds: null },
+      { label: 'C', reason: 'measured', seconds: 0 },
+      { label: 'D', reason: 'measured', seconds: 7 },
+      { label: 'E', reason: 'missing_start', seconds: null },
+      { label: 'F', reason: 'missing_end', seconds: null },
+      { label: 'G', reason: 'invalid_endpoint', seconds: null },
+      { label: 'H', reason: 'invalid_endpoint', seconds: null }
+    ],
+    timed: 2, observed: 8
+  });
+}
+
+test('synthetic PASS: missing start, null end and nonnumeric endpoints stay untimed across map orders', () => {
+  const shuffled = [4, 2, 6, 0, 3, 7, 1, 5].map(i => mixedEntries[i]);
+  for (const order of [mixedEntries, [...mixedEntries].reverse(), shuffled]) {
+    acceptMixed(syntheticReport(mixedRoster, new Map(order)));
+  }
+});
+
+for (const [label, seconds] of [['E', NaN], ['F', 0], ['G', 7], ['H', NaN]]) {
+  test(`synthetic expected rejection: invented ${seconds} seconds for ${label} with unchanged counts`, () => {
+    const report = syntheticReport(mixedRoster, new Map(mixedEntries));
+    acceptMixed(report);
+    report.rows.find(row => row.label === label).seconds = seconds;
+    assert.throws(() => acceptMixed(report), assert.AssertionError);
+  });
+}
