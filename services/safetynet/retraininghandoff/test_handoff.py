@@ -5,6 +5,7 @@ import unittest
 from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import ANY
 
 from handoff import Handoff, ObservationConflict
 
@@ -32,6 +33,36 @@ class HandoffTest(unittest.TestCase):
         self.consumer_path = self.path.with_name("consumer.sqlite")
         example = Path(__file__).resolve().parents[3] / "api/examples/miss-pending.json"
         self.miss = json.loads(example.read_text())
+
+    def test_non_string_receipt_cannot_clear_pending_occurrence(self):
+        class AlwaysEqual(str):
+            def __eq__(self, other):
+                return True
+
+            def __ne__(self, other):
+                return False
+
+        scope = self.miss["repo"], self.miss["decision_id"]
+        sibling = dict(self.miss, test_attempt=2)
+        for name in ("any", "subclass"):
+            with self.subTest(receipt=name):
+                path = self.path.with_name(name + ".sqlite")
+                sender = Handoff(path)
+                key = sender.accept(self.miss)
+                sibling_key = sender.accept(sibling)
+                receipt = ANY if name == "any" else AlwaysEqual(sibling_key)
+                self.assertIs(sender.deliver(key, lambda *_: receipt), False)
+
+                reopened = Handoff(path)
+                self.assertEqual(reopened.pending(), [key, sibling_key])
+                self.assertEqual(reopened.recovery(*scope),
+                                 [(key, self.miss, False), (sibling_key, sibling, False)])
+                self.assertTrue(reopened.deliver(key, lambda offered, _: offered))
+                self.assertFalse(reopened.deliver(key, lambda *_: self.fail("unexpected redelivery")))
+                final = Handoff(path)
+                self.assertEqual(final.pending(), [sibling_key])
+                self.assertEqual(final.recovery(*scope),
+                                 [(key, self.miss, True), (sibling_key, sibling, False)])
 
     def test_valid_inner_receipt_wins_single_acknowledgment(self):
         sender = Handoff(self.path)

@@ -78,7 +78,10 @@ class Handoff:
             row = db.execute("""SELECT record FROM occurrences
                                 WHERE occurrence_key = ? AND acknowledged = 0""",
                              (key,)).fetchone()
-        if row is None or receive(key, json.loads(row[0])) != key:
+        if row is None:
+            return False
+        receipt = receive(key, json.loads(row[0]))
+        if type(receipt) is not str or receipt != key:
             return False
         with self._transaction() as db:
             updated = db.execute(
