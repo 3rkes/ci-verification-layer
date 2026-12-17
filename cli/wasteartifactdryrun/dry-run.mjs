@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const scope = {
   repository: 'synthetic/example',
@@ -20,6 +20,12 @@ function emit(kind, tick, overrides = {}) {
     'knownSubtotalMinutes=7', 'fullTotalMinutes=unknown',
   ].join('\n');
   writeFileSync('report.' + (kind === 'json' ? 'json' : 'txt'), content + '\n', { flag: 'wx' });
+}
+
+function readTextReceipt() {
+  const lines = readFileSync('report.txt', 'utf8').trimEnd().split('\n');
+  const receipt = Object.fromEntries(lines.slice(1, -2).map(line => line.split('=')));
+  receipt.tick = Number(receipt.tick);
   return receipt;
 }
 
@@ -36,21 +42,31 @@ const result = {
 };
 try {
   const old = { invocation: 'historical' };
-  const text = emit('text', 147, scenario === 'old-pair' ? old : {});
+  const staleText = scenario === 'old-pair' || scenario === 'old-text';
+  emit('text', 147, staleText ? old : {});
+  const text = readTextReceipt();
   let json;
   switch (scenario) {
-    case 'complete': json = emit('json', 124); break;
+    case 'json-last': emit('json', 163); break;
+    case 'equal-ticks': emit('json', 147); break;
+    case 'old-text':
+    case 'complete': emit('json', 124); break;
     case 'missing-json': break;
     case 'pending-json': json = { ...text, kind: 'json', status: 'pending' }; break;
     case 'old-json':
-    case 'old-pair': json = emit('json', 124, old); break;
-    case 'wrong-repository': json = emit('json', 124, { repository: 'synthetic/other' }); break;
-    case 'wrong-window': json = emit('json', 124, { untilExclusive: '2026-01-03T00:00:00Z' }); break;
-    case 'wrong-kind': json = emit('json', 124, { kind: 'text' }); break;
-    case 'before-start': json = emit('json', 99); break;
+    case 'old-pair': emit('json', 124, old); break;
+    case 'wrong-repository': emit('json', 124, { repository: 'synthetic/other' }); break;
+    case 'wrong-window': emit('json', 124, { untilExclusive: '2026-01-03T00:00:00Z' }); break;
+    case 'wrong-kind': emit('json', 124, { kind: 'text' }); break;
+    case 'before-start': emit('json', 99); break;
     default: throw new Error('unknown scenario');
   }
-  if (valid(text, 'text') && valid(json, 'json')) {
+  if (scenario !== 'missing-json' && scenario !== 'pending-json') {
+    json = JSON.parse(readFileSync('report.json', 'utf8')).receipt;
+  }
+  const textValid = valid(text, 'text');
+  const jsonValid = valid(json, 'json');
+  if (textValid && jsonValid) {
     result.status = 'synthetic-complete';
     result.syntheticElapsedSeconds = Math.max(text.tick, json.tick) - start;
   }
