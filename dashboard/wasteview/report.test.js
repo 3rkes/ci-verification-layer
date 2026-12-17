@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { panel } from './report.js';
 
 const html = execFileSync(process.execPath, [fileURLToPath(new URL('report.js', import.meta.url))], { encoding: 'utf8' });
 const examples = [
@@ -30,3 +31,58 @@ for (const [title, observed, estimated] of examples) {
     }
   });
 }
+
+function checkPricing(ci, unrelated, cost, savings) {
+  const section = panel(['complete', { expected: {
+    measured_ci: ci, unrelated_tests: unrelated, agent_share: '1/4 (25%)',
+    flaky_time: '0 min', flaky_tests: [], estimated_cost: cost.input, estimated_savings: savings.input
+  } }]);
+  const groups = [...section.matchAll(/<h3>(.*?)<\/h3><dl>([\s\S]*?)<\/dl>/g)];
+  assert.deepEqual(groups.map(([, title, rows]) => [
+    title, [...rows.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(row => row.slice(1))
+  ]), [
+    ['Observed', [
+      ['CI minutes', ci], ['Unrelated-test minutes', unrelated], ['Agent-written changes', '1/4 (25%)'],
+      ['Flaky retry time', '0 min'], ['Flaky tests', 'None recorded']
+    ]],
+    ['Estimated', [['CI cost', cost.output], ['Potential savings', savings.output]]]
+  ]);
+}
+
+const unknown = { state: 'unknown', input: 'Unknown', output: 'Unknown' };
+const costs = [
+  unknown,
+  { state: 'partial', input: '$0.40 partial (20/60 min priced)', output: 'Modeled $0.40 partial (20/60 CI minutes priced)' },
+  { state: 'complete', input: '$1.20', output: 'Modeled $1.20 (60/60 CI minutes priced)' }
+];
+const savings = [
+  unknown,
+  { state: 'partial', input: '$0.08 partial (4/12 min priced)', output: 'Modeled $0.08 partial (4/12 unrelated-test minutes priced)' },
+  { state: 'complete', input: '$0.24', output: 'Modeled $0.24 (12/12 unrelated-test minutes priced)' }
+];
+
+for (const cost of costs) {
+  for (const saving of savings) {
+    test(`synthetic pricing with ${cost.state} CI cost and ${saving.state} savings`, () => {
+      checkPricing('60 min', '12 min', cost, saving);
+    });
+  }
+}
+
+test('zero unrelated-test minutes affect only savings with priced CI', () => {
+  checkPricing('60 min', '0 min', costs[2], {
+    input: '$0.00', output: 'Modeled $0.00 (no unrelated-test minutes to price)'
+  });
+});
+
+test('zero CI minutes leave unknown savings unknown', () => {
+  checkPricing('0 min', '0 min', {
+    input: '$0.00', output: 'Modeled $0.00 (no CI minutes to price)'
+  }, unknown);
+});
+
+test('zero amounts still show priced fractions for nonzero minutes', () => {
+  checkPricing('60 min', '12 min',
+    { input: '$0.00', output: 'Modeled $0.00 (60/60 CI minutes priced)' },
+    { input: '$0.00', output: 'Modeled $0.00 (12/12 unrelated-test minutes priced)' });
+});

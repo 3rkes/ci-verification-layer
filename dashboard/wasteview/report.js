@@ -1,8 +1,5 @@
 import { readFileSync } from 'node:fs';
-
-const cases = JSON.parse(readFileSync(
-  new URL('../testdata/waste-report/cases.json', import.meta.url), 'utf8'
-));
+import { pathToFileURL } from 'node:url';
 
 const titles = {
   complete: 'Measured totals',
@@ -33,7 +30,7 @@ function modeled(amount, minutes, kind) {
   return `Modeled ${amount} (${total}/${total} ${kind} minutes priced)`;
 }
 
-function panel([name, { expected: values }]) {
+export function panel([name, { expected: values }]) {
   const tests = values.flaky_tests;
   const observed = group('Observed', [
     ['CI minutes', values.measured_ci],
@@ -49,7 +46,11 @@ function panel([name, { expected: values }]) {
   return `<section><h2>${titles[name]}</h2>${observed}${estimated}</section>`;
 }
 
-console.log(`<!doctype html>
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const cases = JSON.parse(readFileSync(
+    new URL('../testdata/waste-report/cases.json', import.meta.url), 'utf8'
+  ));
+  console.log(`<!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CI waste report · Synthetic fixtures</title>
@@ -64,3 +65,4 @@ dd { margin: 0; font-variant-numeric: tabular-nums }
 </style>
 <main><h1>CI waste report</h1><p>Synthetic evidence · November 1–30, 2026 UTC</p>
 <article>${Object.entries(cases).map(panel).join('\n')}</article></main></html>`);
+}
