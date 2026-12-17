@@ -37,7 +37,7 @@ function compare(snapshot, completion) {
   const outcomes = new Map();
   let valid = rows.length === inventory.length && Reflect.ownKeys(snapshot).every(key =>
     key === 'scope' || key === 'rows' ||
-    (key === 'completed' && typeof field(snapshot, key) === 'boolean'));
+    (key === 'completed' && field(snapshot, key) === true));
   for (const index of Reflect.ownKeys(rows)) {
     if (index === 'length') continue;
     if (typeof index !== 'string' || !/^(0|[1-9]\d*)$/.test(index) || Number(index) >= rows.length) {
@@ -192,5 +192,25 @@ test('completion and omitted failure totals use the same indexed evidence', () =
     const before = structuredClone({ snapshot, proof });
     assert.deepEqual(compare(snapshot, proof), { lowerBound, total }, name);
     assert.deepEqual({ snapshot, proof }, before, name);
+  }
+});
+
+test('an incomplete snapshot retains failures without certifying an exact total', () => {
+  const reordered = [...passes, history[0]];
+  const allPass = [...passes, ['alpha', 1, 'pass']];
+  for (const [name, rows, marker, proof, lowerBound, total] of [
+    ['failure before retry', history, { completed: false }, terminal, 1, null],
+    ['retry before failure', reordered, { completed: false }, terminal, 1, null],
+    ['incomplete all-pass', allPass, { completed: false }, terminal, 0, null],
+    ['confirmed history', reordered, { completed: true }, terminal, 1, 1],
+    ['unmarked all-pass', allPass, {}, terminal, 0, 0],
+    ['missing terminal proof', reordered, { completed: true }, null, 1, null],
+  ]) {
+    const snapshot = { scope, rows, ...marker };
+    const inputs = { snapshot, proof, decision, inventory };
+    const before = structuredClone(inputs);
+    assert.deepEqual(compare(snapshot, proof), { lowerBound, total }, name);
+    assert.equal(complete(snapshot, proof), total !== null, name);
+    assert.deepEqual(inputs, before, name);
   }
 });
