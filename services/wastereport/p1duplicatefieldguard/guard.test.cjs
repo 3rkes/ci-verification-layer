@@ -16,14 +16,42 @@ const cases = [
   ['mixed-case alias alongside canonical', '"coverage":"partial","Coverage":"complete"', 'invalid projection fields'],
 ];
 
-for (const [name, fields, error] of cases) {
+function testEnvelope(name, input, error, output = '') {
   test(`synthetic: ${name}`, () => {
     const run = spawnSync('python3', ['-I', '-B', 'guard.py'], {
-      cwd: __dirname, encoding: 'utf8', input: envelope(fields)
+      cwd: __dirname, encoding: 'utf8', input
     });
     if (run.error) throw run.error;
     assert.equal(run.status, error === null ? 0 : 1);
-    assert.equal(run.stdout, error === null ? 'Synthetic coverage: partial\n' : '');
+    assert.equal(run.stdout, output);
     assert.equal(run.stderr, error === null ? '' : error + '\n');
   });
 }
+
+for (const [name, fields, error] of cases) {
+  testEnvelope(name, envelope(fields), error, error === null ? 'Synthetic coverage: partial\n' : '');
+}
+
+testEnvelope('duplicate top-level version',
+  '{"version":"synthetic-v1","version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"partial"}}',
+  'duplicate field: version');
+
+testEnvelope('duplicate top-level verification',
+  '{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"complete"},"verification":{"coverage":"partial"}}',
+  'duplicate field: verification');
+
+testEnvelope('escaped top-level verification duplicate',
+  String.raw`{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"partial"},"verificatio\u006e":{"coverage":"partial"}}`,
+  'duplicate field: verification');
+
+testEnvelope('partial projection with complete verification',
+  '{"version":"synthetic-v1","projection":{"coverage":"partial"},"verification":{"coverage":"complete"}}',
+  'coverage mismatch');
+
+testEnvelope('complete projection with partial verification',
+  '{"version":"synthetic-v1","projection":{"coverage":"complete"},"verification":{"coverage":"partial"}}',
+  'coverage mismatch');
+
+testEnvelope('matching complete envelope',
+  '{"version":"synthetic-v1","projection":{"coverage":"complete"},"verification":{"coverage":"complete"}}',
+  null, 'Synthetic coverage: complete\n');
