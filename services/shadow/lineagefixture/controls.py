@@ -31,7 +31,7 @@ class LowerBound:
 
 def compare(expected, selected, rows, complete) -> Optional[set]:
     """Only a complete comparison can certify an exact set of misses."""
-    if not complete:
+    if complete is not True:
         return None
     result = compare_evidence(expected, selected, rows, complete)
     return result if isinstance(result, set) else None
@@ -58,7 +58,7 @@ def compare_evidence(expected, selected, rows, complete) -> Union[set, LowerBoun
             conflicts.add(key)
     misses = {key for key, result in executions.items()
               if result == "failed" and key not in conflicts and key[1] not in selected}
-    if complete:
+    if complete is True:
         return misses
     return LowerBound(misses) if misses else None
 
@@ -91,6 +91,13 @@ def main():
     ]
     for name, rows, wanted in controls:
         check(name, compare_evidence(scope, set(), rows, True), wanted)
+        if isinstance(wanted, set):
+            check(f"projection {name}", compare(scope, set(), rows, True), wanted)
+            for complete in ("false", 1, None, False):
+                label = f"{name} complete={complete!r}"
+                check(f"projection {label}", compare(scope, set(), rows, complete), None)
+                check(label, compare_evidence(scope, set(), rows, complete),
+                      LowerBound(wanted) if wanted else None)
     check("incomplete report", compare_evidence(scope, set(), [first], False), LowerBound({one}))
     check("incomplete empty report", compare_evidence(scope, set(), [], False), None)
     opaque = replace(first, test=" suite/test ")
