@@ -61,6 +61,10 @@ for (const [reason, changes] of [
   ['an extra run', {runs:[first, second, {run:'synthetic-run-13', attempt:1}]}],
   ['a string attempt ID', {runs:[{...first, attempt:'1'}, second]}],
   ['a blank review ID', {id:'   '}],
+  ['Unicode whitespace only', {id:'\t\u00a0\u3000'}],
+  ['format marks only', {id:'\u200b\u200d\u200e\u2060'}],
+  ['whitespace mixed with invisible marks', {id:' \u034f\t\ufe0f\u200c '}],
+  ['control characters only', {id:'\u0000\u001b'}],
   ['a non-equivalent finding', {finding:'not-equivalent'}]
 ]) {
   test(`${reason} leaves the finding withheld in text and JSON`, t => {
@@ -71,6 +75,11 @@ for (const [reason, changes] of [
 for (const [order, runs] of [['forward', [first, second]], ['reversed', [second, first]]]) {
   test(order + ' exact pair preserves a single-line non-ASCII review ID in text and JSON', t => {
     verifyReview(t, {...review, runs, id:'révision-東京'}, 'Duplicate run work established by révision-東京.');
+  });
+
+  test(order + ' exact pair preserves a visible Unicode reference verbatim in text and JSON', t => {
+    const id = ' \u200b👩\u200d💻\u00a0';
+    verifyReview(t, {...review, runs, id}, `Duplicate run work established by ${id}.`);
   });
 
   for (const [name, separator] of Object.entries({
