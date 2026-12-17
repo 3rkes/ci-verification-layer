@@ -1,0 +1,7 @@
+{
+  "name": "jest-statement-hits",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
