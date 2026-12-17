@@ -9,7 +9,8 @@ const otherDecision = ['d2', ...shared.slice(1)];
 const shadow = { misses: [shared, retry], prs: [1, 2], complete: true };
 const safetyNet = { misses: [shared, otherDecision], prs: [2, 3], complete: true };
 
-function hasCompleteInventory({ complete, prs }) {
+function hasCompleteInventory(lane) {
+  const { complete, prs } = lane ?? {};
   if (complete !== true || !Array.isArray(prs)) return false;
   for (let i = 0; i < prs.length; i++) {
     if (!Object.hasOwn(prs, i) || !Number.isSafeInteger(prs[i]) || prs[i] <= 0) return false;
@@ -31,7 +32,7 @@ function reconcile(left, right) {
   const misses = new Map();
   let incomplete = false;
   for (const lane of [left, right]) {
-    if (!Array.isArray(lane.misses)) {
+    if (!Array.isArray(lane?.misses)) {
       incomplete = true;
       continue;
     }
@@ -149,4 +150,28 @@ test('missing or malformed miss evidence cannot establish zero', () => {
     }
     assert.deepEqual(reconcile(empty, lane), { occurrences: [], count: null, denominator: 3 });
   }
+});
+
+test('absent lane leaves the reporting window outstanding', () => {
+  const empty = { misses: [], prs: [], complete: true };
+  const surviving = { ...shadow, misses: [shared, retry, [...shared]] };
+  const unknown = { occurrences: [], count: null, denominator: null };
+
+  function check(left, right, result) {
+    const before = structuredClone([left, right]);
+    assert.deepEqual(reconcile(left, right), result);
+    assert.deepEqual([left, right], before);
+  }
+
+  for (const absent of [null, undefined]) {
+    for (const other of [null, undefined]) check(absent, other, unknown);
+    for (const [lane, result] of [
+      [empty, unknown],
+      [surviving, { occurrences: [shared, retry], count: 2, denominator: null }],
+    ]) {
+      check(absent, lane, result);
+      check(lane, absent, result);
+    }
+  }
+  check(empty, structuredClone(empty), { occurrences: [], count: 0, denominator: 0 });
 });
