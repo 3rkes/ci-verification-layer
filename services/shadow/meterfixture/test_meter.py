@@ -77,11 +77,34 @@ def summarize(comparisons):
     for comparison in comparisons:
         work = measured_work(comparison)
         if work is not None:
-            work_by_pr[comparison.pr] = work
-    return len(work_by_pr), sum(work_by_pr.values())
+            work_by_pr.setdefault(comparison.pr, set()).add(work)
+    # Only a single distinct measurement survives, regardless of delivery order.
+    verified = [next(iter(values)) for values in work_by_pr.values() if len(values) == 1]
+    return len(verified), sum(verified)
 
 
 class SyntheticMeterTest(unittest.TestCase):
+    def test_identical_complete_deliveries_count_once(self):
+        deliveries = [Comparison(1), Comparison(1)]
+        self.assertEqual(summarize(deliveries), (1, 7 * 58))
+        self.assertEqual(observed_baseline_minutes(deliveries), 8 * 2)
+
+    def test_conflicting_complete_deliveries_stay_excluded(self):
+        partial = Comparison(1)
+        all_tests = Comparison(1, selected=FULL, selected_plan=FULL_PLAN)
+        other = Comparison(2, selected=FULL[:1] + SELECTED[1:],
+                           selected_plan=FULL_PLAN[:1] + SELECTED_PLAN[1:])
+        self.assertEqual(measured_work(partial), 7 * 58)
+        self.assertEqual(measured_work(all_tests), 0)
+        for first, second in ((partial, all_tests), (all_tests, partial)):
+            for case, repeats in enumerate(([], [first], [second], [first, second])):
+                with self.subTest(full_first=first == all_tests, case=case):
+                    deliveries = [first, second, *repeats]
+                    self.assertEqual(summarize(deliveries), (0, 0))
+                    self.assertEqual(summarize([other, *deliveries]), (1, 6 * 58))
+                    self.assertEqual(observed_baseline_minutes([other, *deliveries]),
+                                     2 * 8 * 2)
+
     def test_parallel_jobs_and_meter(self):
         self.assertEqual([j.seconds for j in FULL], [119] * 7 + [120])
         self.assertEqual([j.seconds for j in SELECTED], [61] * 7 + [120])
