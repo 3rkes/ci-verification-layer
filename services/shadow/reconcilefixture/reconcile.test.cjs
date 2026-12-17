@@ -18,12 +18,20 @@ function hasCompleteInventory(lane) {
   return true;
 }
 
-function validOccurrence(row) {
-  if (!Array.isArray(row) || row.length !== 8) return false;
+function snapshotOccurrence(row) {
+  if (!Array.isArray(row) || row.length !== 8) return null;
+  const fields = [];
   for (let i = 0; i < 7; i++) {
-    if (!Object.hasOwn(row, i) || typeof row[i] !== 'string' || !row[i].trim()) return false;
+    if (!Object.hasOwn(row, i)) return null;
+    const value = row[i];
+    if (typeof value !== 'string' || !value.trim()) return null;
+    fields.push(value);
   }
-  return Object.hasOwn(row, 7) && Number.isSafeInteger(row[7]) && row[7] > 0;
+  if (!Object.hasOwn(row, 7)) return null;
+  const attempt = row[7];
+  if (!Number.isSafeInteger(attempt) || attempt <= 0) return null;
+  fields.push(attempt);
+  return fields;
 }
 
 // Both lanes summarize the same synthetic repository and reporting window.
@@ -36,8 +44,9 @@ function reconcile(left, right) {
       incomplete = true;
       continue;
     }
-    for (const occurrence of lane.misses) {
-      if (!validOccurrence(occurrence)) {
+    for (const row of lane.misses) {
+      const occurrence = snapshotOccurrence(row);
+      if (!occurrence) {
         incomplete = true;
         continue;
       }
@@ -62,6 +71,29 @@ test('shared occurrence and PR count once, distinct attempt and decision survive
 
 test('redelivery within one lane preserves counts', () => {
   assert.deepEqual(reconcile({ ...shadow, misses: [...shadow.misses, [...shared]] }, safetyNet), expected);
+});
+
+test('reconciled occurrences own their eight coordinates', () => {
+  for (const hook of [() => shared, () => { throw new Error('unexpected serialization'); }]) {
+    const first = [...shared];
+    const second = [...retry];
+    const redelivery = [...shared];
+    let calls = 0;
+    second.toJSON = () => {
+      calls++;
+      return hook();
+    };
+
+    const result = reconcile(
+      { ...shadow, misses: [first, second] },
+      { ...safetyNet, misses: [redelivery] },
+    );
+    assert.equal(calls, 0);
+    const original = { occurrences: [shared, retry], count: 2, denominator: 3 };
+    assert.deepEqual(result, original);
+    for (const row of [first, second, redelivery]) row.fill('reused');
+    assert.deepEqual(result, original);
+  }
 });
 
 for (const lane of ['shadow', 'safety net']) {
