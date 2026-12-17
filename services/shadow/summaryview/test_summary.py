@@ -15,6 +15,26 @@ class GoldenSummaryTests(unittest.TestCase):
         self.assertEqual(render(HEAD, JoinedEvidence(HEAD, True, ())),
                          TITLE + "Verified: 0 misses.")
 
+    def test_miss_collection_controls_certainty(self):
+        proposal = TITLE + "Would run 1 of 2 tests.\n"
+        unknown = "Evidence incomplete. Total misses unknown."
+        details = ("\n- ledger, attempt 1, classification: flaky"
+                   "\n- ledger, attempt 2 (retry), classification: unknown")
+        for misses, verdict in (
+            (None, "Evidence missing. Total misses unknown."),
+            ({}, unknown),
+            ("", unknown),
+            ("ledger", unknown),
+            (42, unknown),
+            ([], unknown),
+            (list(RETRIES), "Evidence incomplete. At least 2 known misses." + details),
+            ((), "Verified: 0 misses."),
+            (RETRIES, "Verified: 2 misses." + details),
+        ):
+            with self.subTest(misses=misses):
+                evidence = JoinedEvidence(HEAD, True, misses, ("ledger", "cart"), ("cart",))
+                self.assertEqual(render(HEAD, evidence), proposal + verdict)
+
     def test_distinct_failed_attempts(self):
         self.assertEqual(render(HEAD, JoinedEvidence(HEAD, True, RETRIES)),
                          TITLE + "Verified: 2 misses.\n"
