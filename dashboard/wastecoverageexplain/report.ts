@@ -26,8 +26,15 @@ function minutesText(minutes: Minutes): string {
 }
 
 export function render(summary: Summary): string {
-  const reasons = new Set(summary.reasons);
+  if (!Number.isSafeInteger(summary.observedRuns) || summary.observedRuns < 0) {
+    throw new RangeError('observedRuns must be a nonnegative safe integer');
+  }
   const minutes = summary.observedMinutes;
+  if (minutes.state === 'known' && (!Number.isFinite(minutes.value) || minutes.value < 0)) {
+    throw new RangeError('observedMinutes.value must be finite and nonnegative');
+  }
+
+  const reasons = new Set(summary.reasons);
   if (minutes.state === 'missing') reasons.add('missing_duration');
   if (minutes.state === 'unavailable') reasons.add('unavailable_duration');
   if (summary.observedRuns === 0 && minutes.state === 'known' && minutes.value > 0) {

@@ -70,3 +70,31 @@ Observed runs: 0
 Observed CI minutes (subtotal): 4.5
 Whole-window CI minutes (total): Unknown`);
 });
+
+test('Rejects negative, fractional and unsafe run counts', () => {
+  for (const observedRuns of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, NaN, Infinity, -Infinity]) {
+    assert.throws(() => render({ ...fixtures['Partial, measured runs'], observedRuns }),
+      RangeError, String(observedRuns));
+  }
+});
+
+test('Rejects negative and nonfinite known minutes', () => {
+  for (const value of [-0.5, NaN, Infinity, -Infinity]) {
+    assert.throws(() => render({
+      ...fixtures['Confirmed empty roster'],
+      observedMinutes: { state: 'known', value }
+    }), RangeError, String(value));
+  }
+});
+
+test('Complete nonempty runs retain fractional minutes and measured zero', () => {
+  for (const value of [0.25, 0]) {
+    assert.equal(render({
+      ...fixtures['Complete, measured runs'],
+      observedMinutes: { state: 'known', value }
+    }), `Coverage: Complete
+Observed runs: 2
+Observed CI minutes (subtotal): ${value}
+Whole-window CI minutes (total): ${value}`);
+  }
+});
