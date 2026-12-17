@@ -27,6 +27,20 @@ test('partial coverage keeps measured time and its retry subset beside the headl
   assert.match(pairs.get('Whole-window job time') ?? '', /^Unknown/);
 });
 
+test('partial job retries establish neither flaky time nor unrelated work', () => {
+  const { pairs } = section('partial');
+  const control = section('empty').pairs;
+  assert.equal(pairs.get('Flaky test identities'),
+    'Unknown. Job retries alone cannot identify which tests, if any, are flaky.');
+  assert.equal(pairs.get('Time wasted on flaky tests'),
+    'Unknown. Job retry time does not show how much time flaky tests wasted.');
+  assert.equal(pairs.get('Time spent on tests unrelated to the change'),
+    'Unknown. These records do not map changes to tests.');
+  assert.equal(control.has('Flaky test identities'), false);
+  assert.equal(control.has('Time wasted on flaky tests'), false);
+  assert.equal(control.has('Time spent on tests unrelated to the change'), false);
+});
+
 test('verified-empty coverage supports an explicit zero observed jobs', () => {
   const { pairs } = section('empty');
   assert.match(pairs.get('Coverage') ?? '', /^Complete/);
@@ -66,6 +80,9 @@ ${end}
 <div><dt>Coverage</dt><dd>Partial. Only the first day has job records.</dd></div>
 ${subtotal}
 <div><dt>Retry time included in observed job time</dt><dd>2 job-seconds</dd></div>
+<div><dt>Flaky test identities</dt><dd>Unknown. Job retries alone cannot identify which tests, if any, are flaky.</dd></div>
+<div><dt>Time wasted on flaky tests</dt><dd>Unknown. Job retry time does not show how much time flaky tests wasted.</dd></div>
+<div><dt>Time spent on tests unrelated to the change</dt><dd>Unknown. These records do not map changes to tests.</dd></div>
 <div><dt>Whole-window job time</dt><dd>Unknown. The other 29 days have no coverage.</dd></div>
 ${unavailable}
 </dl>
