@@ -73,14 +73,21 @@ def observed_baseline_minutes(comparisons):
 
 
 def summarize(comparisons):
-    work_by_pr = {}
+    first_by_pr = {}
+    verified = {}
     for comparison in comparisons:
         work = measured_work(comparison)
-        if work is not None:
-            work_by_pr.setdefault(comparison.pr, set()).add(work)
-    # Only a single distinct measurement survives, regardless of delivery order.
-    verified = [next(iter(values)) for values in work_by_pr.values() if len(values) == 1]
-    return len(verified), sum(verified)
+        if work is None:
+            continue
+        pr = comparison.pr
+        # Equal totals can hide different selections. Keep the first report
+        # even after a conflict so a later retry cannot restore the PR.
+        if pr not in first_by_pr:
+            first_by_pr[pr] = comparison
+            verified[pr] = work
+        elif first_by_pr[pr] != comparison:
+            verified.pop(pr, None)
+    return len(verified), sum(verified.values())
 
 
 class SyntheticMeterTest(unittest.TestCase):
@@ -104,6 +111,21 @@ class SyntheticMeterTest(unittest.TestCase):
                     self.assertEqual(summarize([other, *deliveries]), (1, 6 * 58))
                     self.assertEqual(observed_baseline_minutes([other, *deliveries]),
                                      2 * 8 * 2)
+
+    def test_different_selections_with_equal_work_stay_excluded(self):
+        # Each delivery retains both tests on a different shard.
+        left = Comparison(1, selected=FULL[:1] + SELECTED[1:],
+                          selected_plan=FULL_PLAN[:1] + SELECTED_PLAN[1:])
+        right = Comparison(1, selected=SELECTED[:1] + FULL[1:2] + SELECTED[2:],
+                           selected_plan=SELECTED_PLAN[:1] + FULL_PLAN[1:2] + SELECTED_PLAN[2:])
+        other = Comparison(2)
+        for first, second in ((left, right), (right, left)):
+            with self.subTest(first_shard_full=first == left):
+                self.assertEqual(summarize([first]), (1, 6 * 58))
+                self.assertEqual(summarize([first, second]), (0, 0))
+                deliveries = [first, other, second, first, second]
+                self.assertEqual(summarize(deliveries), (1, 7 * 58))
+                self.assertEqual(observed_baseline_minutes(deliveries), 2 * 8 * 2)
 
     def test_parallel_jobs_and_meter(self):
         self.assertEqual([j.seconds for j in FULL], [119] * 7 + [120])
