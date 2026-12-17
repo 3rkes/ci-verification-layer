@@ -2,6 +2,7 @@ package evidenceframe_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -62,6 +63,32 @@ func TestReadFailureAfterObject(t *testing.T) {
 	got, err := evidenceframe.ReadObject(r, 2)
 	if got != nil || !errors.Is(err, failure) {
 		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestReadObjectPrivateReaderFailure(t *testing.T) {
+	const want = "failed to read object"
+	failure := errors.New("synthetic-private-marker")
+	afterObject := func() io.Reader {
+		return io.MultiReader(strings.NewReader("{}"), iotest.ErrReader(failure))
+	}
+	for name, r := range map[string]io.Reader{
+		"before bytes":      iotest.ErrReader(failure),
+		"with bytes":        iotest.DataErrReader(afterObject()),
+		"exact-limit probe": afterObject(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := evidenceframe.ReadObject(r, 2)
+			if got != nil || !errors.Is(err, failure) {
+				t.Fatal("expected nil output and a matching reader failure")
+			}
+			if err.Error() != want || fmt.Sprint(err) != want {
+				t.Fatal("expected a fixed reader failure message")
+			}
+			if errors.Unwrap(err) != nil {
+				t.Fatal("reader failure exposed its cause")
+			}
+		})
 	}
 }
 
