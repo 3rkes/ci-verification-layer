@@ -45,6 +45,11 @@ class Status:
     observed_misses: int
 
 
+def _valid_attempt(attempt: int) -> bool:
+    # True and 1.0 compare equal to 1 in attempt keys.
+    return type(attempt) is int and attempt > 0
+
+
 def evaluate(binding: Binding, suite: frozenset[str], selected: frozenset[str],
              deadline: int, minute: int, snapshots: tuple[Snapshot, ...],
              terminal: Terminal | None = None) -> Status:
@@ -62,7 +67,7 @@ def evaluate(binding: Binding, suite: frozenset[str], selected: frozenset[str],
             raise ValueError("negative arrival minute")
         received = True
         for result in snapshot.results:
-            if (result.test not in suite or result.attempt < 1
+            if (result.test not in suite or not _valid_attempt(result.attempt)
                     or result.outcome not in {"pass", "fail"}):
                 raise ValueError("invalid test result in bound snapshot")
             key = (result.test, result.attempt)
@@ -76,7 +81,8 @@ def evaluate(binding: Binding, suite: frozenset[str], selected: frozenset[str],
         if terminal.minute < 0:
             raise ValueError("negative terminal arrival minute")
         received = True
-        if (terminal.attempts == attempts.keys()
+        if (all(_valid_attempt(attempt) for _, attempt in terminal.attempts)
+                and terminal.attempts == attempts.keys()
                 and {test for test, _ in terminal.attempts} == suite
                 and all(len(outcomes) == 1 for outcomes in attempts.values())):
             first_complete = max(terminal.minute, max(first_seen.values()))
