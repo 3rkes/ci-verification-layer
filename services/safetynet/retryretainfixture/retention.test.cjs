@@ -27,11 +27,18 @@ function reconcile(events, updates = []) {
       misses.push({ ...event, culprit: null, attributedAt: null });
     }
   }
+  const disputed = new Set();
   for (const update of updates) {
     const miss = misses.find(row => row.attempt === update.attempt);
-    if (miss) {
+    if (!miss || disputed.has(miss)) continue;
+    if (miss.culprit === null && miss.attributedAt === null) {
       miss.culprit = update.culprit;
       miss.attributedAt = update.attributedAt;
+    } else if (miss.culprit !== update.culprit || miss.attributedAt !== update.attributedAt) {
+      disputed.add(miss);
+      miss.culprit = null;
+      miss.attributedAt = null;
+      incomplete = true;
     }
   }
   return { history, misses, incomplete };
@@ -74,3 +81,35 @@ test('a passing event with an omitted attempt leaves evidence incomplete after l
     incomplete: true
   });
 });
+
+test('identical late annotations are idempotent', () => {
+  assert.deepEqual(reconcile([failure, retry], [attribution, { ...attribution }]), {
+    history: [failure, retry],
+    misses: [{ ...failure, ...attribution }],
+    incomplete: false
+  });
+});
+
+for (const [field, value] of [
+  ['culprit', 'other-change'],
+  ['attributedAt', '2026-01-05T12:00:00Z']
+]) {
+  test(`conflicting ${field} in either order leaves only the disputed miss unresolved after replay`, () => {
+    const sibling = { attempt: 3, outcome: 'errored', observedAt: '2026-01-02T00:04:00Z' };
+    const independent = { attempt: 3, culprit: 'sibling-change', attributedAt: '2026-01-03T09:00:00Z' };
+    const conflict = { ...attribution, [field]: value };
+    for (const [first, second] of [[attribution, conflict], [conflict, attribution]]) {
+      const updates = [first, independent, second];
+      for (const replay of [[], [first], [second]]) {
+        assert.deepEqual(reconcile([failure, retry, sibling], [...updates, ...replay]), {
+          history: [failure, retry, sibling],
+          misses: [
+            { ...failure, culprit: null, attributedAt: null },
+            { ...sibling, ...independent }
+          ],
+          incomplete: true
+        });
+      }
+    }
+  });
+}
