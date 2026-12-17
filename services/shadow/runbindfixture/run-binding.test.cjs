@@ -37,12 +37,21 @@ function compare({ prepared, fullRun, events }) {
     && fullRun.terminalFullSuite === true && fullRun.deliveryComplete === true;
   const missedAttempts = new Set();
   for (const event of events) {
-    const id = key(event.test_id, event.test_attempt);
+    if (event === null || typeof event !== 'object' || Array.isArray(event)) {
+      complete = false;
+      continue;
+    }
+    const { test_id: alias, test_attempt: attempt } = event;
+    if (typeof alias !== 'string' || !Number.isSafeInteger(attempt) || attempt < 1) {
+      complete = false;
+      continue;
+    }
+    const id = key(alias, attempt);
     if (!bound(event) || !expected.has(id) || !['passed', 'failed', 'error'].includes(event.outcome)) {
       complete = false;
       continue;
     }
-    if (event.test_id === login && event.outcome !== 'passed') missedAttempts.add(id);
+    if (alias === login && event.outcome !== 'passed') missedAttempts.add(id);
     if (seen.has(id)) {
       if (seen.get(id) !== event.outcome) complete = false;
       continue;
@@ -108,4 +117,33 @@ test('conflicting delivery order retains observed failure', () => {
       assert.deepEqual(compare(data), { observedMisses: 2, total: null });
     }
   }
+});
+
+test('only primitive event coordinates can satisfy scheduled attempts', () => {
+  const data = sample();
+  const [selected, failure, retry] = data.events;
+  const incomplete = { observedMisses: 1, total: null };
+  for (const replacement of [
+    { ...retry, test_attempt: new Number(2) },
+    { ...retry, test_attempt: { toJSON: () => 2 } },
+    { ...retry, test_id: { toJSON: () => login } },
+    Object.assign([], retry)
+  ]) {
+    data.events = [selected, failure, replacement];
+    assert.deepEqual(compare(data), incomplete);
+    replacement.outcome = 'failed';
+    assert.deepEqual(compare(data), incomplete);
+  }
+
+  for (const pair of [[null, failure], [failure, null]]) {
+    data.events = [selected, ...pair, retry];
+    assert.deepEqual(compare(data), incomplete);
+  }
+
+  data.events = [selected, failure, retry, { ...retry }];
+  assert.deepEqual(compare(data), { observedMisses: 1, total: 1 });
+  failure.outcome = 'passed';
+  assert.deepEqual(compare(data), { observedMisses: 0, total: 0 });
+  data.events.push({ ...retry, test_attempt: 2n, outcome: 'failed' });
+  assert.deepEqual(compare(data), { observedMisses: 0, total: null });
 });
