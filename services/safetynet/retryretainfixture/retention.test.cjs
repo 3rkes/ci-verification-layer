@@ -13,7 +13,7 @@ function reconcile(events, updates = []) {
   const misses = [];
   let incomplete = false;
   for (const event of events) {
-    if (!Number.isSafeInteger(event.attempt) || event.attempt <= 0) {
+    if (!Number.isSafeInteger(event?.attempt) || event.attempt <= 0) {
       history.push({ ...event, attempt: null });
       incomplete = true;
       continue;
@@ -37,6 +37,7 @@ function reconcile(events, updates = []) {
   }
   const disputed = new Set();
   for (const update of updates) {
+    if (update == null) continue;
     const miss = misses.find(row => row.attempt === update.attempt);
     if (!miss || disputed.has(miss)) continue;
     if (miss.culprit === null && miss.attributedAt === null) {
@@ -174,4 +175,33 @@ test('unknown outcome cannot consume a confirmed retry slot', () => {
       incomplete: true
     });
   }
+});
+
+test('null and sparse event slots retain the failure clock and retry as incomplete evidence', () => {
+  const missing = { attempt: null };
+  for (const events of [
+    [null, failure, null, retry, null],
+    [, failure, , retry, ,]
+  ]) {
+    assert.deepEqual(reconcile(events, [{ ...attribution, attempt: null }, attribution]), {
+      history: [missing, failure, missing, retry, missing],
+      misses: [{ ...failure, ...attribution }],
+      incomplete: true
+    });
+  }
+});
+
+test('null updates preserve late attribution, duplicate delivery and unresolved disputes', () => {
+  const updates = [null, attribution, null, { ...attribution }, null];
+  assert.deepEqual(reconcile([failure, retry], updates), {
+    history: [failure, retry],
+    misses: [{ ...failure, ...attribution }],
+    incomplete: false
+  });
+  const conflict = { ...attribution, culprit: 'other-change' };
+  assert.deepEqual(reconcile([failure, retry], [...updates, conflict, null, attribution]), {
+    history: [failure, retry],
+    misses: [{ ...failure, culprit: null, attributedAt: null }],
+    incomplete: true
+  });
 });
