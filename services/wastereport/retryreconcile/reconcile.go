@@ -47,7 +47,7 @@ func Reconcile(rows []Row) (*Result, error) {
 			return nil, fmt.Errorf("row %d: invalid identity", i)
 		}
 		if _, exists := seen[row.ID]; exists {
-			return nil, fmt.Errorf("row %d: repeated identity %q", i, row.ID)
+			return nil, fmt.Errorf("row %d: repeated identity", i)
 		}
 		seen[row.ID] = struct{}{}
 		if row.Attempt > Retry {
