@@ -27,17 +27,31 @@ function parseReport(json) {
   // Syntax is valid. Scan whole strings so punctuation inside values is inert.
   // Only a string followed by a colon names a member of the current object.
   const objects = [];
-  for (const [token, name, colon] of json.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}]/g)) {
+  const numbers = new Map();
+  const tokens = /("(?:[^"\\]|\\.)*")(\s*:\s*([-\d.eE+]+)?)?|[{}]/g;
+  for (const [token, name, member, number] of json.matchAll(tokens)) {
     if (token === '{') objects.push(new Set());
     else if (token === '}') objects.pop();
-    else if (colon) {
+    else if (member) {
       const key = JSON.parse(name);
       const keys = objects.at(-1);
       if (keys.has(key)) assert.fail('duplicate JSON key: ' + key);
       keys.add(key);
+      if (objects.length === 1 && number) numbers.set(key, number);
     }
   }
-  return report;
+  return { report, numbers };
+}
+
+function exactCount(token, count) {
+  const [mantissa, exponent = '0'] = token.split(/[eE]/);
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = (whole + fraction).replace(/^0+/, '');
+  if (!digits) return count === 0;
+  // Compare decimal positions without allocating zeros for a large exponent.
+  const expected = String(count);
+  return Number(exponent) === expected.length - digits.length + fraction.length &&
+    digits.replace(/0+$/, '') === expected.replace(/0+$/, '');
 }
 
 function checkViews(olderParentsCovered, text, json, evidence = completeEvidence) {
@@ -56,11 +70,12 @@ function checkViews(olderParentsCovered, text, json, evidence = completeEvidence
     ['Priced among observed rows', 'priced_among_observed_rows', '0/2'],
   ];
   const lines = text.trimEnd().split('\n');
-  const report = parseReport(json);
+  const { report, numbers } = parseReport(json);
   for (const [label, key, expected] of fields) {
     assert.deepEqual(lines.filter(line => line.startsWith(label + ':')),
       [label + ': ' + (expected ?? 'unknown')], label);
     assert.strictEqual(report[key], expected, key);
+    if (typeof expected === 'number') assert.ok(exactCount(numbers.get(key), expected), key);
   }
 }
 
@@ -179,4 +194,25 @@ test('synthetic roster ignores key-like text and names in separate objects', () 
     metadata: [{ observed_rows: 2 }, { observed_rows: 2 }],
   });
   checkViews(false, partialText, json);
+});
+
+test('roster counts require exact numeric evidence', () => {
+  for (const [covered, text, json, key] of [
+    [false, partialText, partialJSON, 'observed_rows'],
+    [true, completeText, completeJSON, 'observed_rows'],
+    [true, completeText, completeJSON, 'full_cohort_total'],
+  ]) {
+    for (const name of [key, key.replace('_', '\\u005f')]) {
+      const withCount = token => json.replace('"' + key + '": 2', '"' + name + '": ' + token);
+      for (const token of ['2.0000000000000001', '1.9999999999999999',
+        '20000000000000001e-16', '0.19999999999999999E+1']) {
+        assert.equal(JSON.parse(token), 2);
+        assert.throws(() => checkViews(covered, text, withCount(token)), new RegExp(key), token);
+      }
+      for (const token of ['2.0', '20e-1', '0.02E+2']) {
+        checkViews(covered, text, withCount(token));
+      }
+      assert.throws(() => checkViews(covered, text, withCount('2e999999999')), new RegExp(key));
+    }
+  }
 });
