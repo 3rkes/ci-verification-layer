@@ -48,10 +48,10 @@ function slotStates(runs, proofs, allowLate) {
     if (!hasRunId(run, 'id') || !completeRun(run) || !validUtcStart(run.startedAt)) continue;
     const slots = new Set(proofs
       .filter(proof => hasRunId(proof, 'run') && proof.run === run.id)
-      .map(proof => proof.slot));
+      .map(proof => Object.hasOwn(proof, 'slot') ? proof.slot : undefined));
     if (slots.size !== 1) continue;
     const [slot] = slots;
-    if (!Object.hasOwn(states, slot)) continue;
+    if (typeof slot !== 'string' || !Object.hasOwn(states, slot)) continue;
     const startDate = run.startedAt.slice(0, 10);
     if (startDate === slot || (allowLate && startDate > slot)) states[slot] = 'complete';
   }
@@ -157,6 +157,24 @@ test('anonymous proof cannot credit a delayed run or suppress a bound sibling', 
     for (const runs of [[run, currentRun], [currentRun, run]]) {
       for (const proofs of [[proof, currentProof], [null, proof, currentProof], [currentProof, proof, null]]) {
         assert.deepEqual(slotStates(runs, proofs, true), todayOnly);
+      }
+    }
+  }
+});
+
+test('only a directly proven UTC slot credits a delayed run', () => {
+  const run = previousRun.id;
+  const invalidProofs = [
+    { run },
+    { __proto__: { slot: yesterday }, run },
+    { run, slot: [yesterday] },
+    { run, slot: '2026-12-11' },
+  ];
+  const todayOnly = { ...neither, [today]: 'complete' };
+  for (const invalid of invalidProofs) {
+    for (const matching of [[invalid], [invalid, previousProof], [previousProof, invalid]]) {
+      for (const runs of [[previousRun, currentRun], [currentRun, previousRun]]) {
+        assert.deepEqual(slotStates(runs, [...matching, currentProof], true), todayOnly);
       }
     }
   }
