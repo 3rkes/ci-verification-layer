@@ -9,8 +9,7 @@ const attribution = { attempt: 1, culprit: 'fixture-change', attributedAt: '2026
 
 function reconcile(events, updates = []) {
   const history = [];
-  const confirmedByAttempt = new Map();
-  const misses = [];
+  const historyIndexByAttempt = new Map();
   let incomplete = false;
   for (const event of events) {
     if (!Number.isSafeInteger(event?.attempt) || event.attempt <= 0) {
@@ -24,16 +23,20 @@ function reconcile(events, updates = []) {
       incomplete = true;
       continue;
     }
-    const prior = confirmedByAttempt.get(event.attempt);
-    if (prior) {
+    const index = historyIndexByAttempt.get(event.attempt);
+    if (index !== undefined) {
+      const prior = history[index];
       if (prior.outcome !== event.outcome || prior.observedAt !== event.observedAt) incomplete = true;
+      if (prior.outcome === 'passed' && isFailure) history[index] = { ...event };
       continue;
     }
+    historyIndexByAttempt.set(event.attempt, history.length);
     history.push({ ...event });
-    confirmedByAttempt.set(event.attempt, event);
-    if (isFailure) {
-      misses.push({ ...event, culprit: null, attributedAt: null });
-    }
+  }
+  const misses = [];
+  for (const index of historyIndexByAttempt.values()) {
+    const event = history[index];
+    if (event.outcome !== 'passed') misses.push({ ...event, culprit: null, attributedAt: null });
   }
   const disputed = new Set();
   for (const update of updates) {
@@ -204,4 +207,29 @@ test('null updates preserve late attribution, duplicate delivery and unresolved 
     misses: [{ ...failure, culprit: null, attributedAt: null }],
     incomplete: true
   });
+});
+
+test('pass-first conflict retains one failure through late attribution', () => {
+  const pass = { attempt: 1, outcome: 'passed', observedAt: '2026-01-01T23:58:00Z' };
+  const sibling = { attempt: 3, outcome: 'failed', observedAt: '2026-01-02T00:04:00Z' };
+  const pending = { ...sibling, culprit: null, attributedAt: null };
+  for (const outcome of ['failed', 'errored']) {
+    const confirmed = { ...failure, outcome };
+    for (const [first, second] of [[pass, confirmed], [confirmed, pass]]) {
+      const events = [first, retry, sibling, second];
+      for (const replay of [[], [first, second], [second, first]]) {
+        const deliveries = [...events, ...replay];
+        assert.deepEqual(reconcile(deliveries), {
+          history: [confirmed, retry, sibling],
+          misses: [{ ...confirmed, culprit: null, attributedAt: null }, pending],
+          incomplete: true
+        });
+        assert.deepEqual(reconcile(deliveries, [attribution, { ...attribution }]), {
+          history: [confirmed, retry, sibling],
+          misses: [{ ...confirmed, ...attribution }, pending],
+          incomplete: true
+        });
+      }
+    }
+  }
 });
