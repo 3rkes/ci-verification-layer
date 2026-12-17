@@ -9,6 +9,12 @@ RECORDS = (
 
 
 def evidence():
+    for row in RECORDS:
+        if not isinstance(row, dict) or not all(
+            isinstance(row.get(field), bool) for field in ("selected", "failed")
+        ):
+            raise ValueError("selected and failed must be booleans")
+
     return {
         "counts": {
             "total": len(RECORDS),

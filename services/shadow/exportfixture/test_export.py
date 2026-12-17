@@ -1,13 +1,47 @@
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
+import export
 from export import RECORDS
 
 
 class ExportTest(unittest.TestCase):
+    def test_export_requires_boolean_evidence(self):
+        marker = "FAKE_PRIVATE_VALUE"
+        rows = tuple(
+            {"selected": selected, "failed": failed, "input": marker}
+            for selected in (False, True)
+            for failed in (False, True)
+        )
+        with patch.object(export, "RECORDS", rows):
+            result = export.evidence()
+        self.assertEqual(result["counts"], {"total": 4, "selected": 2, "misses": 1})
+        self.assertNotIn(marker, json.dumps(result))
+
+        missing = object()
+        for field in ("selected", "failed"):
+            for value in (missing, None, 0, 1, 2, "", "false", marker):
+                with self.subTest(field=field, value=value):
+                    last = rows[-1].copy()
+                    if value is missing:
+                        del last[field]
+                    else:
+                        last[field] = value
+                    output = StringIO()
+                    with patch.object(export, "RECORDS", (*rows[:-1], last)):
+                        with redirect_stdout(output), redirect_stderr(output):
+                            with self.assertRaises(ValueError) as error:
+                                export.evidence()
+                    self.assertEqual(str(error.exception), "selected and failed must be booleans")
+                    self.assertNotIn(marker, str(error.exception))
+                    self.assertEqual(output.getvalue(), "")
+
     def test_serialized_evidence(self):
         run = subprocess.run(
             [sys.executable, "-I", Path(__file__).with_name("export.py")],
