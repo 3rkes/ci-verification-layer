@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -120,13 +121,45 @@ func (o *Observer) terminalMatches(records []Terminal, a adapter.Attempt, seen m
 	return matched
 }
 
+// PollReason identifies outstanding evidence for a nightly window.
+type PollReason string
+
+const (
+	NoCandidate           PollReason = "no_candidate"
+	InvalidCandidate      PollReason = "invalid_candidate"
+	MultipleCandidates    PollReason = "multiple_candidates"
+	ObserveError          PollReason = "observe_error"
+	ReadError             PollReason = "read_error"
+	ContextDone           PollReason = "context_done"
+	AttemptMismatch       PollReason = "attempt_mismatch"
+	InvalidEvent          PollReason = "invalid_event"
+	MissingEvent          PollReason = "missing_event"
+	IncompleteResults     PollReason = "incomplete_results"
+	IncompleteDelivery    PollReason = "incomplete_delivery"
+	MissingExecution      PollReason = "missing_execution"
+	MissingTerminal       PollReason = "missing_terminal"
+	TerminalMismatch      PollReason = "terminal_mismatch"
+	ConflictingRedelivery PollReason = "conflicting_redelivery"
+)
+
 func (o *Observer) Poll(ctx context.Context, r Reader, terminals ...Terminal) (Receipt, error) {
+	receipt, _, err := o.PollWithStatus(ctx, r, terminals...)
+	return receipt, err
+}
+
+// PollWithStatus returns distinct reasons in lexical order, empty on completion.
+// NoCandidate refers to this poll. MultipleCandidates and ConflictingRedelivery
+// reflect evidence retained across the window. Only bound results are inspected.
+func (o *Observer) PollWithStatus(ctx context.Context, r Reader, terminals ...Terminal) (Receipt, []PollReason, error) {
+	reasons := make(map[PollReason]bool)
 	obs, err := r.ObserveFullRun(ctx, o.target)
-	complete := err == nil && len(obs.Attempts) > 0
+	if err != nil {
+		reasons[ObserveError] = true
+	}
 	var current []adapter.Attempt
 	for _, a := range obs.Attempts {
 		if a.Repo != o.target.Repo || a.HeadSHA != o.target.HeadSHA || a.Runner != o.target.Runner || a.RunID == "" || a.RunAttemptID == "" {
-			complete = false
+			reasons[InvalidCandidate] = true
 			continue
 		}
 		if !slices.Contains(o.candidates, a) {
@@ -136,6 +169,12 @@ func (o *Observer) Poll(ctx context.Context, r Reader, terminals ...Terminal) (R
 			current = append(current, a)
 		}
 	}
+	if len(current) == 0 {
+		reasons[NoCandidate] = true
+	}
+	if len(o.candidates) > 1 {
+		reasons[MultipleCandidates] = true
+	}
 	for _, a := range current {
 		if ctx.Err() != nil {
 			break
@@ -143,9 +182,12 @@ func (o *Observer) Poll(ctx context.Context, r Reader, terminals ...Terminal) (R
 		inv := o.inventory
 		inv.TestIDs = slices.Clone(inv.TestIDs)
 		results, readErr := r.ReadRunResults(ctx, a, inv)
+		if readErr != nil {
+			reasons[ReadError] = true
+		}
 		err = errors.Join(err, readErr)
 		if results.Attempt != a {
-			complete = false
+			reasons[AttemptMismatch] = true
 			continue
 		}
 		executed := make(map[string]bool)
@@ -153,12 +195,12 @@ func (o *Observer) Poll(ctx context.Context, r Reader, terminals ...Terminal) (R
 		for _, raw := range results.Events {
 			var e event
 			if json.Unmarshal(raw, &e) != nil || e.Version != "test-events.v1" || e.Repo != a.Repo || e.Head != a.HeadSHA || e.Runner != a.Runner || e.Run != a.RunID || e.Attempt != a.RunAttemptID || e.Number == 0 {
-				complete = false
+				reasons[InvalidEvent] = true
 				continue
 			}
 			picked, ok := o.selected[e.Test]
 			if !ok || !slices.Contains([]string{"failed", "error", "passed", "skipped"}, e.Result) {
-				complete = false
+				reasons[InvalidEvent] = true
 				continue
 			}
 			k := Miss{a, e.Test, e.Number}
@@ -179,16 +221,36 @@ func (o *Observer) Poll(ctx context.Context, r Reader, terminals ...Terminal) (R
 		}
 		for k := range o.events {
 			if k.Attempt == a && !seen[k] {
-				complete = false
+				reasons[MissingEvent] = true
 			}
 		}
-		complete = complete && results.DeliveryComplete && results.Complete && len(executed) == len(o.selected) && o.terminalMatches(terminals, a, seen)
+		if !results.DeliveryComplete {
+			reasons[IncompleteDelivery] = true
+		}
+		if !results.Complete {
+			reasons[IncompleteResults] = true
+		}
+		if len(executed) != len(o.selected) {
+			reasons[MissingExecution] = true
+		}
+		if len(terminals) == 0 {
+			reasons[MissingTerminal] = true
+		} else if !o.terminalMatches(terminals, a, seen) {
+			reasons[TerminalMismatch] = true
+		}
 	}
 	receipt := Receipt{Candidates: slices.Clone(o.candidates), ObservedMisses: slices.Clone(o.misses)}
-	err = errors.Join(err, ctx.Err())
-	if complete && err == nil && !o.conflict && len(o.candidates) == 1 {
+	ctxErr := ctx.Err()
+	if ctxErr != nil {
+		reasons[ContextDone] = true
+	}
+	err = errors.Join(err, ctxErr)
+	if o.conflict {
+		reasons[ConflictingRedelivery] = true
+	}
+	if len(reasons) == 0 {
 		n := len(o.misses)
 		receipt.FinalMisses = &n
 	}
-	return receipt, err
+	return receipt, slices.Sorted(maps.Keys(reasons)), err
 }
