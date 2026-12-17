@@ -2,12 +2,17 @@ export function evaluateBudget(markers, output) {
   const decision = (outcome, elapsedMs = null) => ({
     simulated: true, outcome, elapsedMs
   })
-  if (!Array.isArray(markers) || markers[0]?.[0] !== 'invocation' ||
-      markers.at(-1)?.[0] !== 'output-finalized') return decision('invalid timing')
+  if (!Array.isArray(markers) || markers.length < 2) return decision('invalid timing')
 
   let previous = 0
-  for (const marker of markers) {
-    const time = marker?.[1]
+  for (const [index, marker] of markers.entries()) {
+    if (!Array.isArray(marker) || marker.length !== 2) return decision('invalid timing')
+    const [event, time] = marker
+    if (typeof event !== 'string' || !event.trim()) return decision('invalid timing')
+    if ((event === 'invocation') !== (index === 0) ||
+        (event === 'output-finalized') !== (index === markers.length - 1)) {
+      return decision('invalid timing')
+    }
     if (!Number.isSafeInteger(time) || time < previous) return decision('invalid timing')
     previous = time
   }
