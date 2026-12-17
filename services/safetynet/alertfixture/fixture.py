@@ -1,6 +1,7 @@
 """Render the fixed, single-repository safety-net scenario as JSON Lines."""
 
 import json
+import re
 
 TESTED = "a" * 40
 CULPRIT = "b" * 40
@@ -15,7 +16,11 @@ def payloads(attempts, overdue_nights):
         occurrence = (run, attempt, tested, test)
         culprits = by_occurrence.setdefault(occurrence, set())
         if culprit is not None:
-            culprits.add(culprit)
+            # Missing evidence is neutral. Malformed evidence blocks resolution.
+            valid = (isinstance(culprit, str)
+                     and re.fullmatch(r"[0-9a-f]{40}", culprit)
+                     and culprit != "0" * 40)
+            culprits.add(culprit if valid else None)
 
     for (run, attempt, tested, test), culprits in by_occurrence.items():
         culprit = next(iter(culprits)) if len(culprits) == 1 else None
