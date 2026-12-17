@@ -104,24 +104,33 @@ test('nightly completion distinguishes a retained failure from an unknown total'
 
   function compare(snapshot, completion) {
     const exact = complete(snapshot, completion);
-    const missed = new Set();
-    if (isDeepStrictEqual(snapshot.scope, scope)) {
-      for (const [id, attempt, outcome] of snapshot.rows) {
-        if (decision[id] === 'skipped' && outcome === 'fail') {
-          missed.add(JSON.stringify([id, attempt]));
+    let lowerBound = 0;
+    if (Array.isArray(snapshot?.rows) && isDeepStrictEqual(snapshot.scope, scope)) {
+      for (const [id, attempt] of inventory) {
+        if (decision[id] === 'skipped' && snapshot.rows.some(row =>
+          Array.isArray(row) && row.length === 3 &&
+          Object.hasOwn(row, 0) && Object.hasOwn(row, 1) && Object.hasOwn(row, 2) &&
+          row[0] === id && row[1] === attempt && row[2] === 'fail')) {
+          lowerBound++;
         }
       }
     }
-    return { lowerBound: missed.size, total: exact ? missed.size : null };
+    return { lowerBound, total: exact ? lowerBound : null };
   }
 
   const [failure, retry, beta] = history;
+  const invalid = [['alpha', 99, 'fail'], ['alpha', '2', 'fail'], null];
+  const mixed = [failure, [...failure], ...invalid, retry, beta];
   const reordered = [retry, beta, failure];
   const flakyRetry = Object.assign(['alpha', 2, 'fail'], { flaky: true });
   for (const [name, rows, snapshotScope, completion, lowerBound, total] of [
+    ['invalid failures only', invalid, scope, terminal, 0, null],
+    ['duplicate failure before invalid rows', mixed, scope, terminal, 1, null],
+    ['duplicate failure after invalid rows', [...mixed].reverse(), scope, terminal, 1, null],
     ['reordered retry', reordered, scope, terminal, 1, 1],
     ['selected failure', [retry, ['beta', 1, 'fail'], failure], scope, terminal, 1, 1],
     ['distinct failures including flaky retry', [flakyRetry, beta, failure], scope, terminal, 2, 2],
+    ['both failures with invalid rows', [failure, ...invalid, flakyRetry, beta], scope, terminal, 2, null],
     ['missing beta', [retry, failure], scope, terminal, 1, null],
     ['missing terminal proof', reordered, scope, null, 1, null],
     ['passing retry alone', [retry], scope, terminal, 0, null],
