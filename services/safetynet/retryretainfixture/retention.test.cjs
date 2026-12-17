@@ -9,6 +9,7 @@ const attribution = { attempt: 1, culprit: 'fixture-change', attributedAt: '2026
 
 function reconcile(events, updates = []) {
   const history = [];
+  const confirmedByAttempt = new Map();
   const misses = [];
   let incomplete = false;
   for (const event of events) {
@@ -17,13 +18,20 @@ function reconcile(events, updates = []) {
       incomplete = true;
       continue;
     }
-    const prior = history.find(row => row.attempt === event.attempt);
+    const isFailure = event.outcome === 'failed' || event.outcome === 'errored';
+    if (!isFailure && event.outcome !== 'passed') {
+      history.push({ ...event });
+      incomplete = true;
+      continue;
+    }
+    const prior = confirmedByAttempt.get(event.attempt);
     if (prior) {
       if (prior.outcome !== event.outcome || prior.observedAt !== event.observedAt) incomplete = true;
       continue;
     }
     history.push({ ...event });
-    if (event.outcome === 'failed' || event.outcome === 'errored') {
+    confirmedByAttempt.set(event.attempt, event);
+    if (isFailure) {
       misses.push({ ...event, culprit: null, attributedAt: null });
     }
   }
@@ -141,4 +149,29 @@ test('invalid attempts cannot receive a culprit', () => {
     misses: [misses[1], misses[0]],
     incomplete: true
   });
+});
+
+test('unknown outcome cannot consume a confirmed retry slot', () => {
+  const absent = { attempt: 1, observedAt: '2026-01-01T23:58:00Z' };
+  const later = { attempt: 3, outcome: 'failed', flaky: true, observedAt: '2026-01-02T00:04:00Z' };
+  for (const unknown of [absent, ...['', '  ', 'unexpected'].map(outcome => ({ ...absent, outcome }))]) {
+    for (const outcome of ['failed', 'errored']) {
+      const confirmed = { ...failure, outcome };
+      for (const pair of [[unknown, confirmed], [confirmed, unknown]]) {
+        assert.deepEqual(reconcile([...pair, retry, later, confirmed], [attribution]), {
+          history: [...pair, retry, later],
+          misses: [
+            { ...confirmed, ...attribution },
+            { ...later, culprit: null, attributedAt: null }
+          ],
+          incomplete: true
+        });
+      }
+    }
+    assert.deepEqual(reconcile([unknown], [attribution]), {
+      history: [unknown],
+      misses: [],
+      incomplete: true
+    });
+  }
 });
