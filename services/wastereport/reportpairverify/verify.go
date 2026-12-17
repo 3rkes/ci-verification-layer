@@ -32,6 +32,12 @@ type Artifact struct {
 // byte limit and blocking readers with appropriate deadlines.
 // All verification failures yield false.
 func Verify(current string, maxBytes int64, text, json Artifact) bool {
+	if text.Receipt == nil || json.Receipt == nil {
+		return false
+	}
+	// Either reader can mutate both caller-owned receipts during Read.
+	textReceipt, jsonReceipt := *text.Receipt, *json.Receipt
+	text.Receipt, json.Receipt = &textReceipt, &jsonReceipt
 	return strings.TrimSpace(current) != "" && maxBytes > 0 &&
 		matches(current, "text", maxBytes, text) &&
 		matches(current, "json", maxBytes, json)
@@ -39,7 +45,7 @@ func Verify(current string, maxBytes int64, text, json Artifact) bool {
 
 func matches(current, role string, remaining int64, a Artifact) bool {
 	r := a.Receipt
-	if r == nil || r.Invocation != current || r.Role != role || a.Reader == nil {
+	if r.Invocation != current || r.Role != role || a.Reader == nil {
 		return false
 	}
 	// An interface can contain a nil concrete reader.
