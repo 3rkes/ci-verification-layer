@@ -1,4 +1,7 @@
 {
+  "unobserved": {
+    "days": [null, null, null]
+  },
   "partial": {
     "days": [
       {

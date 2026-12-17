@@ -1,0 +1,8 @@
+Simulated CI waste report | November 1-3, 2026 UTC
+History: 0/3 days observed
+Status: Incomplete history
+Observed CI minutes: Unknown
+Observed unrelated-test time: Unknown
+Changes with a recorded agent signal: Unknown
+Observed flaky retry time: Unknown
+Observed flaky tests: Unknown
