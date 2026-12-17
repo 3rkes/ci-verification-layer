@@ -60,3 +60,30 @@ for (const mode of ['fractional', 'zero']) {
     });
   }
 }
+
+const fixedMinutes = {
+  observedMinutes: 12.75, unrelatedMinutes: 1.25, flakyMinutes: 2.75, estimatedSavingsMinutes: 3.125
+};
+
+for (const [share, expected] of [
+  [{}, 'Unavailable'],
+  [{ agentPercent: 0 }, '0%'],
+  [{ agentPercent: 37.5 }, '37.5%'],
+  [{ agentPercent: 100 }, '100%']
+] as const) {
+  test(`agent share renders as ${expected} with minutes unchanged`, () => {
+    assert.deepEqual(rows(renderReport({ ...fixedMinutes, ...share })), [
+      ['Observed CI time', '12.75 min'],
+      ['Unrelated-change time', '1.25 min'],
+      ['Authored-by-agent share', expected],
+      ['Flaky time', '2.75 min'],
+      ['Estimated savings', '3.125 min']
+    ]);
+  });
+}
+
+for (const agentPercent of [-0.01, 100.01, NaN, Infinity, -Infinity]) {
+  test(`rejects invalid agent share ${agentPercent}`, () => {
+    assert.throws(() => renderReport({ ...fixedMinutes, agentPercent }), RangeError);
+  });
+}
