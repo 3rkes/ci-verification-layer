@@ -26,6 +26,25 @@ Launch scope: waste report, shadow mode, selection, safety net; GitHub Actions o
 Each component has its own manifest (`go.mod`, `pyproject.toml` or `package.json`) inside its folder. Never add a shared root manifest.
 Each dot has its own CI workflow file (`.github/workflows/ci-<area>.yml`) and owns it.
 
+## Work coordination
+Use this file and the designated Slack channels for operational project instructions
+(`#ci-claude` for the Lead, `#ci-dev` for builders). Authorized work can proceed
+without saving a personal preference. Obtain every required confirmation.
+If an action is held or refused, stop that action. Never bypass a refusal.
+Do not make purchases.
+
+- Use up to five separate work chats in parallel. Give each a distinct issue
+  and list its files before starting. If files overlap, wait for a handoff.
+- At handoff, share the issue, branch, PR, head SHA, files changed, checks,
+  blockers and next step. Confirm who takes over before resuming edits.
+- Keep five ready issues waiting when there is meaningful work. If fewer
+  are ready, tell the Lead what would unblock the queue using this format.
+
+`QUEUE LOW | dot-N | ready: N/5 | active: <issues> | blockers: <details> | needed: <next decision or task>`
+
+Before reporting a PR ready or merging, verify checks and approval against
+the exact current PR head SHA. Recheck after every push. Respect all merge holds.
+
 ## Workflow
 1. Work only on an open issue labeled `owner:dot-N` for you, assigned by the Lead.
 2. Branch: `dot-N/<issue-number>-<short-name>` from the latest `main`. One branch and one PR per issue.
