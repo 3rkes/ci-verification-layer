@@ -71,3 +71,29 @@ func TestRejectInvalidEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestDuplicateRetryIdentityRedacted(t *testing.T) {
+	const id = "sentinel/path/\"job\"\nprivate"
+	first := Row{id, First, big.NewRat(61, 60)}
+	for name, duplicate := range map[string]Row{
+		"identical":   first,
+		"conflicting": {id, Retry, first.Minutes},
+		"untimed":     {id, First, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rows := []Row{first, duplicate}
+			const want = "row 1: repeated identity"
+			if got, err := Reconcile(rows); got != nil || err == nil || err.Error() != want {
+				t.Errorf("Reconcile: want nil result and %q, got %v, %v", want, got, err)
+			}
+			if got, err := DisplayCoverage(rows, false, true); got != nil || err == nil || err.Error() != want {
+				t.Errorf("DisplayCoverage: want nil result and %q, got %v, %v", want, got, err)
+			}
+		})
+	}
+
+	rows := []Row{first, {"distinct", Retry, big.NewRat(2, 60)}}
+	total, retry := big.NewRat(63, 60), big.NewRat(2, 60)
+	checkTotals(t, rows, total.RatString(), retry.RatString(), retry.RatString())
+	checkCoverage(t, rows, false, true, Coverage{Observed: total, ObservedRetry: retry, RetryLower: retry})
+}
