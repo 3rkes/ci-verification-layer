@@ -43,6 +43,11 @@ function reconcile(events, updates = []) {
     if (update == null) continue;
     const miss = misses.find(row => row.attempt === update.attempt);
     if (!miss || disputed.has(miss)) continue;
+    if (typeof update.culprit !== 'string' || !update.culprit.trim() ||
+        typeof update.attributedAt !== 'string' || !update.attributedAt.trim()) {
+      incomplete = true;
+      continue;
+    }
     if (miss.culprit === null && miss.attributedAt === null) {
       miss.culprit = update.culprit;
       miss.attributedAt = update.attributedAt;
@@ -228,6 +233,30 @@ test('pass-first conflict retains one failure through late attribution', () => {
           history: [confirmed, retry, sibling],
           misses: [{ ...confirmed, ...attribution }, pending],
           incomplete: true
+        });
+      }
+    }
+  }
+});
+
+test('partial late annotations never publish half a resolution', () => {
+  const sibling = { attempt: 3, outcome: 'failed', observedAt: '2026-01-02T00:04:00Z' };
+  const independent = { attempt: 3, culprit: 'sibling-change', attributedAt: '2026-01-03T09:00:00Z' };
+  const history = [failure, retry, sibling];
+  const pending = { ...failure, culprit: null, attributedAt: null };
+  const resolved = { ...failure, ...attribution };
+  const other = { ...sibling, ...independent };
+
+  for (const field of ['culprit', 'attributedAt']) {
+    const rest = { ...attribution };
+    delete rest[field];
+    for (const partial of [rest, ...[null, '', '  ', 42].map(value => ({ ...rest, [field]: value }))]) {
+      assert.deepEqual(reconcile(history, [independent, partial]), {
+        history, misses: [pending, other], incomplete: true
+      });
+      for (const updates of [[partial, independent, attribution], [attribution, independent, partial]]) {
+        assert.deepEqual(reconcile(history, updates), {
+          history, misses: [resolved, other], incomplete: true
         });
       }
     }
