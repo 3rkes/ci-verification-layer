@@ -27,13 +27,17 @@ class JoinedEvidence:
     selected_ids: tuple[str, ...] | None = None
 
 
+def _valid_identity(test: object) -> bool:
+    return type(test) is str and bool(test.strip())
+
+
 def _identities(ids: tuple[str, ...] | None) -> set[str] | None:
     """Reject malformed inventories without normalizing opaque identities."""
     if not isinstance(ids, tuple):
         return None
     unique = set()
     for test in ids:
-        if type(test) is not str or not test.strip() or test in unique:
+        if not _valid_identity(test) or test in unique:
             return None
         unique.add(test)
     return unique
@@ -61,11 +65,13 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
         lines.append("Evidence missing. Total misses unknown.")
     else:
         valid = []
+        invalid_attempts = 0
         for miss in evidence.misses:
             attempt = getattr(miss, "attempt", None)
-            if type(attempt) is int and attempt > 0:
+            if type(attempt) is not int or attempt <= 0:
+                invalid_attempts += 1
+            elif _valid_identity(getattr(miss, "test", None)):
                 valid.append(miss)
-        invalid = len(evidence.misses) - len(valid)
         count = len(valid)
         conflicts = 0
         if omitted is not None:
@@ -76,15 +82,15 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
             rows = "1 row conflicts" if conflicts == 1 else f"{conflicts} rows conflict"
             lines.append(f"Evidence incomplete. At least {count} known {unit}. "
                          f"{rows} with the proposal.")
-        elif evidence.complete is True and not invalid:
+        elif evidence.complete is True and count == len(evidence.misses):
             lines.append(f"Verified: {count} {unit}.")
         elif count:
             lines.append(f"Evidence incomplete. At least {count} known {unit}.")
         else:
             lines.append("Evidence incomplete. Total misses unknown.")
-        if invalid:
-            lines.append("1 row with an invalid attempt." if invalid == 1
-                         else f"{invalid} rows with invalid attempts.")
+        if invalid_attempts:
+            lines.append("1 row with an invalid attempt." if invalid_attempts == 1
+                         else f"{invalid_attempts} rows with invalid attempts.")
         for miss in valid:
             label = " (retry)" if miss.attempt > 1 else ""
             test = miss.test.translate(_LINE_ESCAPES)
