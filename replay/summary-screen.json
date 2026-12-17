@@ -1,0 +1,178 @@
+{
+  "captured_utc": "2026-12-12T16:56:16.936076+00:00",
+  "revisions": [
+    {
+      "repository": "jestjs/jest",
+      "pr": 16610,
+      "revision": "ac45ddb5803848a469a6cc50e3a4113915244272",
+      "check_ids": [
+        148366238918,
+        148366347600,
+        148366356142,
+        148366706880,
+        148366714643,
+        148366960991,
+        148367309791
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 0,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    },
+    {
+      "repository": "jestjs/jest",
+      "pr": 16610,
+      "revision": "e9881fe25674c961858a5bcc3592f909398b363c",
+      "check_ids": [
+        148378248164
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 0,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    },
+    {
+      "repository": "vitest-dev/vitest",
+      "pr": 12279,
+      "revision": "05ef893ca172ad2f784f4a4c0d106987c098ee80",
+      "check_ids": [
+        150046899205,
+        150046903998,
+        150046908764,
+        150047022582,
+        150048658699,
+        150049143539,
+        150049307370,
+        150049653781,
+        150050071154,
+        150050525701,
+        150050926717,
+        150051119251,
+        150051886138,
+        150052254238,
+        150052435147,
+        150053521908,
+        150056584896
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 13,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    },
+    {
+      "repository": "vitest-dev/vitest",
+      "pr": 12279,
+      "revision": "6b747fc286a25ffdabb799b0f977783cc29865b9",
+      "check_ids": [
+        150580518617,
+        150580644035,
+        150580987508,
+        150582515449,
+        150582770897,
+        150582862016,
+        150582899783,
+        150583647872,
+        150583675965,
+        150583850148,
+        150583900463,
+        150583957946,
+        150584057200,
+        150584072262,
+        150584156646,
+        150584351058,
+        150584514142,
+        150584642667,
+        150584746576,
+        150584774563,
+        150584833007,
+        150584898799,
+        150584959196,
+        150585249679,
+        150585272383,
+        150585468837,
+        150585527125,
+        150585733431,
+        150585865055
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 26,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    },
+    {
+      "repository": "pytest-dev/pytest",
+      "pr": 15602,
+      "revision": "b77b49e7a5d0811865cd11808ecc362e88acd95d",
+      "check_ids": [
+        150650090967,
+        150651188592,
+        150654278533
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 0,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    },
+    {
+      "repository": "pytest-dev/pluggy",
+      "pr": 857,
+      "revision": "7671803e72d73083d1b05512f446e5aadc0f737c",
+      "check_ids": [
+        146186380823,
+        146186681377,
+        146186685940,
+        146186689631
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 0,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    },
+    {
+      "repository": "prometheus/prometheus",
+      "pr": 20817,
+      "revision": "e583a55dd78d957f95941d756a78007366f7279b",
+      "check_ids": [
+        149726204842,
+        149726219098,
+        149726223159,
+        149726226211,
+        149726330784,
+        149726646411
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 0,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    },
+    {
+      "repository": "go-git/go-git",
+      "pr": 2708,
+      "revision": "efddda901554e01dcdfd4baf7a865e9ee65ce99a",
+      "check_ids": [
+        149947580771,
+        149955110646
+      ],
+      "counts": {
+        "identity_hint": 0,
+        "outcome_hint": 0,
+        "duration_hint": 0,
+        "all_three": 0
+      }
+    }
+  ]
+}

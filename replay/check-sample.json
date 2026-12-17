@@ -1,0 +1,172 @@
+[
+  {
+    "repository": "jestjs/jest",
+    "pr": 16610,
+    "captured_utc": "2026-12-12T16:54:29.059943+00:00",
+    "base": "fd6e6bb329ff3d13b9d9474f706800de4efe1bdc",
+    "head": "ac45ddb5803848a469a6cc50e3a4113915244272",
+    "merge": "e9881fe25674c961858a5bcc3592f909398b363c",
+    "checks": [
+      {
+        "sha": "ac45ddb5803848a469a6cc50e3a4113915244272",
+        "listed": 106,
+        "inspected": 100,
+        "with_summary": 7
+      },
+      {
+        "sha": "e9881fe25674c961858a5bcc3592f909398b363c",
+        "listed": 140,
+        "inspected": 100,
+        "with_summary": 1
+      }
+    ],
+    "artifact_index_total": 0,
+    "inspected": 0,
+    "matched": 0,
+    "unexpired_matches": 0,
+    "eligible": 0
+  },
+  {
+    "repository": "vitest-dev/vitest",
+    "pr": 12279,
+    "captured_utc": "2026-12-12T16:54:35.237412+00:00",
+    "base": "36cd20e0f78841e76ad44ab5a8f78c02ad1301d4",
+    "head": "05ef893ca172ad2f784f4a4c0d106987c098ee80",
+    "merge": "6b747fc286a25ffdabb799b0f977783cc29865b9",
+    "checks": [
+      {
+        "sha": "05ef893ca172ad2f784f4a4c0d106987c098ee80",
+        "listed": 52,
+        "inspected": 52,
+        "with_summary": 17
+      },
+      {
+        "sha": "6b747fc286a25ffdabb799b0f977783cc29865b9",
+        "listed": 62,
+        "inspected": 62,
+        "with_summary": 29
+      }
+    ],
+    "artifact_index_total": 489,
+    "inspected": 100,
+    "matched": 17,
+    "unexpired_matches": 17,
+    "eligible": 0,
+    "probed_artifact_id": 16610800571,
+    "archive_http_status": 302
+  },
+  {
+    "repository": "pytest-dev/pytest",
+    "pr": 15602,
+    "captured_utc": "2026-12-12T16:54:42.183931+00:00",
+    "base": "58633baf9f7767cea3c1446a4e5b13a531cb555a",
+    "head": "b77b49e7a5d0811865cd11808ecc362e88acd95d",
+    "merge": "39a3a39aff269827e2bf31e934be01ed4551566b",
+    "checks": [
+      {
+        "sha": "b77b49e7a5d0811865cd11808ecc362e88acd95d",
+        "listed": 35,
+        "inspected": 35,
+        "with_summary": 3
+      },
+      {
+        "sha": "39a3a39aff269827e2bf31e934be01ed4551566b",
+        "listed": 32,
+        "inspected": 32,
+        "with_summary": 0
+      }
+    ],
+    "artifact_index_total": 4484,
+    "inspected": 100,
+    "matched": 6,
+    "unexpired_matches": 6,
+    "eligible": 0,
+    "probed_artifact_id": 16627141460,
+    "archive_http_status": 302
+  },
+  {
+    "repository": "pytest-dev/pluggy",
+    "pr": 857,
+    "captured_utc": "2026-12-12T16:54:49.433364+00:00",
+    "base": "38e558f33f11065c7437d4cf420e675cd1b62660",
+    "head": "7671803e72d73083d1b05512f446e5aadc0f737c",
+    "merge": "a3532b7ad7448c501aa225908e6564382b4dcade",
+    "checks": [
+      {
+        "sha": "7671803e72d73083d1b05512f446e5aadc0f737c",
+        "listed": 18,
+        "inspected": 18,
+        "with_summary": 4
+      },
+      {
+        "sha": "a3532b7ad7448c501aa225908e6564382b4dcade",
+        "listed": 0,
+        "inspected": 0,
+        "with_summary": 0
+      }
+    ],
+    "artifact_index_total": 867,
+    "inspected": 100,
+    "matched": 3,
+    "unexpired_matches": 3,
+    "eligible": 0,
+    "probed_artifact_id": 16002050921,
+    "archive_http_status": 302
+  },
+  {
+    "repository": "prometheus/prometheus",
+    "pr": 20817,
+    "captured_utc": "2026-12-12T16:54:56.776942+00:00",
+    "base": "bbec65ff1057604d88d9bcd114cb48f9fa469a42",
+    "head": "e583a55dd78d957f95941d756a78007366f7279b",
+    "merge": "29841b34b25aad5df3865f9f643d0da3f70e4033",
+    "checks": [
+      {
+        "sha": "e583a55dd78d957f95941d756a78007366f7279b",
+        "listed": 37,
+        "inspected": 37,
+        "with_summary": 6
+      },
+      {
+        "sha": "29841b34b25aad5df3865f9f643d0da3f70e4033",
+        "listed": 41,
+        "inspected": 41,
+        "with_summary": 0
+      }
+    ],
+    "artifact_index_total": 17568,
+    "inspected": 100,
+    "matched": 0,
+    "unexpired_matches": 0,
+    "eligible": 0
+  },
+  {
+    "repository": "go-git/go-git",
+    "pr": 2708,
+    "captured_utc": "2026-12-12T16:55:02.284993+00:00",
+    "base": "cde77b533bbd1a0c1469c9c79ac3ecdc1f2a1362",
+    "head": "efddda901554e01dcdfd4baf7a865e9ee65ce99a",
+    "merge": "8c59b6798c4f077f90642be9881ec9a191c8d857",
+    "checks": [
+      {
+        "sha": "efddda901554e01dcdfd4baf7a865e9ee65ce99a",
+        "listed": 19,
+        "inspected": 19,
+        "with_summary": 2
+      },
+      {
+        "sha": "8c59b6798c4f077f90642be9881ec9a191c8d857",
+        "listed": 16,
+        "inspected": 16,
+        "with_summary": 0
+      }
+    ],
+    "artifact_index_total": 20,
+    "inspected": 20,
+    "matched": 1,
+    "unexpired_matches": 1,
+    "eligible": 0,
+    "probed_artifact_id": 16518232728,
+    "archive_http_status": 302
+  }
+]

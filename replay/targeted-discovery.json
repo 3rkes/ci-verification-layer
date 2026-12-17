@@ -1,0 +1,52 @@
+{
+  "captured_utc": "2026-12-12T18:33:11.958279+00:00",
+  "selection": "One test reporting tool per launch language. Inspect the first 100 anonymous Actions artifact metadata entries per repository for JUnit names or XML/JSON plus test/report/result.",
+  "sources": [
+    {
+      "repo": "jest-community/jest-junit",
+      "language": "JS/TS",
+      "archived": false,
+      "private": false,
+      "license": "Apache-2.0",
+      "latest_run_created": "2026-12-04T21:51:07Z",
+      "artifact_index": "https://api.github.com/repos/jest-community/jest-junit/actions/artifacts?per_page=100",
+      "total": 0,
+      "inspected": 0,
+      "unexpired": 0,
+      "format_name_hints": 0
+    },
+    {
+      "repo": "pytest-dev/pytest-reportlog",
+      "language": "Python",
+      "archived": false,
+      "private": false,
+      "license": "MIT",
+      "latest_run_created": "2026-12-07T23:16:37Z",
+      "artifact_index": "https://api.github.com/repos/pytest-dev/pytest-reportlog/actions/artifacts?per_page=100",
+      "total": 18,
+      "inspected": 18,
+      "unexpired": 18,
+      "format_name_hints": 0,
+      "package_publication_entries": 18
+    },
+    {
+      "repo": "gotestyourself/gotestsum",
+      "language": "Go",
+      "archived": false,
+      "private": false,
+      "license": "Apache-2.0",
+      "latest_run_created": "2026-12-10T07:16:00Z",
+      "artifact_index": "https://api.github.com/repos/gotestyourself/gotestsum/actions/artifacts?per_page=100",
+      "total": 0,
+      "inspected": 0,
+      "unexpired": 0,
+      "format_name_hints": 0
+    }
+  ],
+  "outcome": {
+    "downloads": 0,
+    "eligible_added": 0,
+    "additional_prs_surveyed": 0,
+    "reason": "No published artifact identified a JUnit XML or JSON test report. No candidate advanced to PR head, run or attempt verification."
+  }
+}

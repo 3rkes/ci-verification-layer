@@ -1,0 +1,80 @@
+{
+  "captured_utc": "2026-12-12T18:31:47.015851+00:00",
+  "sources": [
+    {
+      "repository": "jestjs/jest",
+      "pr": 16610,
+      "head": "ac45ddb5803848a469a6cc50e3a4113915244272",
+      "url": "https://api.github.com/repos/jestjs/jest/actions/artifacts?per_page=100",
+      "listed": 0,
+      "unexpired": {},
+      "exact_head": {}
+    },
+    {
+      "repository": "vitest-dev/vitest",
+      "pr": 12279,
+      "head": "05ef893ca172ad2f784f4a4c0d106987c098ee80",
+      "url": "https://api.github.com/repos/vitest-dev/vitest/actions/artifacts?per_page=100",
+      "listed": 100,
+      "unexpired": {
+        "other": 44,
+        "html": 56
+      },
+      "exact_head": {
+        "html": 3
+      }
+    },
+    {
+      "repository": "pytest-dev/pytest",
+      "pr": 15602,
+      "head": "b77b49e7a5d0811865cd11808ecc362e88acd95d",
+      "url": "https://api.github.com/repos/pytest-dev/pytest/actions/artifacts?per_page=100",
+      "listed": 100,
+      "unexpired": {
+        "package_publication": 100
+      },
+      "exact_head": {
+        "package_publication": 3
+      }
+    },
+    {
+      "repository": "pytest-dev/pluggy",
+      "pr": 857,
+      "head": "7671803e72d73083d1b05512f446e5aadc0f737c",
+      "url": "https://api.github.com/repos/pytest-dev/pluggy/actions/artifacts?per_page=100",
+      "listed": 100,
+      "unexpired": {
+        "package_publication": 100
+      },
+      "exact_head": {
+        "package_publication": 3
+      }
+    },
+    {
+      "repository": "prometheus/prometheus",
+      "pr": 20817,
+      "head": "e583a55dd78d957f95941d756a78007366f7279b",
+      "url": "https://api.github.com/repos/prometheus/prometheus/actions/artifacts?per_page=100",
+      "listed": 100,
+      "unexpired": {
+        "other": 100
+      },
+      "exact_head": {}
+    },
+    {
+      "repository": "go-git/go-git",
+      "pr": 2708,
+      "head": "efddda901554e01dcdfd4baf7a865e9ee65ce99a",
+      "url": "https://api.github.com/repos/go-git/go-git/actions/artifacts?per_page=100",
+      "listed": 20,
+      "unexpired": {
+        "other": 20
+      },
+      "exact_head": {}
+    }
+  ],
+  "downloads": 0,
+  "eligible": 0,
+  "method": "First public artifact index page per repository. Among unexpired entries, screen names for junit or json plus test/result/report, and compare workflow_run.head_sha to pinned PR head. Nine exact-head matches individually inspected by name: three HTML test outputs and six package publication entries.",
+  "disposition": "No exact-head match identified a published JUnit XML/JSON test report. No run-attempt verification or archive request warranted. Contents and independent inventory remain unknown."
+}
