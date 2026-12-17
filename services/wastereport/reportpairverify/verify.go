@@ -11,6 +11,7 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"unicode/utf8"
 )
 
 // Receipt is the trusted writer's record of one output at generation time.
@@ -27,8 +28,9 @@ type Artifact struct {
 }
 
 // Verify consumes each stream from its beginning and accepts only a complete,
-// current pair. The caller supplies a positive byte limit and blocking readers
-// with appropriate deadlines. All verification failures yield false.
+// current pair of nonblank UTF-8 outputs. The caller supplies a positive
+// byte limit and blocking readers with appropriate deadlines.
+// All verification failures yield false.
 func Verify(current string, maxBytes int64, text, json Artifact) bool {
 	return strings.TrimSpace(current) != "" && maxBytes > 0 &&
 		matches(current, "text", maxBytes, text) &&
@@ -51,8 +53,10 @@ func matches(current, role string, remaining int64, a Artifact) bool {
 
 	h := sha256.New()
 	var buf [8192]byte
+	carry := 0
+	nonblank := false
 	for {
-		p := buf[:]
+		p := buf[carry:]
 		if remaining < int64(len(p)) {
 			// Probe one byte beyond the limit, including at an exact boundary.
 			p = p[:remaining+1]
@@ -63,8 +67,25 @@ func matches(current, role string, remaining int64, a Artifact) bool {
 		}
 		h.Write(p[:n])
 		remaining -= int64(n)
+
+		// Only newly read bytes enter the digest. Keep an incomplete rune
+		// (at most three bytes) for validation with the next read.
+		data := buf[:carry+n]
+		for len(data) > 0 && utf8.FullRune(data) {
+			ch, size := utf8.DecodeRune(data)
+			if ch == utf8.RuneError && size == 1 {
+				return false
+			}
+			switch ch {
+			case ' ', '\t', '\r', '\n':
+			default:
+				nonblank = true
+			}
+			data = data[size:]
+		}
+		carry = copy(buf[:], data)
 		if err == io.EOF {
-			return bytes.Equal(h.Sum(nil), r.SHA256[:])
+			return carry == 0 && nonblank && bytes.Equal(h.Sum(nil), r.SHA256[:])
 		}
 		if err != nil || n == 0 {
 			return false
