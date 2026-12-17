@@ -7,6 +7,10 @@ It defines what a reviewer must be able to prove before relying on a retry subto
 
 ## Compare two independent inputs
 
+Dot 3 supplies validated typed observations at the reader boundary. Dot 5
+consumes them at the private exact-arithmetic checkpoint. Pin the expectation
+from an independent fixture or recount before seeing the candidate rows.
+
 1. **Candidate observation.** Supply the recognized internal evidence version,
    repository, UTC start and end, traversal completeness and typed execution rows.
    Each row carries the full (repository, run, attempt, job) identity, optional
@@ -22,8 +26,14 @@ It defines what a reviewer must be able to prove before relying on a retry subto
 
 Reject unknown versions, absent or mismatched scope, non-UTC or invalid bounds
 and rows outside the trusted repository. Require start < end and exact equality
-of both bounds to the expectation. For timestamped membership use
-`start <= instant < end`. A rejected scope supports no scoped measurement.
+of both bounds to the expectation. A rejected scope supports no scoped measurement.
+
+Require an independently trusted UTC execution start for every scoped key.
+Include exactly those with `window_start <= execution_start < window_end`.
+Without trusted start evidence, flag unresolved membership and withhold the
+scoped claim. Never count the row by default or infer its start from its end.
+Retain an in-window execution with a missing or invalid end as untimed when
+deriving duration from timestamps. Its key still participates in roster proof.
 
 Count each execution once. Require complete, unique keys on both sides before
 comparing sets, including untimed executions. Reject duplicate observation keys
@@ -33,20 +43,33 @@ unsupported classification makes retry time **unknown**. Preserve independently
 valid observed time and actual coverage. A complete roster here covers known
 rows only and says nothing about whether traversal finished.
 
+Reject a malformed supplied duration as invalid input. Never round it, replace
+it with zero or treat it as missing. Failure of retry proof alone leaves valid
+observations intact.
+
 Sum present durations exactly. A measured zero counts as timed. An absent
 duration contributes neither time nor a timed row. Check nonnegative values
 and source resolution before conversion. Reject finer-than-declared values,
 lossy conversions and overflow in signed 64-bit scaling, subtraction or addition
 for either sum. Never round per job, truncate, wrap or saturate. Sum verified
 timed retries as a subset of observed time. Never add that subtotal again.
-Require positive evidence for zero. Missing retry proof cannot establish zero.
+
+With matching proof, the measured retry subtotal covers only timed retries.
+Exact retry time for the known roster requires every classified retry to be
+timed. If any retry is untimed, retain any measured subtotal but mark exact
+retry time unknown. An empty sum with an untimed retry cannot certify zero.
+A proven all-original roster establishes zero. A partial traversal cannot
+establish a full-window retry total.
 
 ## Fixed synthetic witnesses
 
 Use the [November observations](../services/wastereport/exactdurationrender/fixtures/november.json)
 for repository `r` and window `[2026-11-01T00:00:00Z, 2026-12-01T00:00:00Z)`.
 Pin the expected classifications independently as shown below. All rows are
-unpriced. The key columns are private fixture inputs only.
+unpriced. Keep these synthetic `r/old` keys separate from the `fixture/one`
+reader keys in #283. The projection lacks execution starts. For scoped tests,
+independently pin a start of `2026-11-02T00:00:00Z` per key in these examples
+unless the witness overrides it. The projection alone cannot prove membership.
 
 | Repository | Run | Attempt | Job | Observed seconds | Expected class |
 | --- | --- | --- | --- | ---: | --- |
@@ -65,6 +88,14 @@ Independently supply exactly `(r, fresh, first, unit) → original` as its entir
 expected roster. Expect 7 observed seconds, 1/1 timed and known 0 retry seconds.
 Removing that proof leaves 7 observed seconds and unknown retry time.
 
+**Untimed retry.** In a separate fixture retain the 7-second original and add
+`(r, fresh, second, unit)` with trusted in-window start and missing end. Pin
+both keys independently as original and retry respectively, matching the
+candidate. Expect 7 observed seconds, 1/2 timed, no measured retry and unknown
+exact retry time. Adding a separately verified 2-second timed retry gives
+9 observed seconds and a 2-second measured retry subtotal. Exact retry time
+remains unknown.
+
 | Named control | Change to exercise independently | Required result |
 | --- | --- | --- |
 | Missing retry evidence | Remove November retry evidence, retaining durations | 63 observed, retry unknown |
@@ -72,16 +103,20 @@ Removing that proof leaves 7 observed seconds and unknown retry time.
 | Roster integrity | Omit the untimed reversed key from proof, substitute another job at equal count, or duplicate a proof key | Each leaves 63 observed and retry unknown |
 | Duplicate observation | Repeat the same full candidate key | Reject double counting |
 | Wrong scope | Change repository, shift either endpoint, omit scope, or use equal or reversed bounds | Reject each |
-| Start witness | Separate timestamped row exactly at November start | Include |
-| End witness | Separate timestamped row exactly at December start | Exclude |
+| Start witness | Separate execution starting exactly at November start | Include |
+| End witness | Separate execution starting exactly at December start | Exclude |
+| Missing trusted start | Supply only an end and candidate duration | Flag unresolved membership, withhold scoped claim |
+| Invalid end | End before trusted in-window start | Retain key as untimed |
+| Invalid duration | Supply negative seconds with valid proof | Reject input, never report zero |
 | Unknown version | Supply an unsupported evidence version | Reject |
 | Precision mismatch | Claim 1.5 seconds at whole-second source resolution | Reject before conversion |
 | Checked arithmetic | Scale signed-64 maximum seconds to milliseconds, or sum maximum and one in the same unit | Reject each overflow |
 
 ## Review and holds
 
-Obtain Dot 3 feedback on the input boundary and Dot 5 feedback on the
-independent roster and arithmetic. Record unresolved differences before
+Dot 3 and Dot 5 reviewed the input boundary, roster and arithmetic.
+#1562 covers whole seconds only. Its Platform package success does not
+demonstrate individual named cases, finer units, pricing or traversal evidence. Record unresolved differences before
 accepting the interface. Under [D22](decisions.md#d22--start-392-independently-after-closing-408),
 review #1476 on its fresh exact head with named synthetic case results from
 the approved ordinary hosted Platform workflow and all normal checks and
