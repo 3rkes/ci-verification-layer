@@ -127,3 +127,61 @@ func TestScopedRosterDuplicateProof(t *testing.T) {
 		t.Errorf("empty: got %+v, %v, want complete empty summary, nil", got, err)
 	}
 }
+
+func TestCheckScopedIdentityComponents(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	scope := Scope{"fixture", "capture", start, start.Add(30 * 24 * time.Hour)}
+	build, test := job("build", 1), job("test", 1)
+	seconds := int64(17)
+	first := Delivery{build, &seconds}
+
+	for name, invalid := range map[string]Identity{
+		"missing revision": {"fixture", "", "run", "test", 1},
+		"blank revision":   {"fixture", " \t", "run", "test", 1},
+		"missing run":      {"fixture", "revision", "", "test", 1},
+		"blank run":        {"fixture", "revision", "\n ", "test", 1},
+		"missing job":      job("", 1),
+		"blank job":        job("\u2003", 1),
+		"zero attempt":     job("test", 0),
+		"negative attempt": job("test", -1),
+	} {
+		for _, tc := range []struct {
+			name   string
+			roster []Identity
+			rows   []Delivery
+		}{
+			{"roster", []Identity{build, invalid}, []Delivery{first, {test, &seconds}}},
+			{"delivery", []Identity{build, test}, []Delivery{first, {invalid, &seconds}}},
+			{"both", []Identity{build, invalid}, []Delivery{first, {invalid, &seconds}}},
+			{"untimed extra", []Identity{build}, []Delivery{first, {invalid, nil}}},
+		} {
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				got, err := CheckScoped(scope, scope, tc.roster, tc.rows)
+				if err != ErrScope || got != (Summary{}) {
+					t.Fatalf("got %+v, %v, want zero summary and ErrScope", got, err)
+				}
+			})
+		}
+	}
+
+	retry := job("build", 2)
+	for _, tc := range []struct {
+		name   string
+		roster []Identity
+		rows   []Delivery
+		want   Summary
+	}{
+		{"empty", nil, nil, Summary{Reason: Complete}},
+		{"retry and redelivery", []Identity{build, retry}, []Delivery{first, first, {retry, &seconds}},
+			Summary{Reason: Complete, Expected: 2, Observed: 2, Timed: 2, MeasuredSeconds: 34}},
+		{"opaque mismatch", []Identity{build}, []Delivery{{job("build ", 1), nil}},
+			Summary{Reason: RosterMismatch, Expected: 1, Observed: 1, Missing: 1, Extra: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := CheckScoped(scope, scope, tc.roster, tc.rows)
+			if err != nil || got != tc.want {
+				t.Fatalf("got %+v, %v, want %+v, nil", got, err, tc.want)
+			}
+		})
+	}
+}

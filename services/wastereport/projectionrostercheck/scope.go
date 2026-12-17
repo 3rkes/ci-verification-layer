@@ -24,15 +24,21 @@ func CheckScoped(request, capture Scope, roster []Identity, deliveries []Deliver
 		request.End.Sub(request.Start) < 30*24*time.Hour || request != capture {
 		return Summary{}, ErrScope
 	}
+	valid := func(id Identity) bool {
+		return id.Repo == request.Repo && id.Attempt > 0 &&
+			strings.TrimSpace(id.Revision) != "" &&
+			strings.TrimSpace(id.Run) != "" &&
+			strings.TrimSpace(id.Job) != ""
+	}
 	seen := make(map[Identity]bool, len(roster))
 	for _, id := range roster {
-		if id.Repo != request.Repo || seen[id] {
+		if !valid(id) || seen[id] {
 			return Summary{}, ErrScope
 		}
 		seen[id] = true
 	}
 	for _, row := range deliveries {
-		if row.Repo != request.Repo {
+		if !valid(row.Identity) {
 			return Summary{}, ErrScope
 		}
 	}
