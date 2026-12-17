@@ -28,7 +28,8 @@ function reconcile(previous: Job, incoming: Job): Job | null {
 
 function hasZonedDateTime(timestamp: string): boolean {
   // Date.parse otherwise assumes UTC midnight or the host's local timezone.
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)) return false;
+  // Date.parse truncates fractional seconds after three digits. Only zeros may follow.
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3}0*)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)) return false;
   // Round-trip the written date alone so a timezone offset cannot shift the day.
   const day = timestamp.slice(0, 10);
   const date = new Date(day + 'T00:00:00Z');
