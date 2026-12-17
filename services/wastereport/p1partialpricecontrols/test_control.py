@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 FIXTURE = Path(__file__).resolve().parent
-CASES = ["mixed", "no-rates", "untimed-only", "zero-only"]
+CASES = ["fractional-rates", "mixed", "no-rates", "untimed-only", "zero-only"]
 
 
 class PartialPriceControls(unittest.TestCase):
@@ -37,6 +37,9 @@ class PartialPriceControls(unittest.TestCase):
         expected = next(row for row in self.expected if row[0] == label)
         actual = next(row for row in self.actual if row[0] == label)
         self.assertEqual(actual, expected)
+
+    def test_fractional_rates(self):
+        self.check_case("fractional-rates")
 
     def test_mixed(self):
         self.check_case("mixed")
