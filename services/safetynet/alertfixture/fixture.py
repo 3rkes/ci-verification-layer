@@ -8,12 +8,17 @@ TEST = "synthetic/test_total"
 
 
 def payloads(attempts, overdue_nights):
-    seen = set()
+    by_occurrence = {}
     for run, attempt, tested, test, selected, outcome, culprit in attempts:
-        occurrence = (run, attempt, tested, test)
-        if selected or outcome != "failed" or occurrence in seen:
+        if selected or outcome != "failed":
             continue
-        seen.add(occurrence)
+        occurrence = (run, attempt, tested, test)
+        culprits = by_occurrence.setdefault(occurrence, set())
+        if culprit is not None:
+            culprits.add(culprit)
+
+    for (run, attempt, tested, test), culprits in by_occurrence.items():
+        culprit = next(iter(culprits)) if len(culprits) == 1 else None
         yield dict(kind="confirmed_miss", run=run, attempt=attempt,
                    tested_sha=tested, test=test, attribution=(
                        "pending" if culprit is None else "resolved"),
