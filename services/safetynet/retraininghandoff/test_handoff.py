@@ -32,6 +32,47 @@ class HandoffTest(unittest.TestCase):
         example = Path(__file__).resolve().parents[3] / "api/examples/miss-pending.json"
         self.miss = json.loads(example.read_text())
 
+    def test_recovery_preserves_acceptance_order_and_exact_scope(self):
+        sender = Handoff(self.path)
+        scope = self.miss["repo"], self.miss["decision_id"]
+        retry = dict(self.miss, test_attempt=2)
+        retry_key = sender.accept(retry)
+        sender.accept(dict(self.miss, repo="example/other"))
+        key = sender.accept(self.miss)
+        sender.accept(dict(self.miss, decision_id="decision-8"))
+        self.assertEqual(sender.accept(retry), retry_key)
+        self.assertTrue(sender.deliver(key, LocalConsumer(self.consumer_path).receive))
+
+        reopened = Handoff(self.path)
+        self.assertEqual(reopened.recovery(*scope),
+                         [(retry_key, retry, False), (key, self.miss, True)])
+        self.assertEqual(reopened.recovery("example/other", "decision-8"), [])
+
+    def test_recovery_tracks_only_successful_acknowledgments(self):
+        sender = Handoff(self.path)
+        scope = self.miss["repo"], self.miss["decision_id"]
+        retry = dict(self.miss, test_attempt=2)
+        key = sender.accept(self.miss)
+        retry_key = sender.accept(retry)
+
+        def unavailable(*_):
+            raise ConnectionError("offline")
+
+        self.assertFalse(sender.deliver(key, lambda *_: retry_key))
+        with self.assertRaises(ConnectionError):
+            sender.deliver(retry_key, unavailable)
+        reopened = Handoff(self.path)
+        self.assertEqual(reopened.recovery(*scope),
+                         [(key, self.miss, False), (retry_key, retry, False)])
+        self.assertEqual(reopened.pending(), [key, retry_key])
+        consumer = LocalConsumer(self.consumer_path)
+        self.assertTrue(reopened.deliver(retry_key, consumer.receive))
+        reopened = Handoff(self.path)
+        self.assertEqual(reopened.recovery(*scope),
+                         [(key, self.miss, False), (retry_key, retry, True)])
+        self.assertEqual(reopened.pending(), [key])
+        self.assertEqual(consumer.receipts(), {retry_key: retry})
+
     def test_observation_conflicts_before_and_after_ack_across_reopen(self):
         sender = Handoff(self.path)
         key = sender.accept(self.miss)
@@ -47,6 +88,12 @@ class HandoffTest(unittest.TestCase):
                     with self.assertRaisesRegex(ObservationConflict, field):
                         Handoff(self.path).accept(dict(self.miss, **{field: value}))
                     reopened = Handoff(self.path)
+                    scope = self.miss["repo"], self.miss["decision_id"]
+                    recovered = reopened.recovery(*scope)
+                    expected = [(key, self.miss, acknowledged), (retry_key, retry, False)]
+                    self.assertEqual(recovered, expected)
+                    recovered[0][1]["attribution"]["status"] = "changed"
+                    self.assertEqual(reopened.recovery(*scope), expected)
                     self.assertEqual(reopened.occurrence(key), self.miss)
                     self.assertEqual(reopened.occurrence(retry_key), retry)
                     self.assertEqual(reopened.pending(),
