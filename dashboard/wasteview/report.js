@@ -33,6 +33,7 @@ function modeled(amount, minutes, kind) {
   if (amount.includes(' min priced)')) {
     return `Modeled ${amount.replace(' min priced)', ` ${kind} minutes priced)`)}`;
   }
+  if (minutes === 'Unknown') return 'Unknown';
   const total = minutes.replace(/ min$/, '');
   return `Modeled ${amount} (${total}/${total} ${kind} minutes priced)`;
 }
