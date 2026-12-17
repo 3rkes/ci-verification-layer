@@ -12,9 +12,16 @@ function escapeHtml(value) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+function metricHtml(value) {
+  if (!Array.isArray(value)) return escapeHtml(value);
+  if (value.length === 0) return 'None recorded';
+  if (value.length === 1) return escapeHtml(value[0] || 'None recorded');
+  return `<ul>${value.map(name => `<li>${escapeHtml(name)}</li>`).join('')}</ul>`;
+}
+
 function group(title, metrics) {
   const rows = metrics.map(([label, value]) =>
-    `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`
+    `<dt>${label}</dt><dd>${metricHtml(value)}</dd>`
   ).join('\n');
   return `<h3>${title}</h3><dl>${rows}</dl>`;
 }
@@ -37,7 +44,7 @@ export function panel([name, { expected: values }]) {
     ['Unrelated-test minutes', values.unrelated_tests],
     ['Agent-written changes', values.agent_share],
     ['Flaky retry time', values.flaky_time],
-    ['Flaky tests', tests === null ? 'Unknown' : tests.join(', ') || 'None recorded']
+    ['Flaky tests', tests ?? 'Unknown']
   ]);
   const estimated = group('Estimated', [
     ['CI cost', modeled(values.estimated_cost, values.measured_ci, 'CI')],
@@ -61,7 +68,8 @@ article { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,
 section { padding: 1.3rem; background: white; border: 1px solid #bacbc7; border-radius: .5rem }
 h2 { margin: 0 } h3 { color: #315c52; margin-bottom: .4rem }
 dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .4rem 1rem }
-dd { margin: 0; font-variant-numeric: tabular-nums }
+dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+dd ul { margin: 0; padding-inline-start: 1.25rem }
 </style>
 <main><h1>CI waste report</h1><p>Synthetic evidence · November 1–30, 2026 UTC</p>
 <article>${Object.entries(cases).map(panel).join('\n')}</article></main></html>`);
