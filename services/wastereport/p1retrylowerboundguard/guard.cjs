@@ -1,6 +1,7 @@
 // Acceptance oracle for synthetic, fully measured rows. Units are milliseconds.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { isUtf8 } = require('node:buffer');
 
 function check(rows, report) {
   assert.ok(Array.isArray(rows) && rows.length > 0);
@@ -49,7 +50,12 @@ function rejectDuplicateKeys(input) {
 }
 
 if (require.main === module) {
-  const input = fs.readFileSync(0, 'utf8');
+  const bytes = fs.readFileSync(0);
+  if (!isUtf8(bytes)) {
+    console.error('retry input requires valid UTF-8');
+    process.exit(1);
+  }
+  const input = bytes.toString('utf8');
   rejectDuplicateKeys(input);
   const { rows, report } = JSON.parse(input, validateMilliseconds);
   check(rows, report);

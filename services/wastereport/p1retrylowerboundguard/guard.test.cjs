@@ -99,6 +99,29 @@ function runRaw(input) {
   return result;
 }
 
+test('retry input requires valid UTF8', () => {
+  for (const { attempt, ms } of mixed) {
+    const lower_ms = attempt === 'retry' ? ms : 0;
+    const report = { lower_ms, exact_ms: attempt === null ? null : lower_ms };
+    const rows = [{ attempt, ms, note: 'fixture:MARK' }];
+    const [prefix, suffix] = JSON.stringify({ rows, report }).split('MARK');
+    const run = value => runRaw(Buffer.concat([
+      Buffer.from(prefix), Buffer.from(value), Buffer.from(suffix)
+    ]));
+
+    const valid = run('café 東京 🌐 �');
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.equal(valid.stdout, '');
+    assert.equal(valid.stderr, '');
+    for (const bytes of [[0x80], [0xe2, 0x82], [0xf0, 0x9f, 0x8c]]) {
+      const result = run(bytes);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, 'retry input requires valid UTF-8\n');
+    }
+  }
+});
+
 test('stdin rejects unknown attribution underflow that would certify exact zero', () => {
   assert.equal(runGuard('1e-400').status, 1);
 });
