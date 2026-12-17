@@ -76,3 +76,31 @@ test('malformed evidence keeps only its occurrence pending in either order', () 
     ]), [miss(1, null), miss(2, second), miss(3, null)]);
   }
 });
+
+test('invalid attempt cannot resolve a pending nightly alert', () => {
+  // Construct floats in Python because JSON.stringify(1.0) produces "1".
+  const script = `
+import json
+from fixture import payloads, TESTED, TEST, CULPRIT
+
+def failure(attempt, culprit):
+    return ("night-1", attempt, TESTED, TEST, False, "failed", culprit)
+
+pending = failure(1, None)
+retry = failure(2, CULPRIT)
+valid = [pending, pending, retry, retry]
+invalid = [failure(value, "c" * 40)
+           for value in (True, 1.0, 2.0, False, 0, -1, "1", None, [])]
+for rows in (invalid + valid, valid + invalid):
+    print(json.dumps(list(payloads(iter(rows), ["2026-01-02"]))))
+`;
+  const output = execFileSync('python3', ['-B', '-c', script], {
+    cwd: __dirname, encoding: 'utf8',
+  });
+  const expected = [
+    ...Array(9).fill({ kind: 'rejected_row', reason: 'invalid_attempt' }),
+    miss(1, null), miss(2, first),
+    { kind: 'missing_night', night: '2026-01-02', evidence: 'overdue', misses: null },
+  ];
+  assert.deepEqual(output.trim().split('\n').map(line => JSON.parse(line)), [expected, expected]);
+});
