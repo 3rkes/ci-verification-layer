@@ -72,3 +72,58 @@ test('synthetic zero denominators fail for zero and positive numerators', () => 
     assert.throws(() => nanoseconds(minutes), /invalid denominator/, minutes);
   }
 });
+
+function measureRoster(roster, rows) {
+  const remaining = new Set(roster);
+  let timed = 0;
+  let observedNs = 0n;
+  let retryNs = 0n;
+  let classified = true;
+
+  for (const { key, minutes, kind } of rows) {
+    if (!remaining.delete(key)) throw new Error('unexpected or duplicate job');
+    if (minutes === null) continue;
+
+    const duration = nanoseconds(minutes);
+    timed++;
+    observedNs += duration;
+    if (kind === 'retry') retryNs += duration;
+    else if (kind !== 'original') classified = false;
+  }
+
+  const complete = remaining.size === 0;
+  return {
+    coverage: complete ? { timed, total: roster.length } : null,
+    observedNs,
+    retryNs: complete && classified ? retryNs : null,
+  };
+}
+
+test('November measured roster conserves exact retry minutes', () => {
+  const roster = ['a', 'b', 'c', 'd'];
+  const original = { key: 'a', minutes: '61/60', kind: 'original' };
+  const retry = { key: 'b', minutes: '1/30', kind: 'retry' };
+  const untimed = [{ key: 'c', minutes: null }, { key: 'd', minutes: null }];
+  const rows = [original, retry, ...untimed];
+  const expected = {
+    coverage: { timed: 2, total: 4 },
+    observedNs: 63_000_000_000n,
+    retryNs: 2_000_000_000n,
+  };
+
+  assert.deepEqual(measureRoster(roster, rows), expected);
+  assert.deepEqual(measureRoster(roster, [...rows].reverse()), expected);
+  assert.deepEqual(measureRoster(roster, rows.slice(0, -1)), {
+    coverage: null, observedNs: expected.observedNs, retryNs: null,
+  });
+  for (const key of ['c', 'outside']) {
+    const replacement = [original, retry, untimed[0], { key, minutes: null }];
+    assert.throws(() => measureRoster(roster, replacement), /unexpected or duplicate job/);
+  }
+
+  const unclassified = { key: 'b', minutes: '1/30' };
+  assert.deepEqual(measureRoster(roster, [original, unclassified, ...untimed]),
+    { ...expected, retryNs: null });
+  assert.deepEqual(measureRoster(roster, [original, { ...retry, kind: 'original' }, ...untimed]),
+    { ...expected, retryNs: 0n });
+});
