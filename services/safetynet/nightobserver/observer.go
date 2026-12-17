@@ -99,6 +99,8 @@ type Terminal struct {
 func (o *Observer) terminalMatches(records []Terminal, a adapter.Attempt, seen map[Miss]bool) bool {
 	var matched bool
 	for _, record := range records {
+		record.Target.Start = record.Target.Start.UTC()
+		record.Target.End = record.Target.End.UTC()
 		if record.Target != o.target || record.Decision != o.inventory.Decision || record.Attempt != a {
 			continue
 		}
