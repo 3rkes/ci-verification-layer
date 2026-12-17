@@ -10,8 +10,16 @@ import (
 	"unicode/utf8"
 )
 
+type readerError struct {
+	cause error
+}
+
+func (e *readerError) Error() string        { return "failed to read object" }
+func (e *readerError) Is(target error) bool { return errors.Is(e.cause, target) }
+
 // ReadObject returns the original bytes, including JSON whitespace, only after
 // observing EOF within maxBytes. The caller owns the limit and the schema.
+// Reader failures display a fixed message and remain matchable with errors.Is.
 func ReadObject(r io.Reader, maxBytes int64) ([]byte, error) {
 	if r == nil || maxBytes <= 0 {
 		return nil, errors.New("expected a reader and positive byte limit")
@@ -37,7 +45,7 @@ func ReadObject(r io.Reader, maxBytes int64) ([]byte, error) {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, &readerError{cause: err}
 		}
 		if n == 0 {
 			return nil, io.ErrNoProgress
