@@ -139,3 +139,46 @@ func TestAllDurationsUnknown(t *testing.T) {
 		})
 	}
 }
+
+func TestAmbiguousRetryAttemptInput(t *testing.T) {
+	const identity = `"repository":"private-repo","run":"private-run","job":"private-job","tested_revision":"private-rev",`
+	const original = `{` + identity + `"attempt":1,"seconds":61}`
+	const retry = `{` + identity + `"attempt":2,"seconds":2}`
+	const jobs = `{"jobs":[` + original + `,` + retry + `]`
+
+	for _, key := range []string{`"attempt"`, `"att\u0065mpt"`, `"AtTeMpT"`} {
+		for _, fields := range []string{
+			`"attempt":1,` + key + `:2`,
+			key + `:2,"attempt":1`,
+		} {
+			ambiguous := `{` + identity + fields + `,"seconds":2}`
+			for kind, doc := range map[string]string{
+				"job":        `{"jobs":[` + ambiguous + `]}`,
+				"allocation": jobs + `,"allocations":[` + ambiguous + `]}`,
+			} {
+				var output bytes.Buffer
+				err := report(strings.NewReader(doc), &output)
+				if err == nil || output.Len() != 0 || strings.Contains(err.Error(), "private-") {
+					t.Errorf("%s with %s: expected a redacted error and no output", kind, fields)
+				}
+			}
+		}
+	}
+
+	for assigned, doc := range map[int]string{
+		0: jobs + `}`,
+		2: jobs + `,"allocations":[` + retry + `]}`,
+	} {
+		var output bytes.Buffer
+		if err := report(strings.NewReader(doc), &output); err != nil {
+			t.Fatal(err)
+		}
+		assertSummary(t, output.Bytes(), map[string]any{
+			"measured_subset": map[string]int{
+				"observed_seconds": 63, "assigned_seconds": assigned,
+				"unassigned_seconds": 63 - assigned, "unassigned_retry_seconds": 2 - assigned,
+			},
+			"timed_jobs": 2, "untimed_jobs": 0,
+		})
+	}
+}
