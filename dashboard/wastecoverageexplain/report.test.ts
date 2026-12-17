@@ -71,6 +71,44 @@ Observed CI minutes (subtotal): 4.5
 Whole-window CI minutes (total): Unknown`);
 });
 
+test('Duplicate roster gaps and positive minutes each warn once for a complete empty claim', () => {
+  assert.equal(render({
+    ...fixtures['Empty roster with measured minutes'],
+    reasons: ['roster_gap', 'roster_gap']
+  }), `Coverage: Partial
+The list of CI runs is incomplete.
+The run list is empty, but the measured CI subtotal is positive.
+Observed runs: 0
+Observed CI minutes (subtotal): 4.5
+Whole-window CI minutes (total): Unknown`);
+});
+
+test('Duplicate roster gaps and missing minutes each warn once for a complete empty claim', () => {
+  assert.equal(render({
+    ...fixtures['Missing measurement'],
+    observedRuns: 0,
+    reasons: ['roster_gap', 'roster_gap']
+  }), `Coverage: Partial
+The list of CI runs is incomplete.
+Some run durations are missing.
+Observed runs: 0
+Observed CI minutes (subtotal): Missing
+Whole-window CI minutes (total): Unknown`);
+});
+
+test('Duplicate roster gaps and unavailable minutes each warn once for a complete empty claim', () => {
+  assert.equal(render({
+    ...fixtures['Unavailable measurement'],
+    observedRuns: 0,
+    reasons: ['roster_gap', 'roster_gap']
+  }), `Coverage: Partial
+The list of CI runs is incomplete.
+Some run durations are unavailable.
+Observed runs: 0
+Observed CI minutes (subtotal): Unavailable
+Whole-window CI minutes (total): Unknown`);
+});
+
 test('Rejects negative, fractional and unsafe run counts', () => {
   for (const observedRuns of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, NaN, Infinity, -Infinity]) {
     assert.throws(() => render({ ...fixtures['Partial, measured runs'], observedRuns }),
