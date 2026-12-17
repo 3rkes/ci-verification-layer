@@ -116,7 +116,13 @@ function integralMilliseconds(raw) {
 
 // JSON.parse validates the grammar but silently overwrites duplicate object fields.
 function readHistory(path) {
-  const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+  const bytes = readFileSync(path);
+  let source;
+  try {
+    source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new EvidenceError('invalid UTF-8');
+  }
   const history = JSON.parse(source);
   const objects = [];
   const number = /\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;

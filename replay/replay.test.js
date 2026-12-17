@@ -49,7 +49,7 @@ test('invalid histories emit only bounded diagnostic categories', t => {
 
   check(path + '.missing-sentinel', 'cannot read or parse history');
   reject('{"broken-sentinel":oops}', 'cannot read or parse history');
-  reject(Buffer.from([0xff]), 'cannot read or parse history');
+  reject(Buffer.from([0xff]), 'invalid UTF-8');
   reject('{"field-sentinel":1,"field-sentinel":2}', 'duplicate field');
 
   for (const [category, change] of [
