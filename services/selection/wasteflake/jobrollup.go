@@ -36,35 +36,82 @@ func (s JobSummary) valid() bool {
 // RollupJobs resolves all conflicts before adding so that a quarantined
 // measurement can never cause an order-dependent overflow.
 func RollupJobs(input []JobSummary) (JobRollup, error) {
-	type job struct {
-		status               SubtotalStatus
-		ms                   int64
-		incomplete, conflict bool
-	}
-	jobs := make(map[JobScope]job)
+	r, err := RollupJobsWithRoster(input, nil)
+	return r.Submitted, err
+}
+
+// RosterRollup keeps distinct submissions separate from observed evidence
+// for expected jobs. Missing and Unexpected are meaningful only with a
+// roster. Conflicting jobs are present but contribute no time.
+type RosterRollup struct {
+	Submitted, Matched     JobRollup
+	RosterAvailable        bool
+	Missing, Unexpected    int
+	ExpectedTotalSupported bool
+}
+
+type resolvedJob struct {
+	status               SubtotalStatus
+	ms                   int64
+	incomplete, conflict bool
+}
+
+// RollupJobsWithRoster compares one attempt with an independent inventory.
+// A nil roster is unavailable. An empty roster has no measured total.
+// Only an exact, nonempty roster with complete measurements supports a total.
+func RollupJobsWithRoster(input []JobSummary, expected []JobScope) (RosterRollup, error) {
 	var attempt JobScope
-	for i, s := range input {
-		run := s.Scope
-		run.JobID = ""
-		if i == 0 {
-			attempt = run
+	accept := func(scope JobScope) bool {
+		if !scope.complete() {
+			return false
 		}
-		if run != attempt || !s.Scope.complete() || !s.valid() {
-			return JobRollup{}, errors.New("invalid job summary or mismatched run attempt")
+		scope.JobID = ""
+		if attempt == (JobScope{}) {
+			attempt = scope
 		}
-		v := job{status: s.Status, incomplete: s.Incomplete}
+		return scope == attempt
+	}
+	roster := make(map[JobScope]bool, len(expected))
+	for _, scope := range expected {
+		if !accept(scope) || roster[scope] {
+			return RosterRollup{}, errors.New("invalid, duplicate or mismatched expected job")
+		}
+		roster[scope] = true
+	}
+	jobs := make(map[JobScope]resolvedJob)
+	for _, s := range input {
+		if !accept(s.Scope) || !s.valid() {
+			return RosterRollup{}, errors.New("invalid job summary or mismatched run attempt")
+		}
+		v := resolvedJob{status: s.Status, incomplete: s.Incomplete}
 		if s.KnownFlakyMS != nil {
 			v.ms = *s.KnownFlakyMS
 		}
 		if prev, ok := jobs[s.Scope]; ok && prev != v {
-			v = job{conflict: true}
+			v = resolvedJob{conflict: true}
 		}
 		jobs[s.Scope] = v
 	}
 
-	r := JobRollup{Jobs: len(jobs), Status: SubtotalUnavailable, SubmittedIncomplete: len(jobs) == 0}
+	r := RosterRollup{Submitted: sumJobs(jobs, nil), RosterAvailable: expected != nil}
+	r.Matched = JobRollup{Status: SubtotalUnavailable, SubmittedIncomplete: true}
+	if r.RosterAvailable {
+		r.Matched = sumJobs(jobs, roster)
+		r.Missing = len(roster) - r.Matched.Jobs
+		r.Unexpected = len(jobs) - r.Matched.Jobs
+		r.ExpectedTotalSupported = r.Missing == 0 && r.Unexpected == 0 && !r.Matched.SubmittedIncomplete
+	}
+	return r, nil
+}
+
+func sumJobs(jobs map[JobScope]resolvedJob, filter map[JobScope]bool) JobRollup {
+	r := JobRollup{Status: SubtotalUnavailable}
 	var sum int64
-	for _, j := range jobs {
+	for scope, j := range jobs {
+		if filter != nil && !filter[scope] {
+			continue
+		}
+		r.Jobs++
 		if j.incomplete || j.status != SubtotalMeasured {
 			r.SubmittedIncomplete = true
 		}
@@ -89,5 +136,8 @@ func RollupJobs(input []JobSummary) (JobRollup, error) {
 	if r.Status == SubtotalMeasured {
 		r.KnownFlakyMS = &sum
 	}
-	return r, nil
+	if r.Jobs == 0 {
+		r.SubmittedIncomplete = true
+	}
+	return r
 }

@@ -86,3 +86,104 @@ func TestRollupJobsRejectsInvalid(t *testing.T) {
 		})
 	}
 }
+
+func rosterJob(id string, ms int64) JobSummary {
+	return JobSummary{JobScope{"private-repo", "private-head", "private-run", "private-attempt", "private-" + id}, SubtotalMeasured, &ms, false}
+}
+
+func TestRollupJobsWithRosterEvidence(t *testing.T) {
+	a, b, c := rosterJob("a", 7), rosterJob("b", 0), rosterJob("c", 9)
+	expected := []JobScope{a.Scope, b.Scope}
+	partial, unavailable, overflow := b, b, b
+	partial.Incomplete = true
+	unavailable.Status, unavailable.KnownFlakyMS = SubtotalUnavailable, nil
+	overflow.Status, overflow.KnownFlakyMS = SubtotalOverflow, nil
+	ms := func(n int64) *int64 { return &n }
+	for _, tc := range []struct {
+		name                           string
+		input                          []JobSummary
+		roster                         []JobScope
+		submitted, matched             *int64
+		status                         SubtotalStatus
+		missing, unexpected, conflicts int
+		supported                      bool
+	}{
+		{"missing_and_unexpected", []JobSummary{a, a, c}, expected, ms(16), ms(7), SubtotalMeasured, 1, 1, 0, false},
+		{"measured_zero", []JobSummary{a, a, b}, expected, ms(7), ms(7), SubtotalMeasured, 0, 0, 0, true},
+		{"conflict_replay", []JobSummary{a, b, rosterJob("b", 9), b}, expected, ms(7), ms(7), SubtotalMeasured, 0, 0, 1, false},
+		{"unknown_roster", []JobSummary{a}, nil, ms(7), nil, SubtotalUnavailable, 0, 0, 0, false},
+		{"empty_roster", []JobSummary{a, a}, []JobScope{}, ms(7), nil, SubtotalUnavailable, 0, 1, 0, false},
+		{"nothing_expected", nil, []JobScope{}, nil, nil, SubtotalUnavailable, 0, 0, 0, false},
+		{"no_submissions", nil, expected, nil, nil, SubtotalUnavailable, 2, 0, 0, false},
+		{"partial", []JobSummary{a, partial}, expected, ms(7), ms(7), SubtotalMeasured, 0, 0, 0, false},
+		{"unavailable", []JobSummary{a, unavailable}, expected, ms(7), ms(7), SubtotalMeasured, 0, 0, 0, false},
+		{"input_overflow", []JobSummary{a, overflow}, expected, ms(7), ms(7), SubtotalMeasured, 0, 0, 0, false},
+		{"sum_overflow", []JobSummary{a, rosterJob("b", math.MaxInt64)}, expected, nil, nil, SubtotalOverflow, 0, 0, 0, false},
+		{"unexpected_overflow", []JobSummary{a, b, rosterJob("c", math.MaxInt64)}, expected, nil, ms(7), SubtotalMeasured, 0, 1, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var first RosterRollup
+			for order := range 4 {
+				input, roster := slices.Clone(tc.input), slices.Clone(tc.roster)
+				if order&1 != 0 {
+					slices.Reverse(input)
+				}
+				if order&2 != 0 {
+					slices.Reverse(roster)
+				}
+				before, scopes := slices.Clone(input), slices.Clone(roster)
+				for i, s := range before {
+					if s.KnownFlakyMS != nil {
+						before[i].KnownFlakyMS = ms(*s.KnownFlakyMS)
+					}
+				}
+				got, err := RollupJobsWithRoster(input, roster)
+				if err != nil || !reflect.DeepEqual(before, input) || !reflect.DeepEqual(scopes, roster) {
+					t.Fatal("unexpected error or mutation")
+				}
+				legacy, err := RollupJobs(input)
+				if err != nil || !reflect.DeepEqual(got.Submitted, legacy) || !reflect.DeepEqual(got.Submitted.KnownFlakyMS, tc.submitted) {
+					t.Fatal("submitted rollup changed")
+				}
+				if got.RosterAvailable != (roster != nil) || got.Missing != tc.missing || got.Unexpected != tc.unexpected ||
+					got.ExpectedTotalSupported != tc.supported || got.Matched.Status != tc.status ||
+					got.Matched.Jobs != len(roster)-tc.missing || got.Matched.Conflicts != tc.conflicts ||
+					!reflect.DeepEqual(got.Matched.KnownFlakyMS, tc.matched) {
+					t.Fatalf("unexpected evidence %+v", got)
+				}
+				if order == 0 {
+					first = got
+				} else if !reflect.DeepEqual(got, first) {
+					t.Fatal("order changed result")
+				}
+			}
+		})
+	}
+}
+
+func TestRollupJobsWithRosterAtomicErrors(t *testing.T) {
+	a, b := rosterJob("a", 7), rosterJob("b", 0)
+	other, blank, bad := b, b, b
+	other.Scope.RunAttemptID = "private-other"
+	blank.Scope.JobID = " "
+	bad.KnownFlakyMS = nil
+	for _, tc := range []struct {
+		name   string
+		input  []JobSummary
+		roster []JobScope
+	}{
+		{"duplicate", []JobSummary{a}, []JobScope{a.Scope, a.Scope}},
+		{"blank", []JobSummary{a}, []JobScope{a.Scope, blank.Scope}},
+		{"mixed_roster", nil, []JobScope{a.Scope, other.Scope}},
+		{"mixed_input", []JobSummary{a, other}, nil},
+		{"across_batches", []JobSummary{other}, []JobScope{a.Scope}},
+		{"invalid_unexpected", []JobSummary{a, bad}, []JobScope{a.Scope}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := RollupJobsWithRoster(tc.input, tc.roster)
+			if err == nil || strings.Contains(err.Error(), "private") || got != (RosterRollup{}) {
+				t.Fatal("expected atomic identifier-free rejection")
+			}
+		})
+	}
+}
