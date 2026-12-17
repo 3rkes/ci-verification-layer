@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "pr": "synthetic/471-a",
+      "run_id": "fixture-run",
+      "complete": true,
+      "suite": [
+        "parser"
+      ],
+      "results": [
+        {
+          "observation_id": "first",
+          "test_id": "parser",
+          "outcome": "failed",
+          "duration_ms": 20000,
+          "flaky": true
+        },
+        {
+          "observation_id": "retry",
+          "test_id": "parser",
+          "outcome": "passed",
+          "duration_ms": 10000,
+          "flaky": true
+        }
+      ],
+      "before": [
+        {
+          "test_id": "parser",
+          "action": "skip",
+          "reason": "Synthetic uncovered path"
+        }
+      ],
+      "after": [
+        {
+          "test_id": "parser",
+          "action": "run"
+        }
+      ]
+    }
+  ]
+}
