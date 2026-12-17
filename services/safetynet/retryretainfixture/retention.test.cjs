@@ -12,7 +12,7 @@ function reconcile(events, updates = []) {
   const misses = [];
   let incomplete = false;
   for (const event of events) {
-    if (event.attempt == null) {
+    if (!Number.isSafeInteger(event.attempt) || event.attempt <= 0) {
       history.push({ ...event, attempt: null });
       incomplete = true;
       continue;
@@ -113,3 +113,32 @@ for (const [field, value] of [
     }
   });
 }
+
+test('invalid attempts cannot receive a culprit', () => {
+  const later = { attempt: 3, outcome: 'errored', observedAt: '2026-01-02T00:04:00Z' };
+  const independent = { attempt: 3, culprit: 'later-change', attributedAt: '2026-01-03T09:00:00Z' };
+  const invalid = [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, true, false, '1', '3'];
+  const events = invalid.map(attempt => ({ ...failure, attempt }));
+  const annotations = invalid.map(attempt => ({ ...attribution, attempt, culprit: 'invalid-change' }));
+  for (const [index, event] of events.entries()) {
+    assert.deepEqual(reconcile([event], [annotations[index]]), {
+      history: [{ ...event, attempt: null }],
+      misses: [],
+      incomplete: true
+    });
+  }
+
+  const unknowns = events.map(event => ({ ...event, attempt: null }));
+  const updates = [attribution, ...annotations, independent];
+  const misses = [{ ...failure, ...attribution }, { ...later, ...independent }];
+  assert.deepEqual(reconcile([failure, ...events, retry, later], updates), {
+    history: [failure, ...unknowns, retry, later],
+    misses,
+    incomplete: true
+  });
+  assert.deepEqual(reconcile([later, retry, ...events, failure], updates.reverse()), {
+    history: [later, retry, ...unknowns, failure],
+    misses: [misses[1], misses[0]],
+    incomplete: true
+  });
+});
