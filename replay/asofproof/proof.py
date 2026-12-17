@@ -62,6 +62,9 @@ class OccurrenceLedger(NamedTuple):
 
 
 def misses(decision, report, ledger):
+    for attempt in (report.attempt, ledger.attempt):
+        if type(attempt) is not int or attempt < 1:
+            raise ValueError("attempt must be a positive integer")
     if decision.pr != report.pr or not decision.sealed_at < report.started <= report.reported:
         raise ValueError("report outside decision scope or chronology")
     if (ledger.pr, ledger.run, ledger.attempt) != (report.pr, report.run, report.attempt):

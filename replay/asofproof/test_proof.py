@@ -59,6 +59,27 @@ class AsOfProof(unittest.TestCase):
         self.assertEqual(misses(decision, FULL._replace(rows=passing), LEDGER), ())
         self.assertEqual(decision, seal(9, 10, TESTS, TRAINING))
 
+    def test_reject_invalid_attempts_even_without_misses(self):
+        decision = seal(9, 10, TESTS, TRAINING)
+        passing = tuple((occ, test, "pass") for occ, test, _ in FULL.rows)
+        for rows in (FULL.rows, passing):
+            for invalid, valid in ((True, 1), (False, 1), (2.0, 2), (0, 1), (-1, 1)):
+                for reported, sealed in ((invalid, valid), (valid, invalid), (invalid, invalid)):
+                    with self.subTest(rows=rows, reported=reported, sealed=sealed):
+                        with self.assertRaises(ValueError):
+                            misses(decision, FULL._replace(rows=rows, attempt=reported),
+                                   LEDGER._replace(attempt=sealed))
+
+    def test_valid_attempt_keeps_both_failures_before_passing_retry(self):
+        decision = seal(9, 10, TESTS, TRAINING)
+        ledger = LEDGER._replace(occurrences=LEDGER.occurrences | {("row-5", "writer")})
+        report = FULL._replace(rows=(FULL.rows[0], FULL.rows[1],
+                                     ("row-5", "writer", "fail"), FULL.rows[2]))
+        self.assertEqual(misses(decision, report, ledger), (
+            (9, "full-19", 2, "row-3", "writer"),
+            (9, "full-19", 2, "row-5", "writer"),
+        ))
+
     def test_missing_original_with_passing_retry_is_incomplete(self):
         decision = seal(9, 10, TESTS, TRAINING)
         truncated = FULL._replace(rows=(FULL.rows[0], FULL.rows[2]))
