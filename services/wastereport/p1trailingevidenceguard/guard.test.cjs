@@ -10,6 +10,13 @@ const malformed = Buffer.concat([
   Buffer.from('"}'),
 ]);
 
+function checkFraming(input, status) {
+  const result = spawnSync(process.execPath, [require.resolve('./guard.cjs')], { input });
+  assert.equal(result.status, status);
+  assert.deepEqual(result.stdout, status === 0 ? input : Buffer.alloc(0));
+  assert.deepEqual(result.stderr, Buffer.alloc(0));
+}
+
 for (const [name, input, status] of [
   ['synthetic object with JSON whitespace', Buffer.from(specimen), 0],
   ['synthetic trailing second value', Buffer.from(specimen + 'false'), 1],
@@ -23,9 +30,23 @@ for (const [name, input, status] of [
   ['rejects a top-level boolean', Buffer.from('true'), 1],
 ]) {
   test(name, () => {
-    const result = spawnSync(process.execPath, [require.resolve('./guard.cjs')], { input });
-    assert.equal(result.status, status);
-    assert.deepEqual(result.stdout, status === 0 ? input : Buffer.alloc(0));
-    assert.deepEqual(result.stderr, Buffer.alloc(0));
+    checkFraming(input, status);
   });
 }
+
+test('framing requires paired Unicode escapes', () => {
+  for (const source of [
+    String.raw`{"\uD800":0}`,
+    String.raw`{"\uDC00":0}`,
+    String.raw`{"text":"\udfff"}`,
+    String.raw`{"text":"\ud800","text":"later"}`,
+    String.raw`{"text":"\uDC00\uD800"}`,
+    String.raw`{"items":[[{"\uDBFF":1}]]}`,
+    String.raw`{"items":[["\uD800x\uDC00"]]}`,
+  ]) {
+    checkFraming(Buffer.from(source), 1);
+  }
+  checkFraming(Buffer.from(String.raw` {"\uD83C\udf0d":[["東京","\ud800\uDC00"]]} `), 0);
+  checkFraming(Buffer.from(String.raw`{"\\uD800":"\\uDC00"}`), 0);
+  checkFraming(multilingual, 0);
+});
