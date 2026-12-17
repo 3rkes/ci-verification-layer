@@ -5,8 +5,8 @@ import (
 	"os"
 )
 
-// Reopen verifies two distinct trusted local files against their original
-// receipts. It returns true only after both files close successfully.
+// Reopen verifies two distinct regular files at trusted local paths
+// against their original receipts. It returns true only after both files close successfully.
 func Reopen(current string, maxBytes int64, textPath, jsonPath string, textReceipt, jsonReceipt *Receipt) bool {
 	return reopen(current, maxBytes, textPath, jsonPath, textReceipt, jsonReceipt,
 		func(path string) (reportFile, error) { return os.Open(path) })
@@ -41,11 +41,11 @@ func reopen(current string, maxBytes int64, textPath, jsonPath string, textRecei
 
 	// Compare the handles we actually read, including hard-link aliases.
 	a, err := text.Stat()
-	if err != nil {
+	if err != nil || a == nil || !a.Mode().IsRegular() {
 		return false
 	}
 	b, err := json.Stat()
-	if err != nil || os.SameFile(a, b) {
+	if err != nil || b == nil || !b.Mode().IsRegular() || os.SameFile(a, b) {
 		return false
 	}
 	return Verify(current, maxBytes,
