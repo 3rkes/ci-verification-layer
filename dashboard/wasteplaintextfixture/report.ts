@@ -8,7 +8,11 @@ function render({ days }: Scenario): string {
   // Each of the three positions represents one UTC day. Null means unobserved.
   if (days.length !== 3) throw new Error('Expected three daily observations');
   const observed = days.filter((day): day is Day => day !== null);
-  for (const { changes, changesWithAgentSignal } of observed) {
+  for (const day of observed) {
+    const { changes, changesWithAgentSignal, ciMinutes, unrelatedMinutes, retryMinutes } = day;
+    if (![ciMinutes, unrelatedMinutes, retryMinutes].every(minutes => Number.isFinite(minutes) && minutes >= 0)) {
+      throw new Error('Invalid daily minutes');
+    }
     if (!Number.isSafeInteger(changes) || changes < 0 ||
         !Number.isSafeInteger(changesWithAgentSignal) || changesWithAgentSignal < 0 ||
         changesWithAgentSignal > changes) {
@@ -17,8 +21,11 @@ function render({ days }: Scenario): string {
   }
   const coverage = observed.length + '/3 days observed';
   const complete = observed.length === days.length;
-  const sum = (key: Exclude<keyof Day, 'flakyTests'>) =>
-    observed.reduce((total, day) => total + day[key], 0);
+  const sum = (key: Exclude<keyof Day, 'flakyTests'>) => {
+    const total = observed.reduce((total, day) => total + day[key], 0);
+    if (!Number.isFinite(total)) throw new Error('Nonfinite minute total');
+    return total;
+  };
   const ci = sum('ciMinutes');
   const unrelated = sum('unrelatedMinutes');
   const changes = sum('changes');

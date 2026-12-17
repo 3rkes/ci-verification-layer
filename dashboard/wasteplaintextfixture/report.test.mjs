@@ -79,9 +79,9 @@ function isolatedReport(t) {
     copyFileSync(new URL(file, import.meta.url), join(cwd, file));
   }
   const { complete } = JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8'));
-  return (name, counts) => {
+  return (name, counts, overrides = []) => {
     const days = counts.map(([changesWithAgentSignal, changes], index) => ({
-      ...complete.days[index], changesWithAgentSignal, changes
+      ...complete.days[index], changesWithAgentSignal, changes, ...overrides[index]
     }));
     if (name === 'partial') days[2] = null;
     writeFileSync(join(cwd, 'cases.json'), JSON.stringify({ [name]: { days } }));
@@ -121,3 +121,34 @@ for (const name of ['complete', 'partial']) {
     }
   });
 }
+
+test('invalid daily minutes cannot certify zero', t => {
+  const report = isolatedReport(t);
+  const counts = [[0, 0], [0, 0], [0, 0]];
+  const max = Number.MAX_VALUE;
+  for (const name of ['complete', 'partial']) {
+    for (const key of ['ciMinutes', 'unrelatedMinutes', 'retryMinutes']) {
+      for (const values of [[5, -5, 0], [5, -1, 0], [0, null, 0], [0, '0', 0], [max, max, 0]]) {
+        const result = report(name, counts, values.map(value => ({ [key]: value })));
+        const context = name + ' ' + key + ' ' + JSON.stringify(values);
+        assert.equal(result.stdout.length, 0, context);
+        assert.equal(result.status, 1, context);
+        assert.match(result.stderr.toString(), /Invalid daily minutes|Nonfinite minute total/, context);
+      }
+    }
+  }
+});
+
+test('fractional minutes are summed across observed days', t => {
+  const report = isolatedReport(t);
+  const day = { ciMinutes: 0.75, unrelatedMinutes: 0.25, retryMinutes: 0.125 };
+  for (const name of ['complete', 'partial']) {
+    const result = report(name, [[0, 0], [0, 0], [0, 0]], [day, day, day]);
+    assert.equal(result.status, 0, result.stderr.toString());
+    const text = result.stdout.toString();
+    const [ci, unrelated, retry] = name === 'complete' ? [2.25, 0.75, 0.375] : [1.5, 0.5, 0.25];
+    assert.ok(text.includes('Observed CI minutes: ' + ci + ' min'));
+    assert.ok(text.includes('Observed unrelated-test time: ' + unrelated + ' min'));
+    assert.ok(text.includes('Observed flaky retry time: ' + retry + ' min'));
+  }
+});
