@@ -26,6 +26,10 @@ function syntheticReport(people = roster, byId = intervals) {
     if (end < start) return { label, reason: 'end_before_start', seconds: null };
     const seconds = end - start;
     if (!Number.isFinite(seconds)) return { label, reason: 'elapsed_overflow', seconds: null };
+    if (Number.isInteger(start) && Number.isInteger(end) &&
+        ![start, end, seconds].every(Number.isSafeInteger)) {
+      return { label, reason: 'unsafe_whole_seconds', seconds: null };
+    }
     return { label, reason: 'measured', seconds };
   });
   return { rows, timed: rows.filter(row => row.seconds !== null).length, observed: rows.length };
@@ -191,4 +195,43 @@ test('missing interval records retain observed jobs', () => {
   const missingEnd = report.rows.find(row => row.label === 'F');
   [absentRecord.reason, missingEnd.reason] = [missingEnd.reason, absentRecord.reason];
   assert.throws(() => acceptMixed(report), assert.AssertionError);
+});
+
+function acceptWholeSeconds(report) {
+  assert.deepStrictEqual(report, {
+    rows: [
+      { label: 'A', reason: 'unsafe_whole_seconds', seconds: null },
+      { label: 'B', reason: 'unsafe_whole_seconds', seconds: null },
+      { label: 'C', reason: 'measured', seconds: 0 },
+      { label: 'D', reason: 'measured', seconds: 9007199254740991 }
+    ],
+    timed: 2, observed: 4
+  });
+  const serialized = JSON.stringify(report);
+  for (const { id } of fourRows) assert.ok(!serialized.includes(id));
+}
+
+test('unsafe whole seconds remain observed but untimed', () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const records = [
+    [fourRows[0].id, { start: -2, end: max }],
+    [fourRows[1].id, { start: max + 1, end: max + 2 }], // Both round to 2 ** 53.
+    [fourRows[2].id, { start: 35, end: 35 }],
+    [fourRows[3].id, { start: 0, end: max }]
+  ];
+  for (const order of [records, [...records].reverse()]) {
+    const report = syntheticReport(fourRows, new Map(order));
+    acceptWholeSeconds(report);
+
+    const invented = structuredClone(report);
+    Object.assign(invented.rows[1], { reason: 'measured', seconds: 0 });
+    invented.timed++;
+    assert.throws(() => acceptWholeSeconds(invented), assert.AssertionError);
+
+    const misplaced = structuredClone(report);
+    const [a, , c] = misplaced.rows;
+    [a.reason, c.reason] = [c.reason, a.reason];
+    [a.seconds, c.seconds] = [c.seconds, a.seconds];
+    assert.throws(() => acceptWholeSeconds(misplaced), assert.AssertionError);
+  }
 });
