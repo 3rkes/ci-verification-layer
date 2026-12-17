@@ -15,11 +15,13 @@ function complete(snapshot, completion) {
 
   const remaining = new Set(inventory.map(key => JSON.stringify(key)));
   for (const row of snapshot.rows) {
-    if (!Array.isArray(row) || row.length !== 3) {
+    if (!Array.isArray(row) || row.length !== 3 ||
+        !Object.hasOwn(row, 0) || !Object.hasOwn(row, 1) || !Object.hasOwn(row, 2)) {
       return false;
     }
-    const [id, attempt, outcome] = row;
-    if (!['pass', 'fail'].includes(outcome) ||
+    const { 0: id, 1: attempt, 2: outcome } = row;
+    if (typeof id !== 'string' || !Number.isSafeInteger(attempt) ||
+        !['pass', 'fail'].includes(outcome) ||
         !remaining.delete(JSON.stringify([id, attempt]))) {
       return false;
     }
@@ -73,4 +75,26 @@ test('reordered inventory verifies with original failure after passing retry', (
 
 test('passing retry alone cannot certify inventory', () => {
   assert.equal(complete({ scope, rows: [passes[0]] }, terminal), false);
+});
+
+test('only primitive inventory identities certify completion', () => {
+  const [id, attempt, outcome] = history[0];
+  for (const [name, row] of [
+    ['boxed ID', [Object(id), attempt, outcome]],
+    ['boxed ordinal', [id, Object(attempt), outcome]],
+    ['ID alias', [{ toJSON: () => id }, attempt, outcome]],
+    ['ordinal alias', [id, { toJSON: () => attempt }, outcome]],
+    ['BigInt ordinal', [id, BigInt(attempt), outcome]],
+  ]) {
+    assert.equal(complete({ scope, rows: [row, ...passes] }, terminal), false, name);
+  }
+});
+
+test('matching terminal proof cannot certify inherited tuple slots', () => {
+  for (const slot of [0, 1, 2]) {
+    const row = [...history[0]];
+    delete row[slot];
+    Object.setPrototypeOf(row, history[0]);
+    assert.equal(complete({ scope, rows: [row, ...passes] }, terminal), false, `slot ${slot}`);
+  }
 });
