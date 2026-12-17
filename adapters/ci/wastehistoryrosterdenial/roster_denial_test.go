@@ -31,23 +31,28 @@ func TestListJobAttemptsRosterPageTwo(t *testing.T) {
 	const jobPage = `{"Repo":"fixture/one","Run":%d,"Attempt":1,"Page":1,"Final":true,"Rows":[
   {"ID":"%d","Status":"completed","Start":"2026-04-02T01:00:00Z","End":"2026-04-02T01:02:00Z","Runner":"linux"}
  ]}`
+	const invalidParent = `{"ID":33,"Attempts":1,"Workflow":"","Created":"2026-04-02T00:59:00Z"},`
 	bodies := map[string]string{
 		first: `{"Repo":"fixture/one","Run":0,"Attempt":0,"Page":1,"Final":false,"Rows":[
   {"ID":11,"Attempts":1,"Workflow":"ci","Created":"2026-04-02T00:59:00Z"},
-  {"ID":22,"Attempts":1,"Workflow":"ci","Created":"2026-04-02T00:59:00Z"}
+  %s{"ID":22,"Attempts":1,"Workflow":"ci","Created":"2026-04-02T00:59:00Z"}
  ]}`,
 		second: `{"Repo":"fixture/one","Run":0,"Attempt":0,"Page":2,"Final":true,"Rows":[]}`,
 		jobs11: fmt.Sprintf(jobPage, 11, 101),
 		jobs22: fmt.Sprintf(jobPage, 22, 202),
 	}
 	for _, tc := range []struct {
-		name   string
-		status int
-		reason string
+		name        string
+		extraParent string
+		status      int
+		reason      string
 	}{
-		{"Forbidden403", http.StatusForbidden, "limited_or_denied"},
-		{"TooManyRequests429", http.StatusTooManyRequests, "limited_or_denied"},
-		{"TerminalVisitsBothParents", http.StatusOK, ""},
+		{"Forbidden403", "", http.StatusForbidden, "limited_or_denied"},
+		{"TooManyRequests429", "", http.StatusTooManyRequests, "limited_or_denied"},
+		{"TerminalVisitsBothParents", "", http.StatusOK, ""},
+		{"MalformedBeforeForbidden403", invalidParent, http.StatusForbidden, "malformed"},
+		{"MalformedBeforeTooManyRequests429", invalidParent, http.StatusTooManyRequests, "malformed"},
+		{"MalformedThenTerminalVisitsVerifiedSiblings", invalidParent, http.StatusOK, "malformed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var trace []string
@@ -59,6 +64,9 @@ func TestListJobAttemptsRosterPageTwo(t *testing.T) {
 					return nil, fmt.Errorf("unexpected request %q", key)
 				}
 				status := http.StatusOK
+				if key == first {
+					body = fmt.Sprintf(body, tc.extraParent)
+				}
 				if key == second {
 					status = tc.status
 				}
@@ -74,8 +82,8 @@ func TestListJobAttemptsRosterPageTwo(t *testing.T) {
 			if !slices.Equal(trace, wantTrace) || got.Calls != len(wantTrace) {
 				t.Errorf("Calls=%d trace=%q, want %d calls %q", got.Calls, trace, len(wantTrace), wantTrace)
 			}
-			if got.Complete != (tc.status == http.StatusOK) || got.Reason != tc.reason {
-				t.Errorf("Complete=%t Reason=%q, want Complete=%t Reason=%q", got.Complete, got.Reason, tc.status == http.StatusOK, tc.reason)
+			if got.Complete != (tc.reason == "") || got.Reason != tc.reason {
+				t.Errorf("Complete=%t Reason=%q, want Complete=%t Reason=%q", got.Complete, got.Reason, tc.reason == "", tc.reason)
 			}
 			var keys []reader.Key
 			for _, rec := range got.Records {
