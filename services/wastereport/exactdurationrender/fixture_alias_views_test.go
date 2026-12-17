@@ -42,17 +42,57 @@ const novemberJSON = `[
 	{"alias":"K86","duration_ns":null,"retry_class":"first"}
 ]`
 
+func decodeFixtureValue(s string, dst any) bool {
+	// Decode alone would accept a trailing value.
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	return json.Valid([]byte(s)) && dec.Decode(dst) == nil
+}
+
 // Compare decoded objects so missing keys, null, numbers and strings differ.
 func matchesFixtureJSON(got, reportJSON, membership string) bool {
 	var actual, want map[string]any
 	var rows []any
-	if json.Unmarshal([]byte(got), &actual) != nil ||
-		json.Unmarshal([]byte(reportJSON), &want) != nil ||
-		json.Unmarshal([]byte(membership), &rows) != nil {
+	if !decodeFixtureValue(got, &actual) ||
+		!decodeFixtureValue(reportJSON, &want) ||
+		!decodeFixtureValue(membership, &rows) || want == nil || rows == nil {
 		return false
 	}
 	want["fixture_only_membership"] = rows
 	return reflect.DeepEqual(actual, want)
+}
+
+func TestFixtureObservedSecondsPrecision(t *testing.T) {
+	rows := []fixtureRow{
+		{fixtureID{"r", "old", "first", "build"}, nanos(9007199254740992), "first"},
+	}
+	v, err := renderAliasFixture(rows, map[fixtureID]string{
+		{"r", "old", "first", "build"}: "Q73",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const reportJSON = `{
+		"cohort":"partial","observed_rows":1,"full_cohort_total":null,
+		"observed_seconds":9007199.254740992,"full_duration_seconds":null,"actual_billing":null,
+		"timed_among_observed_rows":"1/1","priced_among_observed_rows":"0/1"
+	}`
+	const membership = `[{"alias":"Q73","duration_ns":"9007199254740992","retry_class":"first"}]`
+	if !matchesFixtureJSON(v.JSON, reportJSON, membership) {
+		t.Fatalf("unexpected exact report: %s", v.JSON)
+	}
+	// These adjacent nanosecond values round to the same float64.
+	changed := strings.Replace(v.JSON, `"observed_seconds":9007199.254740992`,
+		`"observed_seconds":9007199.254740993`, 1)
+	if changed == v.JSON || !json.Valid([]byte(changed)) {
+		t.Fatal("expected a valid one-nanosecond mutation")
+	}
+	if matchesFixtureJSON(changed, reportJSON, membership) {
+		t.Error("accepted a one-nanosecond change to observed_seconds")
+	}
+	if matchesFixtureJSON(v.JSON+"{}", reportJSON, membership) {
+		t.Error("accepted a trailing JSON value")
+	}
 }
 
 func TestFixtureNovemberViews(t *testing.T) {
