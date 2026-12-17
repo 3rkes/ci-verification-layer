@@ -38,18 +38,41 @@ func (s JobScope) matches(k Key) bool {
 // AttributeJob validates both batches before attributing any observations.
 // Labels must already be resolved for this job, including any unused keys.
 func AttributeJob(expected JobScope, events JobEvents, labels JobClassifications) (Report, error) {
+	report, _, err := AttributeJobWithQuality(expected, events, labels)
+	return report, err
+}
+
+// JobQuality summarizes evidence for one validated job without exposing identifiers.
+type JobQuality struct {
+	Subtotal    SubtotalStatus
+	Join        LabelJoin
+	Conflicts   ConflictCounts
+	NeedsReview bool
+}
+
+// AttributeJobWithQuality validates both batches before producing a ledger and
+// diagnostics. An unused label requires review even when the ledger is complete.
+func AttributeJobWithQuality(expected JobScope, events JobEvents, labels JobClassifications) (Report, JobQuality, error) {
 	if !expected.complete() || events.Scope != expected || labels.Scope != expected {
-		return Report{}, errors.New("incomplete or mismatched job scope")
+		return Report{}, JobQuality{}, errors.New("incomplete or mismatched job scope")
 	}
 	for _, event := range events.Events {
 		if !expected.matches(event.Key) {
-			return Report{}, errors.New("event outside job scope")
+			return Report{}, JobQuality{}, errors.New("event outside job scope")
 		}
 	}
 	for k := range labels.Labels {
 		if !expected.matches(k) {
-			return Report{}, errors.New("classification outside job scope")
+			return Report{}, JobQuality{}, errors.New("classification outside job scope")
 		}
 	}
-	return Attribute(events.Events, labels.Labels), nil
+	report, status := AttributeWithSubtotalStatus(events.Events, labels.Labels)
+	join := ReconcileLabels(report, labels.Labels)
+	conflicts := CountConflicts(report.Entries)
+	return report, JobQuality{
+		Subtotal:    status,
+		Join:        join,
+		Conflicts:   conflicts,
+		NeedsReview: report.Incomplete || join.ObservationOnly > 0 || join.LabelOnly > 0 || conflicts.ConflictingKeys > 0,
+	}, nil
 }
