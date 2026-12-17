@@ -10,7 +10,14 @@ export function recordWindow(target, receipts, asOf) {
   if (fields.some(key => typeof target[key] !== 'string' || !target[key].trim())) {
     throw new TypeError('Missing configured target identity');
   }
-  for (const tick of receipts) {
+  const required = [...fields, 'kind', 'verified', 'attempt', 'started', 'received'];
+  for (const receipt of receipts) {
+    if (receipt == null) continue;
+    const tick = Object.create(null);
+    for (const key of required) {
+      const descriptor = Object.getOwnPropertyDescriptor(receipt, key);
+      if (descriptor && Object.hasOwn(descriptor, 'value')) tick[key] = descriptor.value;
+    }
     if (tick.kind !== 'schedule' || tick.verified !== true ||
         fields.some(key => tick[key] !== target[key]) ||
         typeof tick.attempt !== 'string' || !tick.attempt.trim() ||
