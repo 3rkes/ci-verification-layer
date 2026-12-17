@@ -18,13 +18,15 @@ function advisoryFixture() {
 
   function observe(update) {
     if (!update) return;
-    const { head, decision, complete, missedAttempts } = update;
+    if (!Object.hasOwn(update, 'head') || !Object.hasOwn(update, 'decision')) return;
+    if (!Object.hasOwn(update, 'missedAttempts')) return;
+    const { head, decision, missedAttempts } = update;
     const revision = decisions.get(decision);
     if (!revision || revision.head !== head) return;
     if (!Array.isArray(missedAttempts)) return;
 
     // Keep each known miss even when a sibling entry prevents completion.
-    let valid = complete === true;
+    let valid = Object.hasOwn(update, 'complete') && update.complete === true;
     for (let i = 0; i < missedAttempts.length; i++) {
       const occurrence = missedAttempts[i];
       if (!Object.hasOwn(missedAttempts, i) || typeof occurrence !== 'string' || !occurrence.trim()) {
@@ -143,4 +145,41 @@ test('mixed updates retain distinct misses on both sides of invalid entries exac
   f.observe(mixed);
   assert.equal(f.summary().observedMisses, 2);
   assert.equal(f.summary().complete, true);
+});
+
+test('inherited fields cannot close a revision', () => {
+  const retry = 'run-1/attempt-2/skipped-test/1';
+  for (const field of ['head', 'decision', 'complete', 'missedAttempts']) {
+    function inherited(binding, missedAttempts) {
+      const update = { ...binding, complete: true, missedAttempts };
+      const { [field]: value, ...own } = update;
+      return Object.assign(Object.create({ [field]: value }), own);
+    }
+
+    const f = startFirst();
+    const pending = f.summary();
+    f.observe(inherited(first, []));
+    assert.deepEqual(f.summary(), pending, field);
+
+    const count = field === 'complete' ? 1 : 0;
+    f.observe(inherited(first, [miss, miss]));
+    assert.deepEqual(f.summary(), { ...pending, observedMisses: count }, field);
+
+    f.observe({ ...first, complete: true, missedAttempts: [miss] });
+    const compared = { ...pending, complete: true, observedMisses: 1 };
+    assert.deepEqual(f.summary(), compared, field);
+    f.observe(inherited(first, [miss, retry]));
+    const retained = { ...compared, observedMisses: 1 + count };
+    assert.deepEqual(f.summary(), retained, field);
+
+    f.start(next.head, next.decision, ['one'], ['two']);
+    const fresh = f.summary();
+    f.observe(inherited(first, [retry]));
+    assert.deepEqual(f.summary(), fresh, field);
+    f.observe(inherited(next, []));
+    assert.deepEqual(f.summary(), fresh, field);
+    f.observe(inherited(next, [miss]));
+    assert.deepEqual(f.summary(), { ...fresh, observedMisses: count }, field);
+    assert.deepEqual(f.summary(first.decision), retained, field);
+  }
 });
