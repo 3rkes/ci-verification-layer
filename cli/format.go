@@ -185,7 +185,7 @@ func runnerArguments(runner string, selected map[string][]string, foldedPaths ma
 			if file == "." {
 				pkg = "."
 			}
-			d.Argv = append(d.Argv, []string{"test", "-run", strings.Join(patterns, "|"), pkg})
+			d.Argv = append(d.Argv, []string{"test", "-run", strings.Join(patterns, "|"), "-count=1", pkg})
 		case "jest":
 			d.Argv = append(d.Argv, []string{"--runTestsByPath", "--testNamePattern=" + pattern, "--", "./" + file})
 		case "vitest":
