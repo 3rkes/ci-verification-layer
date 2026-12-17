@@ -32,16 +32,41 @@ for (const [name, proof] of [
   });
 }
 
+test('whole-minute sum exceeds safe precision', () => {
+  for (const membership of ['complete', 'partial']) {
+    const complete = membership === 'complete';
+    for (const minutes of [2 ** 53, Number.MAX_SAFE_INTEGER]) {
+      for (const jobs of [[minutes, 1], [1, minutes]]) {
+        const output = renderStatus({ membership, jobs, durationsRun: true });
+        assert.ok(output.includes(complete
+          ? 'Jobs with measured duration: 2 of 2.'
+          : 'Jobs with measured duration observed so far: 2.'));
+        assert.doesNotMatch(output, /Measured job minutes|Full duration:/);
+        assert.match(output, /Full duration unknown\./);
+      }
+    }
+  }
+});
+
 const durationCases = [
-  ['complete history reports the largest finite total', 'complete', [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2], [
+  ['complete history reports the exact safe boundary', 'complete', [Number.MAX_SAFE_INTEGER - 1, 1], [
     'Jobs with measured duration: 2 of 2.',
-    `Measured job minutes: ${Number.MAX_VALUE}.`,
-    `Full duration: ${Number.MAX_VALUE} job minutes.`,
+    `Measured job minutes: ${Number.MAX_SAFE_INTEGER}.`,
+    `Full duration: ${Number.MAX_SAFE_INTEGER} job minutes.`,
   ]],
-  ['partial history reports the largest finite subtotal only', 'partial', [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2], [
+  ['partial history reports an ordinary fractional sum', 'partial', [0.25, 1.5], [
     'Jobs observed so far: 2.',
     'Jobs with measured duration observed so far: 2.',
-    `Measured job minutes observed so far: ${Number.MAX_VALUE}.`,
+    'Measured job minutes observed so far: 1.75.',
+    'Full duration unknown.',
+  ]],
+  ['complete history withholds the largest finite total', 'complete', [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2], [
+    'Jobs with measured duration: 2 of 2.',
+    'Full duration unknown.',
+  ]],
+  ['partial history withholds the largest finite subtotal', 'partial', [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2], [
+    'Jobs observed so far: 2.',
+    'Jobs with measured duration observed so far: 2.',
     'Full duration unknown.',
   ]],
   ['partial empty history leaves activity and full duration unknown', 'partial', [], [
