@@ -83,6 +83,20 @@ for (const cost of costs) {
   }
 }
 
+test('unknown minute basis cannot certify full pricing', () => {
+  const withheldCost = { input: costs[2].input, output: 'Unknown' };
+  const withheldSavings = { input: savings[2].input, output: 'Unknown' };
+
+  checkPricing('Unknown', '12 min', withheldCost, savings[2]);
+  checkPricing('60 min', 'Unknown', costs[2], withheldSavings);
+  checkPricing('Unknown', 'Unknown', withheldCost, withheldSavings);
+  checkPricing('Unknown', '12 min', withheldCost, savings[1]);
+  checkPricing('60 min', 'Unknown', costs[1], withheldSavings);
+  checkPricing('Unknown', '0 min', withheldCost, {
+    input: '$0.00', output: 'Modeled $0.00 (no unrelated-test minutes to price)'
+  });
+});
+
 test('zero unrelated-test minutes affect only savings with priced CI', () => {
   checkPricing('60 min', '0 min', costs[2], {
     input: '$0.00', output: 'Modeled $0.00 (no unrelated-test minutes to price)'
