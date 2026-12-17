@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"flag"
@@ -128,6 +129,9 @@ func chooseWithContext(ctx context.Context, args []string, in io.Reader) decisio
 		return full
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// Explicit negotiation keeps net/http from stripping all coding headers
+	// after decoding just the first gzip value. Check the entire list below.
+	req.Header.Set("Accept-Encoding", "gzip")
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// Validation and marshaling can consume the remaining budget before
 	// the context timer delivers cancellation.
@@ -143,7 +147,19 @@ func chooseWithContext(ctx context.Context, args []string, in io.Reader) decisio
 	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0 {
 		return full
 	}
-	body, ok := bounded(resp.Body)
+	var decoded io.Reader = resp.Body
+	if codes := resp.Header.Values("Content-Encoding"); len(codes) != 0 {
+		if len(codes) != 1 || !strings.EqualFold(codes[0], "gzip") {
+			return full
+		}
+		reader, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			return full
+		}
+		defer reader.Close()
+		decoded = reader
+	}
+	body, ok := bounded(decoded)
 	if !ok {
 		return full
 	}
