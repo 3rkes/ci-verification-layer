@@ -19,6 +19,20 @@ test('stale, absent or malformed proof leaves terminal unknown and retains obser
     ...Object.keys(id).map(key => ({ ...proof, [key]: key === 'attempt' ? 1 : 'stale' }))]) {
     expectWire(snapshot, evidence, 2, 'unknown');
   }
+  for (const key of Object.keys(proof)) {
+    for (const throws of [false, true]) {
+      let calls = 0;
+      const evidence = Object.defineProperty({ ...proof }, key, {
+        get() {
+          calls++;
+          if (throws) throw new Error('Unexpected proof read: ' + key);
+          return proof[key];
+        }
+      });
+      expectWire(snapshot, evidence, 2, 'unknown');
+      assert.equal(calls, 0, key);
+    }
+  }
   expectWire({ misses: [] }, { terminal: true }, 0, 'unknown');
 });
 test('empty observations give a zero lower bound while absent observations stay unknown', () => {

@@ -9,9 +9,13 @@ function serializePartial(snapshot, proof) {
       throw new TypeError('Invalid miss collection');
     }
   }
+  function proofMatches(key, expected) {
+    const descriptor = Object.getOwnPropertyDescriptor(proof ?? {}, key);
+    return descriptor !== undefined && Object.hasOwn(descriptor, 'value') &&
+      descriptor.value === expected;
+  }
   const bound = ['decision', 'head', 'run', 'attempt'].every(key =>
-    Object.hasOwn(snapshot ?? {}, key) && Object.hasOwn(proof ?? {}, key) &&
-    proof[key] === snapshot[key]
+    Object.hasOwn(snapshot ?? {}, key) && proofMatches(key, snapshot[key])
   );
   const validIdentity = bound && ['decision', 'head', 'run'].every(key =>
     typeof snapshot?.[key] === 'string' && snapshot[key].trim().length > 0
@@ -21,7 +25,7 @@ function serializePartial(snapshot, proof) {
     comparisonComplete: false,
     observedMissesLowerBound: misses?.length ?? null,
     totalMisses: null,
-    terminal: validIdentity && Object.hasOwn(proof, 'terminal') && proof.terminal === true
+    terminal: validIdentity && proofMatches('terminal', true)
       ? 'confirmed' : 'unknown'
   });
 }
