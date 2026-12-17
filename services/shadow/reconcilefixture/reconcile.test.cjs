@@ -17,16 +17,36 @@ function hasCompleteInventory({ complete, prs }) {
   return true;
 }
 
+function validOccurrence(row) {
+  if (!Array.isArray(row) || row.length !== 8) return false;
+  for (let i = 0; i < 7; i++) {
+    if (!Object.hasOwn(row, i) || typeof row[i] !== 'string' || !row[i].trim()) return false;
+  }
+  return Object.hasOwn(row, 7) && Number.isSafeInteger(row[7]) && row[7] > 0;
+}
+
 // Both lanes summarize the same synthetic repository and reporting window.
 // Count the union of evaluated PRs only when both inventories are complete.
 function reconcile(left, right) {
   const misses = new Map();
-  for (const occurrence of [...left.misses, ...right.misses]) {
-    misses.set(JSON.stringify(occurrence), occurrence);
+  let incomplete = false;
+  for (const lane of [left, right]) {
+    if (!Array.isArray(lane.misses)) {
+      incomplete = true;
+      continue;
+    }
+    for (const occurrence of lane.misses) {
+      if (!validOccurrence(occurrence)) {
+        incomplete = true;
+        continue;
+      }
+      misses.set(JSON.stringify(occurrence), occurrence);
+    }
   }
   return {
     occurrences: [...misses.values()],
-    count: misses.size,
+    // Keep confirmed misses, but require complete evidence to report zero.
+    count: incomplete && !misses.size ? null : misses.size,
     denominator: hasCompleteInventory(left) && hasCompleteInventory(right)
       ? new Set([...left.prs, ...right.prs]).size
       : null,
@@ -94,5 +114,39 @@ test('an observed empty lane leaves the other complete PR count intact', () => {
   const empty = { misses: [], prs: [], complete: true };
   for (const result of [reconcile(empty, shadow), reconcile(shadow, empty)]) {
     assert.deepEqual(result, { occurrences: [shared, retry], count: 2, denominator: 2 });
+  }
+});
+
+test('invalid occurrences preserve independent misses in either lane', () => {
+  const sparse = [...shared];
+  delete sparse[3];
+  const invalid = [null, sparse, shared.slice(0, 7), [...shared, 'extra']];
+  for (const ordinal of [0, -1, 1.5, '1', true, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    invalid.push([...shared.slice(0, 7), ordinal]);
+  }
+  for (let i = 0; i < 7; i++) {
+    for (const value of ['', '  ', null, 1, new String('boxed')]) {
+      const row = [...shared];
+      row[i] = value;
+      invalid.push(row);
+    }
+  }
+
+  const left = { ...shadow, misses: [shared, ...invalid, retry] };
+  const right = { ...safetyNet, misses: [[...shared], ...invalid, otherDecision] };
+  assert.deepEqual(reconcile(left, safetyNet), expected);
+  assert.deepEqual(reconcile(shadow, right), expected);
+  assert.deepEqual(reconcile(left, { ...right, complete: false }), { ...expected, denominator: null });
+});
+
+test('missing or malformed miss evidence cannot establish zero', () => {
+  const inventory = { prs: [2, 3], complete: true };
+  const empty = { ...shadow, misses: [] };
+  const malformed = [null, 'bad', {}, [null]].map(misses => ({ ...inventory, misses }));
+  for (const lane of [inventory, ...malformed]) {
+    for (const result of [reconcile(lane, shadow), reconcile(shadow, lane)]) {
+      assert.deepEqual(result, { occurrences: [shared, retry], count: 2, denominator: 3 });
+    }
+    assert.deepEqual(reconcile(empty, lane), { occurrences: [], count: null, denominator: 3 });
   }
 });
