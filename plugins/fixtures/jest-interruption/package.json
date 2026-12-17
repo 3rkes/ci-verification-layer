@@ -1,0 +1,7 @@
+{
+  "name": "jest-interruption",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
