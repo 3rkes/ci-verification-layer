@@ -50,6 +50,28 @@ function verifyReview(t, review, finding) {
 const [first, second] = expected.jobs.map(({run, attempt}) => ({run, attempt}));
 const review = {id:'synthetic-review-4', finding:'equivalent', runs:[first, second]};
 
+test('repeated review fields preserve the investigation without a finding', t => {
+  const source = JSON.stringify(review);
+  for (const [key, escaped, valid, other] of [
+    ['finding', 'find\\u0069ng', '"equivalent"', '"different"'],
+    ['attempt', 'att\\u0065mpt', '1', '2']
+  ]) {
+    for (const alias of [key, escaped]) {
+      for (const [a, b] of [[valid, other], [other, valid]]) {
+        const raw = source.replace(`"${key}":${valid}`, `"${key}":${a},"${alias}":${b}`);
+        verifyReview(t, Buffer.from(raw));
+      }
+    }
+  }
+});
+
+test('quoted punctuation and separate run fields preserve either exact pair', t => {
+  const id = 'review-}",{"finding": "yes"\\';
+  for (const runs of [[first, second], [second, first]]) {
+    verifyReview(t, {...review, id, runs}, 'Duplicate run work established by ' + id + '.');
+  }
+});
+
 test('incomplete optional review preserves both observed jobs in text and JSON', t => {
   verifyReview(t, Buffer.alloc(0));
   verifyReview(t, Buffer.from(JSON.stringify(review).slice(0, -1)));
