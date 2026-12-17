@@ -69,6 +69,18 @@ Keep the capture local and never commit it. Retain only normalized run, attempt 
 
 Independently recount the run, attempt and job roster for each repository within the fixed window. Mark any mismatch unknown. The only run information permitted in the issue or PR is P1 Done-when pass/fail and timing. Keep all underlying data and results private. Existing replay approvals keep their current scope, and the merge hold remains in effect.
 
+## D14a — One own-repository P1 waste-report path check
+
+**Owner-delegated decision, 2026-12-18 at 06:55 Ulaanbaatar time.** Allow one short-window check of the joined P1 waste-report path using only public Actions history from `3rkes/ci-verification-layer`. This brings forward evidence that the components work together while keeping the source and visibility narrowly bounded. Use anonymous, read-only public GitHub REST requests under all D14 field, custody and access limits.
+
+Before any run, Dot 5 must pin the exact component heads for the ready #391/#392 assembly. Both native text and JSON must expose verified scope and the observed retry-time subtotal with its knownness. Fix exact half-open UTC bounds, confirm private local custody and the already-approved private local environment, and complete independent roster and anonymous quota preflight. Wait for an explicit Lead handoff. If any prerequisite is missing, stop.
+
+Dot 3 operates only in that confirmed environment and uses one monotonic clock for the joined path. Dot 4 independently recounts the in-window runs, attempts and jobs, checks the timing boundary and verifies each original, untouched native output independently against the evidence for repository and window, retry knownness and coverage. Treat mismatches as unknown.
+
+Keep only D14-permitted normalized evidence locally. Never retain raw history, logs, names, actors, logins or messages. Never commit or upload a capture. Keep timing, results, counters and figures private. Public documentation covers scope and readiness only.
+
+This check neither consumes nor satisfies D14’s separate 30-day acceptance run and is separate from D15 offline replay. All #391/#392 gates, #44, #1819, D23 and prior holds remain in force. No alternate implementation, new permissions, workflow, reporting, release or customer-facing changes are authorized. Recording this decision involves no collection.
+
 ## D15 — Offline replay of existing CI in this repository
 
 **Owner-delegated decision, 2026-12-15.** GO for private, read-only offline replay of already-existing CI evidence from `3rkes/ci-verification-layer` only, under [#236](https://github.com/3rkes/ci-verification-layer/issues/236). NO-GO for live shadow. Keep every normal full suite unchanged. Do not dispatch or change CI, expand permissions, collect third-party or customer data, execute others' code, publish evidence or make external claims.
