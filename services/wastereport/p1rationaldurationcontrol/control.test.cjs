@@ -3,6 +3,7 @@ const { test } = require('node:test');
 
 // Synthetic acceptance control for selfserveaccount's RatString minute output.
 function nanoseconds(minutes) {
+  if (typeof minutes !== 'string') throw new Error('invalid minute rational');
   const parts = /^([0-9]+)(?:\/([0-9]+))?$/.exec(minutes);
   if (!parts || parts[0] !== minutes) throw new Error('invalid minute rational');
   const denominator = BigInt(parts[2] ?? '1');
@@ -105,6 +106,25 @@ function measureRoster(roster, rows) {
     retryNs: complete && classified ? retryNs : null,
   };
 }
+
+test('non-string minute evidence cannot certify measured time', () => {
+  const trap = { toString() { assert.fail('minute evidence was coerced'); } };
+  for (const minutes of [0, 1, ['0'], [trap], {}, trap]) {
+    const row = { key: 'a', minutes, kind: 'original' };
+    assert.throws(() => measureRoster(['a'], [row]), /invalid minute rational/);
+  }
+
+  const rows = [
+    { key: 'a', minutes: null },
+    { key: 'b', minutes: '0', kind: 'original' },
+    { key: 'c', minutes: '1/30', kind: 'retry' },
+  ];
+  assert.deepEqual(measureRoster(['a', 'b', 'c'], rows), {
+    coverage: { timed: 2, total: 3 },
+    observedNs: 2_000_000_000n,
+    retryNs: 2_000_000_000n,
+  });
+});
 
 test('expected roster must be unique before minute reconciliation', () => {
   const rows = [
