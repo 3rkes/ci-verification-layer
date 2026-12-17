@@ -88,6 +88,8 @@ func account(r *report, rows []job) error {
 	seen := make(map[[4]string]job)
 	var seconds int64
 	for _, row := range rows {
+		// Compare instants without changing the caller’s rows or rounding fractions.
+		row.Start, row.End = row.Start.UTC(), row.End.UTC()
 		id := [4]string{row.Repo, row.Run, row.Attempt, row.Job}
 		if prior, exists := seen[id]; exists {
 			if prior != row { return fmt.Errorf("conflicting fixture redelivery") }
