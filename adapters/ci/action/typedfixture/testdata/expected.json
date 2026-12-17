@@ -1,0 +1,19 @@
+{
+  "repo": "example/action-fixture",
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "checkout": {
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "tree": "cccccccccccccccccccccccccccccccccccccccc"
+  },
+  "run": "local-42",
+  "attempt": "2",
+  "runner": "pytest",
+  "selector_kind": "pytest_nodeid",
+  "inventory_id": "fixture-1",
+  "roster": ["fixture/selected", "fixture/omitted"],
+  "change": {"status": "modified", "path": "changed.py"},
+  "full": {
+    "command": ["pytest", "--junitxml=results/full.xml"],
+    "result": "results/full.xml"
+  }
+}

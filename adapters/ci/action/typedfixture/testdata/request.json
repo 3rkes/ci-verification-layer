@@ -1,0 +1,11 @@
+{
+  "version": "selection.v1",
+  "repo": "example/action-fixture",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "runner": "pytest",
+  "inventory_id": "fixture-1",
+  "kind": "request",
+  "inventory": ["fixture/selected", "fixture/omitted"],
+  "changed_files": [{"status": "modified", "path": "changed.py"}]
+}
