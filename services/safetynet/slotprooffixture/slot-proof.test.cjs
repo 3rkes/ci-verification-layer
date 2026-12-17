@@ -37,11 +37,18 @@ function validUtcStart(value) {
   return Number.isFinite(time) && new Date(time).toISOString() === value.replace('Z', '.000Z');
 }
 
+function hasRunId(record, key) {
+  return record != null && Object.hasOwn(record, key) &&
+    typeof record[key] === 'string' && record[key].trim() !== '';
+}
+
 function slotStates(runs, proofs, allowLate) {
   const states = { [yesterday]: 'outstanding', [today]: 'outstanding' };
   for (const run of runs) {
-    if (!completeRun(run) || !validUtcStart(run.startedAt)) continue;
-    const slots = new Set(proofs.filter(proof => proof.run === run.id).map(proof => proof.slot));
+    if (!hasRunId(run, 'id') || !completeRun(run) || !validUtcStart(run.startedAt)) continue;
+    const slots = new Set(proofs
+      .filter(proof => hasRunId(proof, 'run') && proof.run === run.id)
+      .map(proof => proof.slot));
     if (slots.size !== 1) continue;
     const [slot] = slots;
     if (!Object.hasOwn(states, slot)) continue;
@@ -134,3 +141,23 @@ for (const allowLate of [false, true]) {
     });
   }
 }
+
+test('anonymous proof cannot credit a delayed run or suppress a bound sibling', () => {
+  const anonymous = { ...previousRun };
+  delete anonymous.id;
+  const invalidPairs = [
+    [anonymous, { slot: yesterday }],
+    ...[null, '', '  ', 17].map(id => [{ ...previousRun, id }, { run: id, slot: yesterday }]),
+    [Object.assign(Object.create({ id: previousRun.id }), anonymous), previousProof],
+    [previousRun, Object.assign(Object.create({ run: previousRun.id }), { slot: yesterday })],
+    [previousRun, { ...previousProof, run: ' ' + previousRun.id }],
+  ];
+  const todayOnly = { ...neither, [today]: 'complete' };
+  for (const [run, proof] of invalidPairs) {
+    for (const runs of [[run, currentRun], [currentRun, run]]) {
+      for (const proofs of [[proof, currentProof], [null, proof, currentProof], [currentProof, proof, null]]) {
+        assert.deepEqual(slotStates(runs, proofs, true), todayOnly);
+      }
+    }
+  }
+});
