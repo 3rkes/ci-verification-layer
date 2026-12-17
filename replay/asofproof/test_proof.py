@@ -83,6 +83,29 @@ class AsOfProof(unittest.TestCase):
         self.assertEqual(misses(decision, FULL._replace(rows=passing), LEDGER), ())
         self.assertEqual(decision, seal(9, 10, TESTS, TRAINING))
 
+    def test_occurrence_ids_are_opaque_nonblank_strings(self):
+        decision = seal(9, 10, TESTS, TRAINING)
+        ledger = LEDGER._replace(occurrences=frozenset({
+            ("01", "writer"), ("1", "writer"), ("row-8", "parser"),
+        }))
+        rows = (("01", "writer", "fail"), ("1", "writer", "pass"), FULL.rows[0])
+        for order in permutations(rows):
+            self.assertEqual(misses(decision, FULL._replace(rows=order), ledger),
+                             ((9, "full-19", 2, "01", "writer"),))
+
+        invalid = [(1, True), (True, 1)]
+        for bad in ("", " \t", 1, True, 1.0, [], {}):
+            invalid.extend(((bad, "01"), ("01", bad), (bad, bad)))
+        for scheduled, observed in invalid:
+            with self.subTest(scheduled=scheduled, observed=observed):
+                entries = ((scheduled, "writer"), ("1", "writer"), ("row-8", "parser"))
+                # Keep unhashable IDs in a tuple so validation reaches misses.
+                if not isinstance(scheduled, (list, dict)):
+                    entries = frozenset(entries)
+                report = FULL._replace(rows=((observed, "writer", "fail"), *rows[1:]))
+                with self.assertRaisesRegex(ValueError, "occurrence ID"):
+                    misses(decision, report, LEDGER._replace(occurrences=entries))
+
     def test_reject_invalid_run_ids_even_without_misses(self):
         class RunId(str):
             pass

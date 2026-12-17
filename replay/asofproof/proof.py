@@ -84,6 +84,11 @@ class OccurrenceLedger(NamedTuple):
     occurrences: frozenset[tuple[str, str]]
 
 
+def _require_occurrence_id(occ):
+    if type(occ) is not str or not occ.strip():
+        raise ValueError("occurrence ID must be a nonblank string")
+
+
 def misses(decision, report, ledger):
     canonical = seal(decision.pr, decision.sealed_at, decision.inventory, decision.training)
     if decision.choices != canonical.choices:
@@ -104,6 +109,10 @@ def misses(decision, report, ledger):
         raise ValueError("report outside ledger scope")
     if ledger.sealed_at >= report.started:
         raise ValueError("ledger must precede the run")
+    for occ, _ in ledger.occurrences:
+        _require_occurrence_id(occ)
+    for occ, _, _ in report.rows:
+        _require_occurrence_id(occ)
     observed = frozenset((occ, test) for occ, test, _ in report.rows)
     if observed != ledger.occurrences:
         raise ValueError("incomplete or foreign occurrence ledger")
