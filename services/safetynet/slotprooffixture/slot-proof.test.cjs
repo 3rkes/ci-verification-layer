@@ -25,10 +25,17 @@ function completeRun(run) {
   return remaining.size === 0;
 }
 
+function validUtcStart(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return false;
+  // Round-trip to reject dates and hours that Date silently rolls forward.
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value.replace('Z', '.000Z');
+}
+
 function slotStates(runs, proofs, allowLate) {
   const states = { [yesterday]: 'outstanding', [today]: 'outstanding' };
   for (const run of runs) {
-    if (!completeRun(run)) continue;
+    if (!completeRun(run) || !validUtcStart(run.startedAt)) continue;
     const slots = new Set(proofs.filter(proof => proof.run === run.id).map(proof => proof.slot));
     if (slots.size !== 1) continue;
     const [slot] = slots;
@@ -62,4 +69,29 @@ const cases = [
 ];
 for (const [name, runs, proofs, allowLate, expected] of cases) {
   test(name, () => assert.deepEqual(slotStates(runs, proofs, allowLate), expected));
+}
+
+const invalidStarts = [
+  ['impossible day', '2027-02-29T00:00:00Z'],
+  ['hour 24', today + 'T24:00:00Z'],
+  ['missing start', undefined],
+  ['date only', today],
+  ['trailing data', today + 'T00:03:00Zextra'],
+  ['offset instead of UTC suffix', today + 'T00:03:00+01:00'],
+];
+
+for (const allowLate of [false, true]) {
+  for (const [name, startedAt] of invalidStarts) {
+    test(`${name} leaves the proven slot outstanding (allowLate=${allowLate})`, () => {
+      assert.deepEqual(slotStates([{ ...currentRun, startedAt }], [currentProof], allowLate), neither);
+    });
+
+    test(`${name} preserves the valid sibling in either order (allowLate=${allowLate})`, () => {
+      const invalid = { ...previousRun, startedAt };
+      const todayOnly = { ...neither, [today]: 'complete' };
+      for (const runs of [[invalid, currentRun], [currentRun, invalid]]) {
+        assert.deepEqual(slotStates(runs, [previousProof, currentProof], allowLate), todayOnly);
+      }
+    });
+  }
 }
