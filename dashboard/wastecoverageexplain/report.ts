@@ -31,21 +31,31 @@ function minutesText(minutes: Minutes): string {
 }
 
 export function render(summary: Summary): string {
+  const { coverage, reasons: supplied } = summary;
+  if ((coverage !== 'partial' && coverage !== 'complete') || !Array.isArray(supplied)) {
+    throw new TypeError('Unsupported coverage evidence');
+  }
+  const reasons = new Set<keyof typeof explanations>(supplied);
+  for (const reason of reasons) {
+    if (typeof reason !== 'string' || !Object.hasOwn(explanations, reason)) {
+      throw new TypeError('Unsupported coverage evidence');
+    }
+  }
+
   if (!Number.isSafeInteger(summary.observedRuns) || summary.observedRuns < 0) {
     throw new RangeError('observedRuns must be a nonnegative safe integer');
   }
   const minutes = summary.observedMinutes;
   const observed = minutesText(minutes);
 
-  const reasons = new Set(summary.reasons);
   if (minutes.state === 'missing') reasons.add('missing_duration');
   if (minutes.state === 'unavailable') reasons.add('unavailable_duration');
   if (summary.observedRuns === 0 && minutes.state === 'known' && minutes.value > 0) {
     reasons.add('conflicting_evidence');
   }
-  const complete = summary.coverage === 'complete' && reasons.size === 0;
+  const complete = coverage === 'complete' && reasons.size === 0;
   const messages: string[] = Array.from(reasons, reason => explanations[reason]);
-  if (summary.coverage === 'partial' && reasons.size === 0) {
+  if (coverage === 'partial' && reasons.size === 0) {
     messages.push('No reason was supplied for partial coverage.');
   }
   const verifiedEmpty = complete && summary.observedRuns === 0 &&
