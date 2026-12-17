@@ -7,6 +7,25 @@ test('eligible synthetic PR retains original failure and passing retry', () => {
   const report = summarize([source]);
   assert.equal(report.eligiblePRs, 1);
   assert.deepEqual(report.rows, [{ ...source, failed: [] }]);
+
+  let conversions = 0;
+  const throwing = { toString() {
+    conversions++;
+    throw new Error('unexpected tree conversion');
+  } };
+  for (const tree of [[source.testedTree], new String(source.testedTree), throwing]) {
+    const rejected = candidate(2);
+    rejected.testedTree = tree;
+    rejected.provenance.expectedTree = tree;
+    for (const cohort of [[source, rejected], [rejected, source]]) {
+      const expected = cohort.map(row => row === source
+        ? { ...candidate(1), failed: [] }
+        : { ...candidate(2), testedTree: tree,
+            provenance: { ...candidate(2).provenance, expectedTree: tree }, failed: ['tested-tree'] });
+      assert.deepEqual(summarize(cohort), { screenedPRs: 2, eligiblePRs: 1, rows: expected });
+      assert.equal(conversions, 0);
+    }
+  }
 });
 
 test('every failed gate survives with its original provenance', () => {
