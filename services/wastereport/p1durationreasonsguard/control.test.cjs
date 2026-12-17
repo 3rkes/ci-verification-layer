@@ -17,7 +17,8 @@ function syntheticReport(people = roster, byId = intervals) {
   const rows = people.map(({ label, id }) => {
     const record = byId.get(id);
     if (record == null) return { label, reason: 'missing_record', seconds: null };
-    const { start, end } = record;
+    const start = Object.hasOwn(record, 'start') ? record.start : undefined;
+    const end = Object.hasOwn(record, 'end') ? record.end : undefined;
     if (start == null) return { label, reason: 'missing_start', seconds: null };
     if (end == null) return { label, reason: 'missing_end', seconds: null };
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
@@ -233,5 +234,28 @@ test('unsafe whole seconds remain observed but untimed', () => {
     [a.reason, c.reason] = [c.reason, a.reason];
     [a.seconds, c.seconds] = [c.seconds, a.seconds];
     assert.throws(() => acceptWholeSeconds(misplaced), assert.AssertionError);
+  }
+});
+
+test('inherited interval endpoints cannot certify measured time', () => {
+  const records = [
+    [fourRows[0].id, Object.assign(Object.create({ start: 11 }), { end: 15 })],
+    [fourRows[1].id, Object.assign(Object.create({ end: 24 }), { start: 20 })],
+    [fourRows[2].id, { start: 0, end: 0 }],
+    [fourRows[3].id, { start: 41, end: 48 }]
+  ];
+  for (const order of [records, [...records].reverse()]) {
+    const report = syntheticReport(fourRows, new Map(order));
+    assert.deepStrictEqual(report, {
+      rows: [
+        { label: 'A', reason: 'missing_start', seconds: null },
+        { label: 'B', reason: 'missing_end', seconds: null },
+        { label: 'C', reason: 'measured', seconds: 0 },
+        { label: 'D', reason: 'measured', seconds: 7 }
+      ],
+      timed: 2, observed: 4
+    });
+    const serialized = JSON.stringify(report);
+    for (const { id } of fourRows) assert.ok(!serialized.includes(id));
   }
 });
