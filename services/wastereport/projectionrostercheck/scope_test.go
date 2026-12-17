@@ -92,3 +92,38 @@ func TestCheckScoped(t *testing.T) {
 		reject(t, request, request, nil, otherRows)
 	})
 }
+
+func TestScopedRosterDuplicateProof(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	scope := Scope{"fixture", "capture", start, start.Add(30 * 24 * time.Hour)}
+	first, retry := job("build", 1), job("build", 2)
+	missing, reversed := job("missing", 1), job("reversed", 1)
+	roster := []Identity{first, retry, missing, reversed}
+	a, b := int64(61), int64(2)
+	rows := []Delivery{{first, &a}, {first, &a}, {retry, &b}, {missing, nil}, {reversed, nil}}
+
+	for _, tc := range []struct {
+		name   string
+		pinned []Identity
+	}{
+		{"timed adjacent", []Identity{first, first, retry, missing, reversed}},
+		{"timed separated", []Identity{first, retry, missing, reversed, retry}},
+		{"untimed adjacent", []Identity{first, retry, missing, missing, reversed}},
+		{"untimed separated", []Identity{reversed, first, retry, missing, reversed}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := CheckScoped(scope, scope, tc.pinned, rows)
+			if err != ErrScope || got != (Summary{}) {
+				t.Fatalf("got %+v, %v, want zero summary and ErrScope", got, err)
+			}
+		})
+	}
+
+	want := Summary{Reason: Complete, Expected: 4, Observed: 4, Timed: 2, MeasuredSeconds: 63}
+	if got, err := CheckScoped(scope, scope, roster, rows); err != nil || got != want {
+		t.Errorf("retry and replay: got %+v, %v, want %+v, nil", got, err, want)
+	}
+	if got, err := CheckScoped(scope, scope, nil, nil); err != nil || got != (Summary{Reason: Complete}) {
+		t.Errorf("empty: got %+v, %v, want complete empty summary, nil", got, err)
+	}
+}

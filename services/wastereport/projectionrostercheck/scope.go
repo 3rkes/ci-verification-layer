@@ -15,7 +15,7 @@ type Scope struct {
 // ErrScope means the capture cannot be attributed to the requested report.
 var ErrScope = errors.New("invalid or mismatched projection scope")
 
-// CheckScoped requires a trusted request independent of the supplied capture.
+// CheckScoped requires unique roster identities and a trusted request independent of the supplied capture.
 // Only a nil error permits use of the summary, including a roster mismatch.
 func CheckScoped(request, capture Scope, roster []Identity, deliveries []Delivery) (Summary, error) {
 	if strings.TrimSpace(request.Repo) == "" || strings.TrimSpace(request.Invocation) == "" ||
@@ -24,10 +24,12 @@ func CheckScoped(request, capture Scope, roster []Identity, deliveries []Deliver
 		request.End.Sub(request.Start) < 30*24*time.Hour || request != capture {
 		return Summary{}, ErrScope
 	}
+	seen := make(map[Identity]bool, len(roster))
 	for _, id := range roster {
-		if id.Repo != request.Repo {
+		if id.Repo != request.Repo || seen[id] {
 			return Summary{}, ErrScope
 		}
+		seen[id] = true
 	}
 	for _, row := range deliveries {
 		if row.Repo != request.Repo {
