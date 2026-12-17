@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 for (const scenario of ['verified', 'unknown', 'unverified']) {
   test(`${scenario} denominator in text and JSON`, () => {
@@ -16,5 +16,25 @@ for (const scenario of ['verified', 'unknown', 'unverified']) {
     }
     assert.deepEqual(JSON.parse(render('json')), report);
     assert.equal(render('text'), [...lines, limit, ''].join('\n'));
+  });
+}
+
+for (const [name, args] of [
+  ['extra scenario', ['verified', 'text', 'unknown']],
+  ['extra format', ['unknown', 'json', 'text']],
+  ['missing format', ['verified']],
+  ['missing scenario', ['json']],
+  ['no arguments', []],
+  ['unsupported scenario', ['other', 'text']],
+  ['unsupported format', ['unverified', 'csv']]
+]) {
+  test(`rejects ${name} with usage only`, () => {
+    const result = spawnSync(process.execPath, ['cue.js', ...args],
+      { cwd: new URL('.', import.meta.url), encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Usage: node cue.js verified|unknown|unverified text|json\n');
   });
 }
