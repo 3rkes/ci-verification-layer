@@ -91,6 +91,9 @@ def misses(decision, report, ledger):
         _require_tick(tick)
     for row in decision.training:
         _require_training_row(row)
+    for run in (report.run, ledger.run):
+        if type(run) is not str or not run.strip():
+            raise ValueError("run ID must be a nonblank string")
     for attempt in (report.attempt, ledger.attempt):
         if type(attempt) is not int or attempt < 1:
             raise ValueError("attempt must be a positive integer")

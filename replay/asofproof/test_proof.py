@@ -59,6 +59,30 @@ class AsOfProof(unittest.TestCase):
         self.assertEqual(misses(decision, FULL._replace(rows=passing), LEDGER), ())
         self.assertEqual(decision, seal(9, 10, TESTS, TRAINING))
 
+    def test_reject_invalid_run_ids_even_without_misses(self):
+        class RunId(str):
+            pass
+
+        decision = seal(9, 10, TESTS, TRAINING)
+        passing = tuple((occ, test, "pass") for occ, test, _ in FULL.rows)
+        pairs = ((None, None), ("", ""), (" \t", " \t"), (True, 1), (1, True),
+                 (RunId(FULL.run), LEDGER.run), (FULL.run, RunId(LEDGER.run)))
+        for rows in (FULL.rows, passing):
+            for reported, sealed in pairs:
+                with self.subTest(rows=rows, reported=reported, sealed=sealed):
+                    with self.assertRaises(ValueError):
+                        misses(decision, FULL._replace(rows=rows, run=reported),
+                               LEDGER._replace(run=sealed))
+
+    def test_run_ids_are_opaque_and_keep_original_failure(self):
+        decision = seal(9, 10, TESTS, TRAINING)
+        with self.assertRaises(ValueError):
+            misses(decision, FULL._replace(run="01"), LEDGER._replace(run="1"))
+        for run in ("01", "1", " 1 "):
+            with self.subTest(run=run):
+                self.assertEqual(misses(decision, FULL._replace(run=run), LEDGER._replace(run=run)),
+                                 ((9, run, 2, "row-3", "writer"),))
+
     def test_reject_invalid_attempts_even_without_misses(self):
         decision = seal(9, 10, TESTS, TRAINING)
         passing = tuple((occ, test, "pass") for occ, test, _ in FULL.rows)
