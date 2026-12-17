@@ -38,9 +38,10 @@ const (
 
 // Checkpoint is opaque and process-local. Only a clean page boundary can issue one.
 type Checkpoint struct {
-	scope Scope
-	page  int
-	rows  map[Key]Row
+	scope  Scope // Initial scope anchors expiry.
+	latest int64
+	page   int
+	rows   map[Key]Row
 }
 type Result struct {
 	Reason Reason
@@ -72,6 +73,7 @@ func Read(s Scope, pages map[int]Page, budget int, cp *Checkpoint) Result {
 	if s.Repo == 0 || s.Traversal == 0 || s.Start < 0 || s.End <= s.Start || s.AsOf < s.End || s.MaxAge < 0 || budget < 1 || budget > MaxPages {
 		return Result{Reason: Invalid}
 	}
+	initial := s
 	page := 1
 	rows := make(map[Key]Row)
 	if cp != nil {
@@ -79,16 +81,17 @@ func Read(s Scope, pages map[int]Page, budget int, cp *Checkpoint) Result {
 		if old.Repo != s.Repo || old.Traversal != s.Traversal || old.Start != s.Start || old.End != s.End || old.MaxAge != s.MaxAge {
 			return Result{Reason: Foreign}
 		}
-		if s.AsOf < old.AsOf || s.AsOf-old.AsOf > s.MaxAge {
+		if s.AsOf < cp.latest || s.AsOf-old.AsOf > s.MaxAge {
 			return Result{Reason: Stale}
 		}
+		initial = old
 		page = cp.page
 		for k, r := range cp.rows {
 			rows[k] = r
 		}
-	} else {
-		cp = &Checkpoint{scope: s, page: page}
 	}
+	// Even an unresolved page records this observation on a fresh checkpoint.
+	cp = &Checkpoint{scope: initial, latest: s.AsOf, page: page, rows: rows}
 	for step := 0; step < budget; step++ {
 		p, ok := pages[page]
 		if !ok {
@@ -143,9 +146,7 @@ func Read(s Scope, pages map[int]Page, budget int, cp *Checkpoint) Result {
 			return result(Bound, rows, nil)
 		}
 		page = p.Next
-		// Keep the original issue time across retries. Each returned checkpoint owns
-		// its map, and a later Read copies it before processing more input.
-		cp = &Checkpoint{scope: cp.scope, page: page, rows: rows}
+		cp.page = page
 	}
 	return result(Pending, rows, cp)
 }
