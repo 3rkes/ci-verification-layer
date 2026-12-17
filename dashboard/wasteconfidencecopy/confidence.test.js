@@ -47,3 +47,50 @@ for (const [name, membership, jobs, lines] of durationCases) {
     assert.equal(renderStatus({ membership, jobs, durationsRun: true }), expected.join('\n'));
   });
 }
+
+const measurementCases = [
+  ['complete empty history confirms no activity only after measurement', 'complete', [], [
+    'Jobs in history: 0.',
+    'Duration measurements not run.',
+    'Full duration unknown.',
+  ], [
+    'No activity in the confirmed window.',
+    'Full duration: 0 job minutes.',
+  ]],
+  ['partial empty history leaves activity unknown before and after measurement', 'partial', [], [
+    'Jobs observed so far: 0.',
+    'Duration measurements not run.',
+    'Full duration unknown.',
+  ], [
+    'Jobs observed so far: 0.',
+    'Jobs with measured duration observed so far: 0.',
+    'Full duration unknown.',
+  ]],
+  ['complete history reports two of three jobs and three minutes only after measurement', 'complete', [3, 0, null], [
+    'Jobs in history: 3.',
+    'Duration measurements not run.',
+    'Full duration unknown.',
+  ], [
+    'Jobs with measured duration: 2 of 3.',
+    'Measured job minutes: 3.',
+    'Full duration unknown.',
+  ]],
+  ['partial history reports two measured jobs and three minutes so far only after measurement', 'partial', [3, 0, null], [
+    'Jobs observed so far: 3.',
+    'Duration measurements not run.',
+    'Full duration unknown.',
+  ], [
+    'Jobs observed so far: 3.',
+    'Jobs with measured duration observed so far: 2.',
+    'Measured job minutes observed so far: 3.',
+    'Full duration unknown.',
+  ]],
+];
+
+for (const [name, membership, jobs, before, after] of measurementCases) {
+  test(name, () => {
+    const header = ['30-day waste report', `History membership ${membership}.`];
+    assert.equal(renderStatus({ membership, jobs, durationsRun: false }), [...header, ...before, ''].join('\n'));
+    assert.equal(renderStatus({ membership, jobs, durationsRun: true }), [...header, ...after, ''].join('\n'));
+  });
+}
