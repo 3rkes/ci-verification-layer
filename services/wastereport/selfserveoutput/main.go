@@ -50,7 +50,7 @@ func readFixture(path string, target any) error {
 	return json.Unmarshal(data, target)
 }
 
-func build(name string, includeModel bool) (report, error) {
+func build(name string, includeModel bool, casesPath string) (report, error) {
 	r := report{Source: "Synthetic GitHub Actions fixture", Case: name,
 		Window: window{"2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"}}
 	if includeModel {
@@ -71,7 +71,7 @@ func build(name string, includeModel bool) (report, error) {
 		return r, nil
 	}
 	var cases map[string]struct{ Changes []change }
-	if err := readFixture("../../../dashboard/testdata/waste-report/cases.json", &cases); err != nil {
+	if err := readFixture(casesPath, &cases); err != nil {
 		return r, err
 	}
 	c, ok := cases[name]
@@ -83,34 +83,7 @@ func build(name string, includeModel bool) (report, error) {
 		r.History, r.Reason = "unavailable", &reason
 		return r, nil
 	}
-	r.History = "complete"
-	total, priced, cost := 0, 0, 0
-	covered := "complete"
-	pricedRows := 0
-	for _, row := range c.Changes {
-		if row.Minutes == nil || *row.Minutes < 0 {
-			return r, fmt.Errorf("invalid fixture job minutes")
-		}
-		total += *row.Minutes
-		if row.Rate == nil {
-			covered = "partial"
-			continue
-		}
-		if *row.Rate < 0 {
-			return r, fmt.Errorf("invalid fixture rate")
-		}
-		pricedRows++
-		priced += *row.Minutes
-		cost += *row.Minutes * *row.Rate
-	}
-	r.Minutes = &total
-	if r.Model != nil {
-		r.Model.Coverage, r.Model.Priced = covered, &priced
-		if pricedRows > 0 || len(c.Changes) == 0 {
-			r.Model.Cost = &cost
-		}
-	}
-	return r, nil
+	return withTotals(r, c.Changes)
 }
 
 func number(value *int) string {
@@ -135,6 +108,10 @@ func human(r report) string {
 }
 
 func run(args []string, out io.Writer) error {
+	return runWithCases(args, out, "../../../dashboard/testdata/waste-report/cases.json")
+}
+
+func runWithCases(args []string, out io.Writer, casesPath string) error {
 	flags := flag.NewFlagSet("selfserveoutput", flag.ContinueOnError)
 	name := flags.String("case", "complete", "synthetic fixture case")
 	format := flags.String("format", "text", "text or json")
@@ -145,7 +122,7 @@ func run(args []string, out io.Writer) error {
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments")
 	}
-	r, err := build(*name, *model)
+	r, err := build(*name, *model, casesPath)
 	if err != nil {
 		return err
 	}
