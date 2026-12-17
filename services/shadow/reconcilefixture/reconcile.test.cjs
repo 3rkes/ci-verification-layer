@@ -9,6 +9,14 @@ const otherDecision = ['d2', ...shared.slice(1)];
 const shadow = { misses: [shared, retry], prs: [1, 2], complete: true };
 const safetyNet = { misses: [shared, otherDecision], prs: [2, 3], complete: true };
 
+function hasCompleteInventory({ complete, prs }) {
+  if (complete !== true || !Array.isArray(prs)) return false;
+  for (let i = 0; i < prs.length; i++) {
+    if (!Object.hasOwn(prs, i) || !Number.isSafeInteger(prs[i]) || prs[i] <= 0) return false;
+  }
+  return true;
+}
+
 // Both lanes summarize the same synthetic repository and reporting window.
 // Count the union of evaluated PRs only when both inventories are complete.
 function reconcile(left, right) {
@@ -19,7 +27,9 @@ function reconcile(left, right) {
   return {
     occurrences: [...misses.values()],
     count: misses.size,
-    denominator: left.complete && right.complete ? new Set([...left.prs, ...right.prs]).size : null,
+    denominator: hasCompleteInventory(left) && hasCompleteInventory(right)
+      ? new Set([...left.prs, ...right.prs]).size
+      : null,
   };
 }
 
@@ -44,4 +54,45 @@ for (const lane of ['shadow', 'safety net']) {
 test('complete empty inventories have a known zero denominator', () => {
   const empty = { misses: [], prs: [], complete: true };
   assert.deepEqual(reconcile(empty, empty), { occurrences: [], count: 0, denominator: 0 });
+});
+
+for (const [reason, evidence] of [
+  ['string completeness', { complete: 'true' }],
+  ['numeric completeness', { complete: 1 }],
+  ['undefined completeness', { complete: undefined }],
+  ['absent inventory', { prs: undefined }],
+  ['null inventory', { prs: null }],
+  ['string inventory', { prs: '12' }],
+  ['sparse inventory', { prs: [1, , 3] }],
+  ['undefined ID', { prs: [1, undefined] }],
+  ['null ID', { prs: [1, null] }],
+  ['string ID', { prs: [1, '2'] }],
+  ['boolean ID', { prs: [1, true] }],
+  ['zero ID', { prs: [1, 0] }],
+  ['negative ID', { prs: [1, -2] }],
+  ['fractional ID', { prs: [1, 2.5] }],
+  ['unsafe ID', { prs: [1, Number.MAX_SAFE_INTEGER + 1] }],
+  ['NaN ID', { prs: [1, NaN] }],
+  ['infinite ID', { prs: [1, Infinity] }],
+]) {
+  for (const lane of ['shadow', 'safety net']) {
+    test(lane + ' with ' + reason + ' preserves all misses and leaves denominator unknown', () => {
+      const left = lane === 'shadow' ? { ...shadow, ...evidence } : shadow;
+      const right = lane === 'safety net' ? { ...safetyNet, ...evidence } : safetyNet;
+      assert.deepEqual(reconcile(left, right), { ...expected, denominator: null });
+    });
+  }
+}
+
+test('dense inventories count repeated and overlapping safe PR IDs once', () => {
+  const left = { ...shadow, prs: [1, 1, Number.MAX_SAFE_INTEGER] };
+  const right = { ...safetyNet, prs: [Number.MAX_SAFE_INTEGER, 3, 3] };
+  assert.deepEqual(reconcile(left, right), expected);
+});
+
+test('an observed empty lane leaves the other complete PR count intact', () => {
+  const empty = { misses: [], prs: [], complete: true };
+  for (const result of [reconcile(empty, shadow), reconcile(shadow, empty)]) {
+    assert.deepEqual(result, { occurrences: [shared, retry], count: 2, denominator: 2 });
+  }
 });
