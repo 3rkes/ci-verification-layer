@@ -85,12 +85,13 @@ class OccurrenceLedger(NamedTuple):
 
 
 def misses(decision, report, ledger):
-    for record in (decision, report, ledger):
+    canonical = seal(decision.pr, decision.sealed_at, decision.inventory, decision.training)
+    if decision.choices != canonical.choices:
+        raise ValueError("choices inconsistent with seal inputs")
+    for record in (report, ledger):
         _require_pr(record.pr)
-    for tick in (decision.sealed_at, ledger.sealed_at, report.started, report.reported):
+    for tick in (ledger.sealed_at, report.started, report.reported):
         _require_tick(tick)
-    for row in decision.training:
-        _require_training_row(row)
     for run in (report.run, ledger.run):
         if type(run) is not str or not run.strip():
             raise ValueError("run ID must be a nonblank string")
@@ -106,13 +107,13 @@ def misses(decision, report, ledger):
     observed = frozenset((occ, test) for occ, test, _ in report.rows)
     if observed != ledger.occurrences:
         raise ValueError("incomplete or foreign occurrence ledger")
-    if {test for _, test, _ in report.rows} != set(decision.inventory):
+    if {test for _, test, _ in report.rows} != set(canonical.inventory):
         raise ValueError("incomplete or foreign inventory")
     if len({occ for occ, _, _ in report.rows}) != len(report.rows):
         raise ValueError("ambiguous report occurrence")
     if any(outcome not in ("pass", "fail") for _, _, outcome in report.rows):
         raise ValueError("unknown outcome")
-    skipped = {test for test, selected, _ in decision.choices if not selected}
+    skipped = {test for test, selected, _ in canonical.choices if not selected}
     return tuple(sorted((report.pr, report.run, report.attempt, occ, test)
                         for occ, test, outcome in report.rows
                         if outcome == "fail" and test in skipped))

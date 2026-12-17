@@ -51,6 +51,30 @@ class AsOfProof(unittest.TestCase):
             with self.subTest(pr=pr, available=available), self.assertRaisesRegex(ValueError, reason):
                 seal(9, 10, TESTS, (*TRAINING, Evidence(pr, "leak", available, "writer", True)))
 
+    def test_scoring_rejects_changed_sealed_choices(self):
+        decision = seal(9, 10, TESTS, TRAINING)
+        parser, writer = decision.choices
+        for choices in (
+            (parser,),
+            (parser, writer, writer),
+            (writer, parser),
+            (parser, ("writer", True, writer[2])),
+            (("parser", True, ("prior failure", 6, "tie-a")), writer),
+        ):
+            with self.subTest(choices=choices), self.assertRaises(ValueError):
+                misses(decision._replace(choices=choices), FULL, LEDGER)
+
+        # A clean row leaves the choices unchanged even if it leaks future data.
+        for pr, available in ((8, 10), (8, 11), (9, 1)):
+            training = (*TRAINING, Evidence(pr, "leak", available, "writer", False))
+            with self.subTest(pr=pr, available=available), self.assertRaises(ValueError):
+                misses(decision._replace(training=training), FULL, LEDGER)
+
+        for rows in permutations(TRAINING):
+            for tests in permutations(TESTS):
+                reordered = decision._replace(inventory=tests, training=rows)
+                self.assertEqual(misses(reordered, FULL, LEDGER), EXPECTED)
+
     def test_independent_oracle(self):
         decision = seal(9, 10, TESTS, TRAINING)
         for rows in permutations(FULL.rows):
