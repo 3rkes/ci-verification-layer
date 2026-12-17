@@ -61,12 +61,15 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
         omitted = expected - selected
         lines.append(f"Would run {len(selected)} of {len(expected)} tests.")
 
-    if evidence.misses is None:
+    misses = evidence.misses
+    if misses is None:
         lines.append("Evidence missing. Total misses unknown.")
+    elif type(misses) is not tuple and type(misses) is not list:
+        lines.append("Evidence incomplete. Total misses unknown.")
     else:
         valid = []
         invalid_attempts = 0
-        for miss in evidence.misses:
+        for miss in misses:
             attempt = getattr(miss, "attempt", None)
             if type(attempt) is not int or attempt <= 0:
                 invalid_attempts += 1
@@ -82,7 +85,7 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
             rows = "1 row conflicts" if conflicts == 1 else f"{conflicts} rows conflict"
             lines.append(f"Evidence incomplete. At least {count} known {unit}. "
                          f"{rows} with the proposal.")
-        elif evidence.complete is True and count == len(evidence.misses):
+        elif type(misses) is tuple and evidence.complete is True and count == len(misses):
             lines.append(f"Verified: {count} {unit}.")
         elif count:
             lines.append(f"Evidence incomplete. At least {count} known {unit}.")
