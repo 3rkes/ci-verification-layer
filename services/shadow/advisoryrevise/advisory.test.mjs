@@ -183,3 +183,51 @@ test('inherited fields cannot close a revision', () => {
     assert.deepEqual(f.summary(first.decision), retained, field);
   }
 });
+
+test('same head revisions retain independent miss histories', () => {
+  const newer = { head: first.head, decision: 'decision-b' };
+  const retry = 'run-1/attempt-2/skipped-test/1';
+  const oldPartial = { ...first, complete: false, missedAttempts: [miss] };
+  const newPartial = { ...newer, complete: false, missedAttempts: [miss] };
+  const oldFinal = { ...first, complete: true, missedAttempts: [miss, retry] };
+  const newFinal = { ...newer, complete: true, missedAttempts: [miss] };
+
+  const oldPending = { ...first, wouldRun: 1, inventory: 2, complete: false, observedMisses: 0 };
+  const newPending = { ...newer, wouldRun: 2, inventory: 3, complete: false, observedMisses: 0 };
+  const oldOpen = { ...oldPending, observedMisses: 1 };
+  const newOpen = { ...newPending, observedMisses: 1 };
+  const oldDone = { ...oldPending, complete: true, observedMisses: 2 };
+  const newDone = { ...newPending, complete: true, observedMisses: 1 };
+
+  for (const steps of [
+    [
+      [oldPartial, oldOpen, newPending],
+      [newPartial, oldOpen, newOpen],
+      [oldFinal, oldDone, newOpen],
+      [newFinal, oldDone, newDone],
+      [oldFinal, oldDone, newDone],
+    ],
+    [
+      [newPartial, oldPending, newOpen],
+      [oldPartial, oldOpen, newOpen],
+      [newFinal, oldOpen, newDone],
+      [oldFinal, oldDone, newDone],
+      [newPartial, oldDone, newDone],
+    ],
+  ]) {
+    const f = startFirst();
+    f.start(newer.head, newer.decision, ['one', 'two'], ['skipped-test']);
+
+    function check(oldExpected, newExpected) {
+      assert.deepEqual(f.summary(), newExpected);
+      assert.deepEqual(f.summary(first.decision), oldExpected);
+      assert.deepEqual(f.summary(newer.decision), newExpected);
+    }
+
+    check(oldPending, newPending);
+    for (const [update, oldExpected, newExpected] of steps) {
+      f.observe(update);
+      check(oldExpected, newExpected);
+    }
+  }
+});
