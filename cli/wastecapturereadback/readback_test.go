@@ -16,6 +16,12 @@ type execution struct {
 }
 
 type artifact struct {
+	ReaderCalls                   json.RawMessage `json:",omitempty"`
+	FakeCalls                     json.RawMessage `json:",omitempty"`
+	Deliveries                    json.RawMessage `json:",omitempty"`
+	Timed                         json.RawMessage `json:",omitempty"`
+	Priced                        json.RawMessage `json:",omitempty"`
+	ActualBill                    json.RawMessage `json:",omitempty"`
 	Executions                    []execution
 	ObservedSeconds, RetrySeconds int
 	FullSeconds                   json.RawMessage
@@ -27,6 +33,24 @@ func verify(data []byte) error {
 	var a artifact
 	if err := json.Unmarshal(data, &a); err != nil {
 		return err
+	}
+	if string(a.ReaderCalls) != "4" {
+		return fmt.Errorf("expected ReaderCalls = 4")
+	}
+	if string(a.FakeCalls) != "4" {
+		return fmt.Errorf("expected FakeCalls = 4")
+	}
+	if string(a.Deliveries) != "5" {
+		return fmt.Errorf("expected Deliveries = 5")
+	}
+	if string(a.Timed) != "2" {
+		return fmt.Errorf("expected Timed = 2")
+	}
+	if string(a.Priced) != "0" {
+		return fmt.Errorf("expected Priced = 0")
+	}
+	if string(a.ActualBill) != "null" {
+		return fmt.Errorf("expected ActualBill = null")
 	}
 	// #283 transcript afed28c20367ec4b3e35a30bf7068bef6f284b97,
 	// translated to the numeric keys used by wastereportcapture.
@@ -44,11 +68,11 @@ func verify(data []byte) error {
 		k := key{e.Attempt, e.Job}
 		want, ok := remaining[k]
 		if !ok || e.Repo != "fixture/one" || e.Workflow != "wf" || e.Run != 1 {
-			return fmt.Errorf("duplicate or unexpected execution %+v", e)
+			return fmt.Errorf("duplicate or unexpected execution %+v", k)
 		}
 		delete(remaining, k)
 		if got := (timing{e.Start, e.DurationReason, string(e.Seconds)}); got != want {
-			return fmt.Errorf("%+v timing %+v, want %+v", k, got, want)
+			return fmt.Errorf("%+v timing mismatch, want %+v", k, want)
 		}
 		if string(e.Seconds) == "null" {
 			continue
@@ -69,7 +93,7 @@ func verify(data []byte) error {
 		return fmt.Errorf("observed/retry computed %d/%d, reported %d/%d", observed, retry, a.ObservedSeconds, a.RetrySeconds)
 	}
 	if a.Complete || a.Reason != "invalid_interval" || string(a.FullSeconds) != "null" {
-		return fmt.Errorf("expected incomplete capture with unknown full duration, got complete=%t reason=%q full=%s", a.Complete, a.Reason, a.FullSeconds)
+		return fmt.Errorf("expected incomplete capture with unknown full duration")
 	}
 	return nil
 }
@@ -112,23 +136,46 @@ func TestCaptureArtifactReadback(t *testing.T) {
 			retry = i
 		}
 	}
-	for name, mutate := range map[string]func(*artifact){
-		"swapped retry identity": func(b *artifact) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(*artifact)
+	}{
+		{"missing ReaderCalls", func(b *artifact) { b.ReaderCalls = nil }},
+		{"missing FakeCalls", func(b *artifact) { b.FakeCalls = nil }},
+		{"missing Deliveries", func(b *artifact) { b.Deliveries = nil }},
+		{"missing Timed", func(b *artifact) { b.Timed = nil }},
+		{"missing Priced", func(b *artifact) { b.Priced = nil }},
+		{"missing ActualBill", func(b *artifact) { b.ActualBill = nil }},
+		{"reader calls mismatch", func(b *artifact) { b.ReaderCalls = json.RawMessage("3") }},
+		{"fake calls mismatch", func(b *artifact) { b.FakeCalls = json.RawMessage("5") }},
+		{"matching wrong calls", func(b *artifact) {
+			b.ReaderCalls, b.FakeCalls = json.RawMessage("3"), json.RawMessage("3")
+		}},
+		{"deduplicated deliveries", func(b *artifact) { b.Deliveries = json.RawMessage("4") }},
+		{"wrong timed count", func(b *artifact) { b.Timed = json.RawMessage("3") }},
+		{"invented pricing", func(b *artifact) { b.Priced = json.RawMessage("1") }},
+		{"null priced count", func(b *artifact) { b.Priced = json.RawMessage("null") }},
+		{"zero actual bill", func(b *artifact) { b.ActualBill = json.RawMessage("0") }},
+		{"swapped retry identity", func(b *artifact) {
 			rows := b.Executions
 			rows[first].Attempt, rows[retry].Attempt = rows[retry].Attempt, rows[first].Attempt
-		},
-		"duplicate execution": func(b *artifact) { b.Executions = append(b.Executions, b.Executions[first]) },
-		"invented full total": func(b *artifact) { b.FullSeconds = json.RawMessage("63") },
+		}},
+		{"duplicate execution", func(b *artifact) { b.Executions = append(b.Executions, b.Executions[first]) }},
+		{"invented full total", func(b *artifact) { b.FullSeconds = json.RawMessage("63") }},
 	} {
-		b := a
-		b.Executions = append([]execution(nil), a.Executions...)
-		mutate(&b)
-		bad, err := json.Marshal(b)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if verify(bad) == nil {
-			t.Errorf("accepted %s", name)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			b := a
+			b.Executions = append([]execution(nil), a.Executions...)
+			tc.mutate(&b)
+			bad, err := json.Marshal(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := verify(bad); err == nil {
+				t.Fatal("accepted invalid capture")
+			} else if len(err.Error()) > 128 {
+				t.Fatal("unbounded capture diagnostic")
+			}
+		})
 	}
 }
