@@ -4,6 +4,7 @@ package advisory
 import (
 	"errors"
 	"regexp"
+	"strings"
 
 	"github.com/3rkes/ci-verification-layer/api/adapter"
 	"github.com/3rkes/ci-verification-layer/services/shadow"
@@ -25,8 +26,10 @@ type Comparison struct {
 // means unknown even if evidence is marked complete.
 func Build(decision adapter.Decision, selected, inventory uint64, evidence *Comparison) (adapter.Summary, error) {
 	change := decision.Change
-	if change.Repo == "" || change.PR == "" || change.BaseSHA == "" || !headID.MatchString(change.HeadSHA) ||
-		decision.Runner == "" || decision.InventoryID == "" || decision.DecisionID == "" {
+	if !headID.MatchString(change.HeadSHA) ||
+		strings.TrimSpace(change.Repo) == "" || strings.TrimSpace(change.PR) == "" ||
+		strings.TrimSpace(change.BaseSHA) == "" || strings.TrimSpace(decision.Runner) == "" ||
+		strings.TrimSpace(decision.InventoryID) == "" || strings.TrimSpace(decision.DecisionID) == "" {
 		return adapter.Summary{}, errors.New("advisory requires a bound decision and full lowercase head SHA")
 	}
 	if selected > inventory {
