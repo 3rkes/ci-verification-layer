@@ -122,3 +122,19 @@ for (const [kind, change_sha] of [['array', [culprit]], ['boxed string', new Str
     checkResolution(store, '2026-01-02T00:00:00Z', false);
   });
 }
+
+test('aliased occurrence cannot stop the original miss clock', () => {
+  for (const field of ['repo', 'run', 'tested_sha', 'test']) {
+    let calls = 0;
+    const alias = { toJSON() { calls++; return occurrence[field]; } };
+    for (const value of [new String(occurrence[field]), alias]) {
+      const store = confirmed(observed);
+      const original = structuredClone(store);
+      attribute(store, { ...history, [field]: value }, '2026-01-01T12:00:00Z');
+      assert.equal(calls, 0, field);
+      assert.deepEqual(store, original, field);
+      checkResolution(JSON.parse(JSON.stringify(store)), '2026-01-02T00:00:00Z', false);
+      checkResolution(JSON.parse(JSON.stringify(store)), '2026-01-01T23:59:59.999999999Z', true);
+    }
+  }
+});
