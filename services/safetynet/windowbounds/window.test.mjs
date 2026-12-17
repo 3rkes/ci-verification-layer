@@ -131,3 +131,27 @@ test('conflicting starts for one attempt stay ambiguous across the deadline', ()
     }
   }
 });
+
+test('only direct receipt fields establish an on-time attempt', () => {
+  const invalid = [null];
+  let reads = 0;
+  for (const field of Object.keys(tick)) {
+    const { [field]: value, ...rest } = tick;
+    invalid.push(Object.assign(Object.create({ [field]: value }), rest));
+    invalid.push(Object.defineProperty(rest, field, {
+      get() {
+        reads++;
+        throw new Error('Unexpected read of ' + field);
+      },
+    }));
+  }
+  const late = { ...tick, attempt: 'B', received: end + 1 };
+  for (const receipts of [[...invalid, late], [late, ...invalid]]) {
+    assert.deepEqual(recordWindow(target, receipts, end), missing);
+    assert.deepEqual(recordWindow(target, receipts, late.received),
+      { status: 'late', attempts: ['B'], missedDeadline: true });
+  }
+  assert.equal(reads, 0);
+  assert.deepEqual(recordWindow(target, [tick], end),
+    { status: 'on-time', attempts: ['A'], missedDeadline: false });
+});
