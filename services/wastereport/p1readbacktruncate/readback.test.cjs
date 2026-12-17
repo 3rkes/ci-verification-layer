@@ -119,4 +119,21 @@ for (const format of formats) {
     accept(root, 'candidate', receipts, newPair)
     checkCurrent(root, 'candidate', newPair)
   })
+
+  test(`synthetic missing ${format} preserves previous pair, leaves no next pointer and accepts clean retry`, t => {
+    const { root, receipts } = fixture(t)
+    const path = join(root, 'candidate', format)
+    const next = join(root, 'next')
+    checkCurrent(root, 'previous', oldPair)
+    fs.unlinkSync(path)
+    assert.throws(() => accept(root, 'candidate', receipts, newPair),
+      { code: 'ENOENT', syscall: 'open', path })
+    checkCurrent(root, 'previous', oldPair)
+    assert.equal(fs.lstatSync(next, { throwIfNoEntry: false }), undefined)
+
+    fs.writeFileSync(path, newPair[format])
+    accept(root, 'candidate', receipts, newPair)
+    checkCurrent(root, 'candidate', newPair)
+    assert.equal(fs.lstatSync(next, { throwIfNoEntry: false }), undefined)
+  })
 }
