@@ -15,7 +15,7 @@ function summarize(roster, page) {
   const unresolved = [];
   let knownSeconds = 0;
   for (const id of new Set(roster)) {
-    const matches = page.filter(row => row.id === id);
+    const matches = page.filter(row => row?.id === id);
     const first = matches[0];
     if (!first || !matches.every(row => precise(row) && row.start === first.start &&
         row.seconds === first.seconds) || !Number.isSafeInteger(first.seconds) ||
