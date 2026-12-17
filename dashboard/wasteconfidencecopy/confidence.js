@@ -3,7 +3,7 @@ export function renderStatus({ membership, jobs, durationsRun }) {
   const complete = membership === 'complete';
   const lines = ['30-day waste report', complete ? 'History membership complete.' : 'History membership partial.'];
   const count = jobs.length;
-  if (!durationsRun) {
+  if (durationsRun !== true) {
     lines.push(complete ? `Jobs in history: ${count}.` : `Jobs observed so far: ${count}.`,
       'Duration measurements not run.', 'Full duration unknown.');
   } else if (complete && count === 0) {
