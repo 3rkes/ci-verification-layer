@@ -22,7 +22,7 @@ function matchesRoster(ids, roster) {
   return true;
 }
 
-function parseReport(json) {
+function parseReport(json, fields) {
   const report = JSON.parse(json);
   // Syntax is valid. Scan whole strings so punctuation inside values is inert.
   // Only a string followed by a colon names a member of the current object.
@@ -35,7 +35,10 @@ function parseReport(json) {
     else if (member) {
       const key = JSON.parse(name);
       const keys = objects.at(-1);
-      if (keys.has(key)) assert.fail('duplicate JSON key: ' + key);
+      if (keys.has(key)) {
+        const field = fields.find(([, known]) => known === key);
+        assert.fail('duplicate JSON key: ' + (field ? field[1] : 'unknown'));
+      }
       keys.add(key);
       if (objects.length === 1 && number) numbers.set(key, number);
     }
@@ -74,7 +77,7 @@ function checkViews(olderParentsCovered, text, json, evidence) {
   const lines = text.split('\n');
   assert.equal(lines.pop(), '', 'roster final newline');
   assert.equal(lines.length, fields.length, 'roster line count');
-  const { report, numbers } = parseReport(json);
+  const { report, numbers } = parseReport(json, fields);
   for (const [label, key, expected] of fields) {
     assert.deepEqual(lines.filter(line => line.startsWith(label + ':')),
       [label + ': ' + (expected ?? 'unknown')], label);
@@ -226,6 +229,22 @@ for (const [name, members, key] of [
     assert.throws(() => checkViews(false, partialText, raw, completeEvidence), { message: 'duplicate JSON key: ' + key });
   });
 }
+
+test('unknown duplicate roster keys never enter diagnostics', () => {
+  const check = members => checkViews(false, partialText,
+    partialJSON.replace('{', '{' + members + ','), completeEvidence);
+  for (const members of [
+    '"marker":1,"marker":2',
+    '"marker":1,"mar\\u006ber":2',
+    '"metadata":{"marker":1,"marker":2}',
+    '"metadata":[{"mar\\u006ber":1,"marker":2}]',
+  ]) {
+    assert.throws(() => check(members), { message: 'duplicate JSON key: unknown' });
+  }
+  assert.throws(() => check('"observed\\u005frows":2'), { message: 'duplicate JSON key: observed_rows' });
+  assert.throws(() => check('"metadata":{"cohort":1,"cohort":2}'), { message: 'duplicate JSON key: cohort' });
+  check('"metadata":[{"marker":1},{"mar\\u006ber":2}]');
+});
 
 test('synthetic roster ignores key-like text and names in separate objects', () => {
   const json = JSON.stringify({
