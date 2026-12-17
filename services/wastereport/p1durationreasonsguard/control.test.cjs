@@ -15,7 +15,9 @@ const intervals = new Map([
 
 function syntheticReport(people = roster, byId = intervals) {
   const rows = people.map(({ label, id }) => {
-    const { start, end } = byId.get(id);
+    const record = byId.get(id);
+    if (record == null) return { label, reason: 'missing_record', seconds: null };
+    const { start, end } = record;
     if (start == null) return { label, reason: 'missing_start', seconds: null };
     if (end == null) return { label, reason: 'missing_end', seconds: null };
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
@@ -95,14 +97,19 @@ const mixedRoster = [
   { label: 'E', id: 'synthetic-private-echo' },
   { label: 'F', id: 'synthetic-private-foxtrot' },
   { label: 'G', id: 'synthetic-private-golf' },
-  { label: 'H', id: 'synthetic-private-hotel' }
+  { label: 'H', id: 'synthetic-private-hotel' },
+  { label: 'I', id: 'synthetic-private-india' },
+  { label: 'J', id: 'synthetic-private-juliet' }
 ];
+const extraJob = { label: 'K', id: 'synthetic-private-kilo' };
 const mixedEntries = [
   ...entries,
   ['synthetic-private-echo', { end: 12 }],
   ['synthetic-private-foxtrot', { start: 0, end: null }],
   ['synthetic-private-golf', { start: '11', end: 18 }],
-  ['synthetic-private-hotel', { start: 15, end: 'unknown' }]
+  ['synthetic-private-hotel', { start: 15, end: 'unknown' }],
+  ['synthetic-private-juliet', null],
+  [extraJob.id, { start: 50, end: 55 }]
 ];
 
 function acceptMixed(report) {
@@ -115,14 +122,19 @@ function acceptMixed(report) {
       { label: 'E', reason: 'missing_start', seconds: null },
       { label: 'F', reason: 'missing_end', seconds: null },
       { label: 'G', reason: 'invalid_endpoint', seconds: null },
-      { label: 'H', reason: 'invalid_endpoint', seconds: null }
+      { label: 'H', reason: 'invalid_endpoint', seconds: null },
+      { label: 'I', reason: 'missing_record', seconds: null },
+      { label: 'J', reason: 'missing_record', seconds: null }
     ],
-    timed: 2, observed: 8
+    timed: 2, observed: 10
   });
+  const serialized = JSON.stringify(report);
+  for (const { id } of mixedRoster) assert.ok(!serialized.includes(id));
+  assert.ok(!serialized.includes(extraJob.id));
 }
 
 test('synthetic PASS: missing start, null end and nonnumeric endpoints stay untimed across map orders', () => {
-  const shuffled = [4, 2, 6, 0, 3, 7, 1, 5].map(i => mixedEntries[i]);
+  const shuffled = [9, 4, 2, 6, 0, 8, 3, 7, 1, 5].map(i => mixedEntries[i]);
   for (const order of [mixedEntries, [...mixedEntries].reverse(), shuffled]) {
     acceptMixed(syntheticReport(mixedRoster, new Map(order)));
   }
@@ -136,3 +148,26 @@ for (const [label, seconds] of [['E', NaN], ['F', 0], ['G', 7], ['H', NaN]]) {
     assert.throws(() => acceptMixed(report), assert.AssertionError);
   });
 }
+
+test('missing interval records retain observed jobs', () => {
+  const byId = new Map(mixedEntries);
+  assert.equal(byId.has('synthetic-private-india'), false);
+  assert.equal(byId.get('synthetic-private-juliet'), null);
+  const report = syntheticReport(mixedRoster, byId);
+  acceptMixed(report);
+
+  const [extraRow] = syntheticReport([extraJob], byId).rows;
+  assert.deepStrictEqual(extraRow, { label: 'K', reason: 'measured', seconds: 5 });
+  const substituted = structuredClone(report);
+  const missing = substituted.rows.find(row => row.label === 'I');
+  missing.label = extraRow.label; // Substitute the extra identity while preserving timing counts.
+  assert.throws(() => acceptMixed(substituted), assert.AssertionError);
+
+  Object.assign(missing, extraRow);
+  assert.throws(() => acceptMixed(substituted), assert.AssertionError);
+
+  const absentRecord = report.rows.find(row => row.label === 'J');
+  const missingEnd = report.rows.find(row => row.label === 'F');
+  [absentRecord.reason, missingEnd.reason] = [missingEnd.reason, absentRecord.reason];
+  assert.throws(() => acceptMixed(report), assert.AssertionError);
+});
