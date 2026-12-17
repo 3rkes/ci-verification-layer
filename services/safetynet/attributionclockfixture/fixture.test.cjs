@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { occurrence, observed, culprit, key, confirm, attribute, scenario } = require('./fixture.cjs');
+require('./absent-record.test.cjs');
 
 for (const before of [true, false]) {
   for (const [minutes, clock, timely] of [[1439, '01T23:59', true], [1441, '02T00:01', false]]) {
