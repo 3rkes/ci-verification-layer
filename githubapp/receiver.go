@@ -216,9 +216,18 @@ func parseNotification(body []byte, event string) (notification, bool) {
 		if event != n.Kind {
 			return notification{}, false
 		}
-		obj, ok := fields(pr, "number", "head")
+		obj, ok := fields(pr, "number", "head", "base")
 		if !ok {
 			return notification{}, false
+		}
+		if raw, present := obj["base"]; present {
+			base, ok := fields(raw, "repo")
+			if !ok {
+				return notification{}, false
+			}
+			if repo, present := base["repo"]; present && identity(repo) != n.Repository {
+				return notification{}, false
+			}
 		}
 		n.PR = positive(obj["number"])
 		if n.PR == 0 {
@@ -240,8 +249,11 @@ func parseNotification(body []byte, event string) (notification, bool) {
 		if event != n.Kind || root["number"] != nil {
 			return notification{}, false
 		}
-		obj, ok := fields(run, "id", "run_attempt", "head_sha", "status")
+		obj, ok := fields(run, "id", "run_attempt", "head_sha", "status", "repository")
 		if !ok {
+			return notification{}, false
+		}
+		if repo, present := obj["repository"]; present && identity(repo) != n.Repository {
 			return notification{}, false
 		}
 		n.Run = positive(obj["id"])
