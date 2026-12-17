@@ -27,6 +27,21 @@ const completeFixture = {
   },
 };
 
+function parseNovemberReadback(raw) {
+  const parsed = JSON.parse(raw);
+  // In this flat fixture, only field names are followed by a colon.
+  // Consume whole strings so punctuation inside a value stays inert.
+  const names = new Set();
+  for (const [, quotedName, colon] of raw.matchAll(/("(?:[^"\\]|\\.)*")\s*(:)?/g)) {
+    if (colon) {
+      const name = JSON.parse(quotedName);
+      if (names.has(name)) throw new Error('duplicate JSON readback field');
+      names.add(name);
+    }
+  }
+  return parsed;
+}
+
 function syntheticInvocation(t, ticks, fixture = completeFixture, expected = completeExpected) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'p1-clock-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -34,7 +49,7 @@ function syntheticInvocation(t, ticks, fixture = completeFixture, expected = com
   const textPath = path.join(directory, 'report.txt');
   const jsonPath = path.join(directory, 'report.json');
   fs.writeFileSync(textPath, fixture.text, { flush: true });
-  fs.writeFileSync(jsonPath, JSON.stringify(fixture.json), { flush: true });
+  fs.writeFileSync(jsonPath, fixture.rawJson ?? JSON.stringify(fixture.json), { flush: true });
   const written = ticks[1];
 
   const dirFd = fs.openSync(directory, 'r');
@@ -45,7 +60,7 @@ function syntheticInvocation(t, ticks, fixture = completeFixture, expected = com
   }
   assert.equal(fs.readFileSync(textPath, 'utf8'), expected.text, 'text readback mismatch');
   const textRead = ticks[2];
-  assert.deepEqual(JSON.parse(fs.readFileSync(jsonPath, 'utf8')), expected.json, 'JSON readback mismatch');
+  assert.deepEqual(parseNovemberReadback(fs.readFileSync(jsonPath, 'utf8')), expected.json, 'JSON readback mismatch');
   const jsonRead = ticks[3];
 
   let previous = started;
@@ -105,7 +120,7 @@ test('synthetic unsafe ticks cannot certify a zero elapsed time', (t) => {
   assert.deepEqual(syntheticInvocation(t, Array(4).fill(unsafe)), { accepted: false });
 });
 
-test('fast readback requires matching partial November coverage', (t) => {
+function partialNovember() {
   const fixture = {
     text: 'Synthetic report for synthetic/example [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z)\n' +
       'Partial traversal, 4 jobs, 2/4 timed, 0/4 priced. Observed 63s, retry 2s, full unknown. Billing unknown.\n',
@@ -126,6 +141,31 @@ test('fast readback requires matching partial November coverage', (t) => {
       observedSeconds: 63, retrySeconds: 2, fullSeconds: 'unknown', billing: 'unknown',
     },
   };
+  return { fixture, expected };
+}
+
+test('duplicate readback fields cannot earn a timing pass', (t) => {
+  const ticks = [0, 5, 15, 20];
+  const complete = JSON.stringify(completeFixture.json);
+  const { fixture, expected } = partialNovember();
+  const duplicate = { message: 'duplicate JSON readback field' };
+  for (const rawJson of [
+    complete.replace('{', '{"observedJobs":9,'),
+    complete.replace('}', ',"observedJobs":9}'),
+    complete.replace('{', '{"trav\\u0065rsal":"complete",'),
+  ]) {
+    assert.throws(() => syntheticInvocation(t, ticks, { ...completeFixture, rawJson }), duplicate);
+  }
+  const partial = JSON.stringify(fixture.json).replace('{', '{"fullSeconds":63,');
+  assert.throws(() => syntheticInvocation(t, ticks, { ...fixture, rawJson: partial }, expected), duplicate);
+
+  const reordered = Object.fromEntries(Object.entries(completeFixture.json).reverse());
+  assert.deepEqual(syntheticInvocation(t, ticks, { ...completeFixture, rawJson: JSON.stringify(reordered) }),
+    { elapsedMs: 20, secondWriteMs: 5, accepted: true });
+});
+
+test('fast readback requires matching partial November coverage', (t) => {
+  const { fixture, expected } = partialNovember();
   const start = 42_000;
   const ticks = [start, start + 899_990, start + 899_991, start + 899_999];
   assert.deepEqual(syntheticInvocation(t, ticks, fixture, expected),
