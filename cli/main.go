@@ -129,6 +129,12 @@ func chooseWithContext(ctx context.Context, args []string, in io.Reader) decisio
 	}
 	req.Header.Set("Content-Type", "application/json")
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// Validation and marshaling can consume the remaining budget before
+	// the context timer delivers cancellation.
+	deadline, limited := ctx.Deadline()
+	if ctx.Err() != nil || (limited && !time.Now().Before(deadline)) {
+		return full
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return full

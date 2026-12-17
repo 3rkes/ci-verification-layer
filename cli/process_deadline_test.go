@@ -52,6 +52,7 @@ func TestProcessDecisionDeadline(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var calls atomic.Int32
+			canceled := make(chan time.Time, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				io.Copy(io.Discard, r.Body)
@@ -59,6 +60,7 @@ func TestProcessDecisionDeadline(t *testing.T) {
 					// A fresh HTTP budget would accept this valid response at ~4.4s.
 					select {
 					case <-r.Context().Done():
+						canceled <- time.Now()
 						return
 					case <-time.After(2200 * time.Millisecond):
 					}
@@ -103,6 +105,16 @@ func TestProcessDecisionDeadline(t *testing.T) {
 			}
 			elapsed := time.Since(start)
 			server.Close()
+			if tc.delayed {
+				select {
+				case at := <-canceled:
+					if delay := at.Sub(start); delay > budget+slack {
+						t.Fatalf("request canceled late at %v", delay)
+					}
+				default:
+					t.Fatal("server did not observe in-flight cancellation")
+				}
+			}
 			if out.buf.String() != tc.want || stderr.Len() != 0 || calls.Load() != tc.requests {
 				t.Fatalf("stdout %q, stderr %q, requests %d", out.buf.String(), stderr.String(), calls.Load())
 			}
@@ -114,5 +126,50 @@ func TestProcessDecisionDeadline(t *testing.T) {
 				t.Fatalf("line at %v (want %v to %v), exit at %v", line, min, max, elapsed)
 			}
 		})
+	}
+}
+
+// Model a deadline that has passed while the timer callback is still pending.
+// Err and Done remain those of the underlying live context.
+type pendingDeadline struct {
+	context.Context
+	at time.Time
+}
+
+func (c pendingDeadline) Deadline() (time.Time, bool) { return c.at, true }
+
+func TestLateEOFDoesNotDispatch(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	args := []string{"-api", server.URL, "-repo", "org/repo",
+		"-base", strings.Repeat("a", 40), "-head", strings.Repeat("b", 40),
+		"-runner", "pytest", "-min-confidence", "0.9"}
+	// Wait for the worker itself so choose cannot hide a late dispatch.
+	// Release EOF only after both the path read and the deadline.
+	ctx := pendingDeadline{context.Background(), time.Now().Add(50 * time.Millisecond)}
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	done := make(chan decision, 1)
+	go func() {
+		defer reader.Close()
+		done <- chooseWithContext(ctx, args, reader)
+	}()
+	if _, err := io.WriteString(writer, "src/widget.py\x00"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Until(ctx.at))
+	writer.Close()
+	select {
+	case got := <-done:
+		if !got.Full || calls.Load() != 0 {
+			t.Fatalf("decision %+v, requests %d", got, calls.Load())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not finish after EOF")
 	}
 }
