@@ -32,10 +32,10 @@ for (const [title, observed, estimated] of examples) {
   });
 }
 
-function checkPricing(ci, unrelated, cost, savings) {
+function checkPricing(ci, unrelated, cost, savings, tests = [], expectedTests = 'None recorded') {
   const section = panel(['complete', { expected: {
     measured_ci: ci, unrelated_tests: unrelated, agent_share: '1/4 (25%)',
-    flaky_time: '0 min', flaky_tests: [], estimated_cost: cost.input, estimated_savings: savings.input
+    flaky_time: '0 min', flaky_tests: tests, estimated_cost: cost.input, estimated_savings: savings.input
   } }]);
   const groups = [...section.matchAll(/<h3>(.*?)<\/h3><dl>([\s\S]*?)<\/dl>/g)];
   assert.deepEqual(groups.map(([, title, rows]) => [
@@ -43,7 +43,7 @@ function checkPricing(ci, unrelated, cost, savings) {
   ]), [
     ['Observed', [
       ['CI minutes', ci], ['Unrelated-test minutes', unrelated], ['Agent-written changes', '1/4 (25%)'],
-      ['Flaky retry time', '0 min'], ['Flaky tests', 'None recorded']
+      ['Flaky retry time', '0 min'], ['Flaky tests', expectedTests]
     ]],
     ['Estimated', [['CI cost', cost.output], ['Potential savings', savings.output]]]
   ]);
@@ -86,3 +86,16 @@ test('zero amounts still show priced fractions for nonzero minutes', () => {
     { input: '$0.00', output: 'Modeled $0.00 (60/60 CI minutes priced)' },
     { input: '$0.00', output: 'Modeled $0.00 (12/12 unrelated-test minutes priced)' });
 });
+
+for (const [description, names, expected] of [
+  ['comma in first name', ['z, b', 'a'], '<ul><li>z, b</li><li>a</li></ul>'],
+  ['comma in second name', ['z', 'b, a'], '<ul><li>z</li><li>b, a</li></ul>'],
+  ['markup as text in each entry', ['<x>&', '&</li>'], '<ul><li>&lt;x&gt;&amp;</li><li>&amp;&lt;/li&gt;</li></ul>'],
+  ['unknown', null, 'Unknown'],
+  ['empty', [], 'None recorded'],
+  ['singleton', ['<x>, y & z'], '&lt;x&gt;, y &amp; z']
+]) {
+  test(`flaky tests with ${description}`, () => {
+    checkPricing('60 min', '12 min', costs[2], savings[2], names, expected);
+  });
+}
