@@ -24,12 +24,13 @@ type record struct {
 	End     *time.Time `json:"ended_at"`
 }
 
-// Decode start separately so one unreadable timestamp cannot discard other jobs.
+// Decode timestamps separately so one unreadable timestamp cannot discard other jobs.
 func (r *record) UnmarshalJSON(data []byte) error {
 	type fields record
 	var wire struct {
 		fields
 		Start json.RawMessage `json:"started_at"`
+		End   json.RawMessage `json:"ended_at"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
@@ -40,6 +41,10 @@ func (r *record) UnmarshalJSON(data []byte) error {
 		if start, err := time.Parse(time.RFC3339Nano, stamp); err == nil && !start.IsZero() {
 			r.Start = &start
 		}
+	}
+	var end *time.Time
+	if json.Unmarshal(wire.End, &end) == nil {
+		r.End = end
 	}
 	return nil
 }

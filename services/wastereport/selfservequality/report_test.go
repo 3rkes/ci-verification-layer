@@ -152,3 +152,29 @@ func TestConflictingStartsAcrossMidnight(t *testing.T) {
 		}
 	}
 }
+
+func TestMalformedEndRetainsObservedJobs(t *testing.T) {
+	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	w := window{"r", start, start.Add(time.Hour)}
+	const prefix = `{"state":"complete","records":[
+		{"repo_id":"r","run_id":"run","run_attempt_id":"1","job_id":"test","status":"completed",
+		 "started_at":"2026-11-01T00:00:00Z","ended_at":"2026-11-01T00:01:00Z"},
+		{"repo_id":"r","run_id":"run","run_attempt_id":"2","job_id":"test","status":"completed",
+		 "started_at":"2026-11-01T00:02:00Z","ended_at":`
+	for _, end := range []string{`"invalid"`, `42`, `null`} {
+		var p page
+		if err := json.Unmarshal([]byte(prefix+end+`}]}`), &p); err != nil {
+			t.Fatalf("end %s: %v", end, err)
+		}
+		got := summarize(w, []page{p})
+		if got.State != "complete" || got.Reason != nil || got.Runs != 2 || got.Jobs != 2 ||
+			got.UnknownDuration != 1 || got.WindowRuns == nil || *got.WindowRuns != 2 ||
+			got.WindowJobs == nil || *got.WindowJobs != 2 {
+			t.Errorf("end %s: %+v", end, got)
+		}
+	}
+	var p page
+	if err := json.Unmarshal([]byte(prefix+`}]}`), &p); err == nil {
+		t.Error("accepted invalid JSON with no end value")
+	}
+}
