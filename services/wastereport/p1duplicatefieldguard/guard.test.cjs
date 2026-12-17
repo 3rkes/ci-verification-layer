@@ -92,3 +92,19 @@ for (const [name, control] of [
   testEnvelope(`duplicate key with ${name} stays on one line`,
     envelope(`${key}:1,${key}:2`), 'duplicate field');
 }
+
+for (const [spelling, key] of [
+  ['literal', 'privateMarker'],
+  ['escaped', String.raw`private\u004darker`],
+]) {
+  const duplicates = `"privateMarker":1,"${key}":2`;
+  const name = `private duplicate names stay private (${spelling})`;
+  testEnvelope(`${name} at root`,
+    `{${duplicates},"version":"synthetic-v1","projection":{${projection}},"verification":{${projection}}}`,
+    'duplicate field');
+  testEnvelope(`${name} in projection`,
+    envelope(`${projection},${duplicates}`), 'duplicate field');
+  testEnvelope(`${name} in verification`,
+    `{"version":"synthetic-v1","projection":{${projection}},"verification":{${projection},${duplicates}}}`,
+    'duplicate field');
+}
