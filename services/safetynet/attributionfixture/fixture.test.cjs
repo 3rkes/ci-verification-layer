@@ -215,3 +215,27 @@ test('serialized identity aliases cannot update a stored miss', () => {
     { ...first, attribution: { status: 'attributed', commit_sha: b } }, second,
   ]);
 });
+
+test('null revision candidates leave only the affected occurrence pending', () => {
+  const retry = { ...miss, test_attempt: 2, observed_at: '2026-11-01T10:02:00Z' };
+  const sibling = { ...retry, attribution: { status: 'attributed', commit_sha: b } };
+  for (const width of [40, 64]) {
+    const zero = '0'.repeat(width);
+    const valid = '0'.repeat(width - 1) + '1';
+    for (const candidates of [[zero], [zero, zero]]) {
+      const fixture = new MissFixture();
+      fixture.observe(miss);
+      fixture.observe(retry);
+      fixture.updateCandidates(retry, { complete: true, candidates: [b] });
+      for (const [values, expected] of [
+        [candidates, pending],
+        [[a], { status: 'attributed', commit_sha: a }],
+        [candidates, pending],
+        [[valid, valid], { status: 'attributed', commit_sha: valid }],
+      ]) {
+        fixture.updateCandidates(miss, { complete: true, candidates: values });
+        assert.deepEqual(fixture.observedMisses, [{ ...miss, attribution: expected }, sibling]);
+      }
+    }
+  }
+});
