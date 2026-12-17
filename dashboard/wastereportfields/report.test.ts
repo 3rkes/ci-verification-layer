@@ -87,3 +87,28 @@ for (const agentPercent of [-0.01, 100.01, NaN, Infinity, -Infinity]) {
     assert.throws(() => renderReport({ ...fixedMinutes, agentPercent }), RangeError);
   });
 }
+
+for (const field of Object.keys(fixedMinutes)) {
+  for (const invalid of [-0.01, NaN, Infinity, -Infinity]) {
+    test(`withholds only ${field} for ${invalid}`, () => {
+      const report = renderReport({ ...fixedMinutes, agentPercent: 37.5, [field]: invalid });
+      assert.deepEqual(rows(report), [
+        ['Observed CI time', field === 'observedMinutes' ? 'Unavailable' : '12.75 min'],
+        ['Unrelated-change time', field === 'unrelatedMinutes' ? 'Unavailable' : '1.25 min'],
+        ['Authored-by-agent share', '37.5%'],
+        ['Flaky time', field === 'flakyMinutes' ? 'Unavailable' : '2.75 min'],
+        ['Estimated savings', field === 'estimatedSavingsMinutes' ? 'Unavailable' : '3.125 min']
+      ]);
+    });
+  }
+}
+
+test('zero observed minutes retain units alongside fractional estimates', () => {
+  assert.deepEqual(rows(renderReport({ ...fixedMinutes, observedMinutes: 0 })), [
+    ['Observed CI time', '0 min'],
+    ['Unrelated-change time', '1.25 min'],
+    ['Authored-by-agent share', 'Unavailable'],
+    ['Flaky time', '2.75 min'],
+    ['Estimated savings', '3.125 min']
+  ]);
+});

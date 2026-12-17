@@ -8,7 +8,7 @@ export type Report = {
 };
 
 function value(amount: number | undefined, unit: string): string {
-  return amount === undefined ? 'Unavailable' : `${amount}${unit}`;
+  return amount === undefined || !Number.isFinite(amount) || amount < 0 ? 'Unavailable' : `${amount}${unit}`;
 }
 
 export function renderReport(report: Report): string {
