@@ -2,9 +2,11 @@
 package snapshotbind
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -99,7 +101,7 @@ func Resolve(ctx context.Context, req httpapi.Request, records []Registration, r
 		return fail("missing_evidence")
 	}
 	var p Payload
-	if json.Unmarshal(raw, &p) != nil || p.Binding != found.Binding || p.Run != found.Run || p.Attempt != found.Attempt || !p.Measured.Equal(found.Measured) || p.Rows == nil || len(p.Rows) != len(remaining) {
+	if !decodeEnvelope1371(raw, &p) || p.Binding != found.Binding || p.Run != found.Run || p.Attempt != found.Attempt || !p.Measured.Equal(found.Measured) || p.Rows == nil || len(p.Rows) != len(remaining) {
 		return fail("invalid_data")
 	}
 	observations := len(p.Rows)
@@ -117,4 +119,45 @@ func Resolve(ctx context.Context, req httpapi.Request, records []Registration, r
 		return fail("missing_evidence")
 	}
 	return Result{Rows: p.Rows}
+}
+
+// Consume each exact field once. Struct decoding alone accepts case aliases
+// and lets later duplicates overwrite earlier values.
+func decodeObject1371(raw []byte, fields map[string]any) bool {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return false
+	}
+	for d.More() {
+		tok, err := d.Token()
+		name, ok := tok.(string)
+		if err != nil || !ok || fields[name] == nil || d.Decode(fields[name]) != nil {
+			return false
+		}
+		delete(fields, name)
+	}
+	if tok, err := d.Token(); err != nil || tok != json.Delim('}') || len(fields) != 0 {
+		return false
+	}
+	_, err := d.Token()
+	return err == io.EOF
+}
+
+func decodeEnvelope1371(raw []byte, p *Payload) bool {
+	var rows []json.RawMessage
+	if !decodeObject1371(raw, map[string]any{
+		"version": &p.Version, "repo": &p.Repo, "base_sha": &p.BaseSHA, "head_sha": &p.HeadSHA,
+		"runner": &p.Runner, "inventory_id": &p.InventoryID,
+		"Run": &p.Run, "Attempt": &p.Attempt, "Measured": &p.Measured, "Rows": &rows,
+	}) || rows == nil || len(rows) > 8192 {
+		return false
+	}
+	p.Rows = make([]Row, len(rows))
+	for i, rawRow := range rows {
+		row := &p.Rows[i]
+		if !decodeObject1371(rawRow, map[string]any{"TestID": &row.TestID, "Paths": &row.Paths}) {
+			return false
+		}
+	}
+	return true
 }
