@@ -1,0 +1,74 @@
+package evidenceframe_test
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"testing/iotest"
+
+	"github.com/3rkes/ci-verification-layer/services/wastereport/evidenceframe"
+)
+
+func TestExactByteBoundary(t *testing.T) {
+	const raw = " \n" + `{"é":[{"k":1e999},{"k":null}],"k":{}}` + "\t"
+	for name, r := range map[string]io.Reader{
+		"fragmented":    iotest.OneByteReader(strings.NewReader(raw)),
+		"data with EOF": iotest.DataErrReader(strings.NewReader(raw)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := evidenceframe.ReadObject(r, int64(len(raw)))
+			if err != nil || string(got) != raw {
+				t.Fatalf("got %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestOversizeValidPrefix(t *testing.T) {
+	r := strings.NewReader("{}" + strings.Repeat(" ", 30))
+	got, err := evidenceframe.ReadObject(r, 2)
+	if err == nil || got != nil || r.Len() != 29 {
+		t.Fatalf("got %q, %v with %d unread bytes", got, err, r.Len())
+	}
+}
+
+func TestRejectAmbiguousFrame(t *testing.T) {
+	for name, raw := range map[string]string{
+		"duplicate":       `{"x":1,"x":2}`,
+		"nested":          `{"items":[{"x":{},"x":[]}]}`,
+		"escaped alias":   `{"items":[{"a":1,"\u0061":2}]}`,
+		"trailing object": "{}\n{}",
+		"trailing scalar": "{} true",
+		"trailing junk":   "{}!",
+		"truncated":       `{"x":`,
+		"invalid UTF-8":   "{\"x\":\"\xff\"}",
+		"array":           "[]",
+		"scalar":          "null",
+		"empty":           "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := evidenceframe.ReadObject(strings.NewReader(raw), 128)
+			if got != nil || err == nil {
+				t.Fatalf("got %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestReadFailureAfterObject(t *testing.T) {
+	failure := errors.New("synthetic read failure")
+	r := io.MultiReader(strings.NewReader("{}"), iotest.ErrReader(failure))
+	got, err := evidenceframe.ReadObject(r, 2)
+	if got != nil || !errors.Is(err, failure) {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestNestedArrays(t *testing.T) {
+	raw := `{"x":` + strings.Repeat("[", 512) + "0" + strings.Repeat("]", 512) + "}"
+	got, err := evidenceframe.ReadObject(strings.NewReader(raw), int64(len(raw)))
+	if err != nil || string(got) != raw {
+		t.Fatalf("got %d bytes, %v", len(got), err)
+	}
+}
