@@ -73,3 +73,28 @@ test('identical replay and compatible terminal updates preserve exact evidence',
   assert.equal(complete([running, first, other]), baseline);
   assert.equal(complete([first, running, other]), baseline);
 });
+
+const unknownFirst = { ...first, runner_category: 'unknown' };
+const unknownOther = { ...other, runner_category: 'unknown' };
+
+for (const [name, records, priced, cost] of [
+  ['both attempts timed but only the 61 s attempt priced', [first, unknownOther], '1 / 2', 'USD 0.016 (partial subtotal)'],
+  ['both attempts timed with all pricing unknown', [unknownFirst, unknownOther], '0 / 2', 'unknown']
+]) {
+  test(name, () => {
+    const lines = complete(records).split('\n');
+    for (const expected of [
+      'Observed job attempts / window attempts: 2 / 2',
+      'Observed runtime: 63 s (total)',
+      'Timed / observed attempts: 2 / 2',
+      'Priced / observed attempts: ' + priced,
+      'Estimated runner cost: ' + cost
+    ]) assert.ok(lines.includes(expected), expected);
+  });
+}
+
+test('runner enrichment in either order and identical replay count each attempt once', () => {
+  const baseline = complete([first, unknownOther]);
+  assert.equal(complete([unknownFirst, unknownOther, first, first]), baseline);
+  assert.equal(complete([first, unknownOther, unknownFirst, unknownFirst]), baseline);
+});
