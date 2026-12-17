@@ -26,7 +26,9 @@ function reconcile(previous: Job, incoming: Job): Job | null {
   return merged;
 }
 
-function hasCalendarDay(timestamp: string): boolean {
+function hasZonedDateTime(timestamp: string): boolean {
+  // Date.parse otherwise assumes UTC midnight or the host's local timezone.
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)) return false;
   // Round-trip the written date alone so a timezone offset cannot shift the day.
   const day = timestamp.slice(0, 10);
   const date = new Date(day + 'T00:00:00Z');
@@ -54,7 +56,7 @@ export function panel(name: string, history: Page[]): string {
       continue;
     }
     if (job.status !== 'completed' || job.started_at === null || job.ended_at === null) continue;
-    if (!hasCalendarDay(job.started_at) || !hasCalendarDay(job.ended_at)) continue;
+    if (!hasZonedDateTime(job.started_at) || !hasZonedDateTime(job.ended_at)) continue;
     const elapsed = (Date.parse(job.ended_at) - Date.parse(job.started_at)) / 1000;
     if (!(elapsed >= 0)) continue;
     timed++;
