@@ -1,0 +1,7 @@
+{
+  "name": "vitest-planned-repeats",
+  "private": true,
+  "scripts": {
+    "test": "node --test observe.test.cjs"
+  }
+}
