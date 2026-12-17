@@ -1,7 +1,7 @@
 """Offline oracle for the repository-owned, single-test lineage controls."""
 
 from dataclasses import dataclass, replace
-from typing import NamedTuple
+from typing import NamedTuple, Optional, Union
 
 
 class Scope(NamedTuple):
@@ -29,7 +29,15 @@ class LowerBound:
     misses: set
 
 
-def compare(expected, selected, rows, complete):
+def compare(expected, selected, rows, complete) -> Optional[set]:
+    """Only a complete comparison can certify an exact set of misses."""
+    if not complete:
+        return None
+    result = compare_evidence(expected, selected, rows, complete)
+    return result if isinstance(result, set) else None
+
+
+def compare_evidence(expected, selected, rows, complete) -> Union[set, LowerBound, None]:
     """Return an exact set, a nonempty lower bound, or None if unknown."""
     if selected is None or rows is None:
         return None
@@ -82,14 +90,21 @@ def main():
         ("complete pass", [replace(first, outcome="passed")], set()),
     ]
     for name, rows, wanted in controls:
-        check(name, compare(scope, set(), rows, True), wanted)
-    check("incomplete report", compare(scope, set(), [first], False), LowerBound({one}))
-    check("incomplete empty report", compare(scope, set(), [], False), None)
+        check(name, compare_evidence(scope, set(), rows, True), wanted)
+    check("incomplete report", compare_evidence(scope, set(), [first], False), LowerBound({one}))
+    check("incomplete empty report", compare_evidence(scope, set(), [], False), None)
     opaque = replace(first, test=" suite/test ")
-    check("opaque omitted failure", compare(scope, {first.test}, [first, opaque, None], True),
+    check("opaque omitted failure", compare_evidence(scope, {first.test}, [first, opaque, None], True),
           LowerBound({(scope, opaque.test, 1)}))
-    check("missing selection", compare(scope, None, [first], True), None)
-    check("selected failure", compare(scope, {first.test}, [first], True), set())
+    check("missing selection", compare_evidence(scope, None, [first], True), None)
+    check("selected failure", compare_evidence(scope, {first.test}, [first], True), set())
+
+    check("projection missing report", compare(scope, set(), None, True), None)
+    check("projection verified empty", compare(scope, set(), [], True), set())
+    check("projection incomplete", compare(scope, set(), [first], False), None)
+    check("projection malformed first", compare(scope, set(), [None, first], True), None)
+    check("projection malformed last", compare(scope, set(), [first, None], True), None)
+    check("projection exact retries", compare(scope, set(), [first, retry], True), {one, two})
 
     class IntSubclass(int):
         pass
@@ -98,14 +113,14 @@ def main():
         label = f"{type(value).__name__} {value!r}"
         bad_scope = scope._replace(run_attempt=value)
         bad_attempt = replace(first, scope=bad_scope)
-        check(f"expected attempt {label}", compare(bad_scope, set(), [], True), None)
+        check(f"expected attempt {label}", compare_evidence(bad_scope, set(), [], True), None)
         check(f"matching invalid attempts {label}",
-              compare(bad_scope, set(), [bad_attempt], True), None)
+              compare_evidence(bad_scope, set(), [bad_attempt], True), None)
         for field, malformed in (("attempt", bad_attempt), ("retry", replace(first, retry=value))):
             for order, rows in (("alone", [malformed]), ("first", [malformed, first]),
                                 ("last", [first, malformed])):
                 wanted = None if order == "alone" else LowerBound({one})
-                check(f"invalid {field} {label} {order}", compare(scope, set(), rows, True), wanted)
+                check(f"invalid {field} {label} {order}", compare_evidence(scope, set(), rows, True), wanted)
 
 
 def check(name, actual, wanted):
