@@ -9,7 +9,7 @@ function run(name) {
   });
 }
 
-for (const name of ['complete', 'partial', 'partial-zero', 'verified-zero']) {
+for (const name of ['complete', 'partial', 'partial-zero', 'unobserved', 'verified-zero']) {
   test(name + ' matches the plain text snapshot byte for byte', () => {
     const result = run(name);
     assert.equal(result.status, 0, result.stderr.toString());
@@ -19,10 +19,33 @@ for (const name of ['complete', 'partial', 'partial-zero', 'verified-zero']) {
 }
 
 test('unknown fixture produces no report', () => {
-  const result = run('unobserved');
+  const result = run('missing-fixture');
   assert.equal(result.status, 2);
   assert.equal(result.stdout.length, 0);
   assert.match(result.stderr.toString(), /Choose one fixture/);
+});
+
+test('unobserved history leaves time, agent signals and flaky evidence unknown', () => {
+  const result = run('unobserved');
+  assert.equal(result.status, 0, result.stderr.toString());
+  const text = result.stdout.toString();
+  assert.match(text, /^History: 0\/3 days observed$/m);
+  assert.match(text, /^Status: Incomplete history$/m);
+  assert.match(text, /^Observed CI minutes: Unknown$/m);
+  assert.match(text, /^Observed unrelated-test time: Unknown$/m);
+  assert.match(text, /^Changes with a recorded agent signal: Unknown$/m);
+  assert.match(text, /^Observed flaky retry time: Unknown$/m);
+  assert.match(text, /^Observed flaky tests: Unknown$/m);
+});
+
+test('three measured empty days verify zero CI minutes', () => {
+  const result = run('verified-zero');
+  assert.equal(result.status, 0, result.stderr.toString());
+  const text = result.stdout.toString();
+  assert.match(text, /^History: 3\/3 days observed$/m);
+  assert.match(text, /^Status: Verified zero CI minutes$/m);
+  assert.match(text, /^Observed CI minutes: 0 min$/m);
+  assert.doesNotMatch(text, /unknown|partial|incomplete/i);
 });
 
 test('zero observed minutes with a missing day stays incomplete', () => {

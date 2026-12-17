@@ -16,7 +16,10 @@ function render({ days }: Scenario): string {
   const unrelated = sum('unrelatedMinutes');
   const changes = sum('changes');
   const tests = [...new Set(observed.flatMap(day => day.flakyTests))].sort();
-  const value = (text: string) => complete ? text : text + ' (partial, ' + coverage + ')';
+  const value = (text: string) => {
+    if (observed.length === 0) return 'Unknown';
+    return complete ? text : text + ' (partial, ' + coverage + ')';
+  };
   return [
     'Simulated CI waste report | November 1-3, 2026 UTC',
     'History: ' + coverage,
@@ -32,7 +35,7 @@ function render({ days }: Scenario): string {
 const cases: Record<string, Scenario> = JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8'));
 const [name, ...extra] = process.argv.slice(2);
 if (!Object.hasOwn(cases, name) || extra.length) {
-  console.error('Choose one fixture: complete, partial, partial-zero or verified-zero');
+  console.error('Choose one fixture: complete, partial, partial-zero, unobserved or verified-zero');
   process.exitCode = 2;
 } else {
   process.stdout.write(render(cases[name]));
