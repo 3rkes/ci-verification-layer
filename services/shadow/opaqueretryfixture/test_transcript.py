@@ -19,6 +19,8 @@ def stored(run_attempt, case, ordinal, result, second):
                 observed_at=f"2026-11-01T10:00:{second:02d}Z", duration_ms=25)
 
 
+REQUIRED_FIELDS = {"version", "repo", "head_sha", "runner", "run_id", "run_attempt_id",
+                   "test_id", "test_attempt", "result", "observed_at", "duration_ms"}
 ERROR = stored("01", OMITTED, 1, "error", 0)
 TRANSCRIPT = [
     ERROR, ERROR.copy(), stored("01", OMITTED, 2, "passed", 1),
@@ -33,15 +35,20 @@ def compare(rows, completed):
     conflicts = set()
     valid = True
     for row in rows:
+        if (not isinstance(row, dict) or not REQUIRED_FIELDS.issubset(row)
+                or row["version"] != "test-events.v1"):
+            valid = False
+            continue
         attempt = row["run_attempt_id"]
         case = row["test_id"]
         ordinal = row["test_attempt"]
         key = (attempt, case, ordinal)
         scope = (row["repo"], row["head_sha"], row["runner"], row["run_id"])
         if (scope != (PR[0], HEAD, "pytest", "run-11")
+                or not isinstance(attempt, str) or not isinstance(case, str)
                 or type(ordinal) is not int
                 or (case, ordinal) not in EXPECTED.get(attempt, ())
-                or row["result"] not in {"error", "failed", "passed", "skipped"}):
+                or row["result"] not in ("error", "failed", "passed", "skipped")):
             valid = False
             continue
         if seen.setdefault(key, row) != row:
@@ -60,6 +67,31 @@ def compare(rows, completed):
 class StoredTranscript(unittest.TestCase):
     first = ("01", OMITTED, 1)
     second = ("1", OMITTED, 1)
+
+    def test_malformed_rows_preserve_only_independent_failures(self):
+        malformed = [None, [], "failed", 1, {}, dict(ERROR, version="test-events.v2"),
+                     dict(ERROR, run_attempt_id=[]), dict(ERROR, test_id={}),
+                     dict(ERROR, test_attempt=1.0), dict(ERROR, result=["failed"])]
+        for field in ERROR:
+            missing = ERROR.copy()
+            del missing[field]
+            malformed.append(missing)
+        for row in malformed:
+            with self.subTest(row=row):
+                self.assertEqual(compare([row, *TRANSCRIPT[2:]], EXPECTED),
+                                 ({self.second}, {"omitted_failure_lower_bound": 1}))
+                for rows in ([row, *TRANSCRIPT], [*TRANSCRIPT, row]):
+                    self.assertEqual(compare(rows, EXPECTED),
+                                     ({self.first, self.second},
+                                      {"omitted_failure_lower_bound": 2}))
+
+    def test_malformed_evidence_keeps_zero_lower_bound_incomplete(self):
+        passed = [dict(row, result="passed") for row in TRANSCRIPT]
+        self.assertEqual(compare(passed, EXPECTED),
+                         (set(), {"omitted_failure_lower_bound": 0,
+                                  "comparison_prs": 1, "affected_prs": 0}))
+        self.assertEqual(compare([*passed, dict(ERROR, result={})], EXPECTED),
+                         (set(), {"omitted_failure_lower_bound": 0}))
 
     def test_occurrences_after_each_delivery(self):
         both = {self.first, self.second}
