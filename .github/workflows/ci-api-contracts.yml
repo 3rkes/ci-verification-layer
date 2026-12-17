@@ -32,3 +32,5 @@ jobs:
           python3 -m pip install --require-hashes --only-binary=:all: -r .github/api-contract-requirements.txt
       - name: Test API contracts
         run: python3 api/test_contracts.py
+      - name: Test waste-history evidence contract
+        run: python3 -I -B api/waste-history/test_contract.py -v
