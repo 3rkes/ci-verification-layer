@@ -42,7 +42,8 @@ function attribute(store, evidence, at) {
   const row = store.misses[id];
   if (!row || row.attributed_at || evidence.source !== 'independent-history'
       || evidence.parent_outcome !== 'passed' || evidence.change_outcome !== 'failed'
-      || typeof evidence.change_sha !== 'string' || !/^[a-f0-9]{40}$/.test(evidence.change_sha)) return;
+      || typeof evidence.change_sha !== 'string' || !/^[a-f0-9]{40}$/.test(evidence.change_sha)
+      || evidence.change_sha === '0'.repeat(40)) return;
   const start = instantNs(row.observed_at);
   const end = instantNs(at);
   if (start === null || end === null || end < start) return;
