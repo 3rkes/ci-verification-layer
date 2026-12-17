@@ -14,7 +14,7 @@ export function renderStatus({ membership, jobs, durationsRun }) {
       throw new RangeError('Job duration must be finite and nonnegative.');
     }
     const total = measured.reduce((sum, minutes) => sum + minutes, 0);
-    const hasTotal = measured.length > 0 && Number.isFinite(total);
+    const hasTotal = measured.length > 0 && total <= Number.MAX_SAFE_INTEGER;
     if (complete) {
       lines.push(`Jobs with measured duration: ${measured.length} of ${count}.`);
     } else {
