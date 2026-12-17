@@ -13,6 +13,9 @@ function serialize(row) {
   if (!Number.isSafeInteger(row.seconds) || row.seconds < 0) {
     return { text: '', json: '', diagnostic: 'invalid duration' }
   }
+  if (typeof row.priced !== 'boolean') {
+    return { text: '', json: '', diagnostic: 'invalid pricing' }
+  }
   const priced = row.priced ? '1/1' : '0/1'
   return {
     text: [
@@ -88,6 +91,35 @@ test('malformed private input yields empty views and fixed diagnostic', () => {
   inspect('text', output.text)
   inspect('diagnostic', output.diagnostic)
   assert.deepEqual(output, { text: '', json: '', diagnostic: 'invalid duration' })
+})
+
+test('partial views require explicit boolean pricing evidence', () => {
+  const { priced: omitted, ...unpricedRow } = capture
+  const invalid = [null, 0, 1, 'false', capture.job, { label: capture.job }]
+  for (const row of [unpricedRow, ...invalid.map(priced => ({ ...capture, priced }))]) {
+    const output = serialize(row)
+    inspect('text', output.text)
+    inspect('diagnostic', output.diagnostic)
+    if (output.json !== '') inspect('json', output.json)
+    assert.deepEqual(output, { text: '', json: '', diagnostic: 'invalid pricing' })
+  }
+
+  const bothInvalid = serialize({ ...capture, seconds: -1, priced: null })
+  assert.deepEqual(bothInvalid, { text: '', json: '', diagnostic: 'invalid duration' })
+
+  for (const seconds of [0, 13]) {
+    for (const [priced, coverage] of [[true, '1/1'], [false, '0/1']]) {
+      const output = serialize({ ...capture, seconds, priced })
+      for (const [sink, bytes] of Object.entries(output)) inspect(sink, bytes)
+      assert.equal(output.text, expectedText
+        .replace('Observed seconds: 13', `Observed seconds: ${seconds}`)
+        .replace('Priced among observed rows: 0/1', `Priced among observed rows: ${coverage}`))
+      assert.deepEqual(JSON.parse(output.json), {
+        ...expectedJSON, observed_seconds: seconds, priced_among_observed_rows: coverage
+      })
+      assert.equal(output.diagnostic, '')
+    }
+  }
 })
 
 for (const sink of ['text', 'json', 'diagnostic']) {
