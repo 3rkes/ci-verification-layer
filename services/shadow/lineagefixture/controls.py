@@ -24,6 +24,12 @@ def positive_identity(value):
     return type(value) is int and value > 0
 
 
+def valid_scope(scope):
+    return (isinstance(scope, Scope) and positive_identity(scope.run_attempt)
+            and all(type(value) is str and value.strip()
+                    for value in (scope.repo, scope.decision, scope.head, scope.run)))
+
+
 @dataclass
 class LowerBound:
     misses: set
@@ -43,13 +49,12 @@ def compare_evidence(expected, selected, rows, complete) -> Union[set, LowerBoun
         return None
     if any(type(test) is not str or not test for test in selected):
         return None
-    if not isinstance(expected, Scope) or not positive_identity(expected.run_attempt):
+    if not valid_scope(expected):
         return None
     executions = {}
     conflicts = set()
     for row in rows:
-        if (not isinstance(row, Row) or not isinstance(row.scope, Scope)
-                or not positive_identity(row.scope.run_attempt) or row.scope != expected
+        if (not isinstance(row, Row) or not valid_scope(row.scope) or row.scope != expected
                 or not isinstance(row.test, str) or not row.test
                 or not positive_identity(row.retry) or row.outcome not in ("passed", "failed")):
             complete = False
@@ -132,6 +137,29 @@ def main():
     check("projection malformed first", compare(scope, set(), [None, first], True), None)
     check("projection malformed last", compare(scope, set(), [first, None], True), None)
     check("projection exact retries", compare(scope, set(), [first, retry], True), {one, two})
+
+    class StrSubclass(str):
+        pass
+
+    for field in ("repo", "decision", "head", "run"):
+        literal = getattr(scope, field)
+        padded = scope._replace(**{field: f" {literal} "})
+        padded_row = replace(first, scope=padded)
+        check(f"literal {field} mismatch", compare_evidence(scope, set(), [padded_row], True), None)
+        check(f"literal {field} match", compare_evidence(padded, set(), [padded_row], True),
+              {(padded, first.test, 1)})
+        for value in ("", " \t", None, 1, [literal], StrSubclass(literal)):
+            label = f"{field} {type(value).__name__} {value!r}"
+            invalid = scope._replace(**{field: value})
+            malformed = replace(first, scope=invalid, outcome="passed")
+            check(f"matching incomplete scope cannot certify lineage {label}",
+                  compare_evidence(invalid, set(), [malformed], True), None)
+            check(f"invalid expected {label} empty", compare_evidence(invalid, set(), [], True), None)
+            check(f"invalid row {label} alone", compare_evidence(scope, set(), [malformed], True), None)
+            for order, rows in (("first", [malformed, first, retry]),
+                                ("last", [first, retry, malformed])):
+                check(f"invalid row {label} {order}", compare_evidence(scope, set(), rows, True),
+                      LowerBound({one, two}))
 
     class IntSubclass(int):
         pass
