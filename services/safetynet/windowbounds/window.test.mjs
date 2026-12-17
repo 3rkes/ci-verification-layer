@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { recordWindow } from './window.mjs';
+import './target.test.mjs';
 
 const start = Date.parse('2028-12-31T23:55:00Z');
 const end = Date.parse('2029-01-01T00:05:00Z');
