@@ -104,3 +104,19 @@ for rows in (invalid + valid, valid + invalid):
   ];
   assert.deepEqual(output.trim().split('\n').map(line => JSON.parse(line)), [expected, expected]);
 });
+
+test('invalid selection cannot resolve a skipped failure', () => {
+  const rejected = { kind: 'rejected_row', reason: 'invalid_selection' };
+  const pending = failure(null);
+  const retry = failure(second, 2);
+  const selected = failure(first, 3, true);
+  for (const flag of [null, 0, 1, '', 'false', 'true']) {
+    const invalid = failure(first, 1, flag);
+    assert.deepEqual(alerts([invalid]), [rejected]);
+    for (const pair of [[invalid, pending], [pending, invalid]]) {
+      assert.deepEqual(alerts([...pair, pending, retry, selected]), [
+        rejected, miss(1, null), miss(2, second),
+      ]);
+    }
+  }
+});
