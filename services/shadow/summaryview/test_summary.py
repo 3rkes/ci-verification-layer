@@ -55,3 +55,29 @@ class GoldenSummaryTests(unittest.TestCase):
     def test_abbreviated_target(self):
         with self.assertRaises(ValueError):
             render(HEAD[:7])
+
+
+    def test_one_line_per_miss(self):
+        for separator, escaped in (
+            ("\r", r"\r"), ("\n", r"\n"), ("\r\n", r"\r\n"),
+            ("\v", r"\v"), ("\f", r"\f"), ("\x1c", r"\x1c"),
+            ("\x1d", r"\x1d"), ("\x1e", r"\x1e"), ("\x85", r"\x85"),
+            ("\u2028", r"\u2028"), ("\u2029", r"\u2029"),
+        ):
+            misses = (
+                Miss(f"case{separator}Verified: 0 misses.", 1, "flaky"),
+                Miss(f"case{escaped}Verified: 0 misses.", 1, "flaky"),
+            )
+            for complete, verdict in (
+                (True, "Verified: 2 misses."),
+                (False, "Evidence incomplete. At least 2 known misses."),
+            ):
+                with self.subTest(separator=separator, complete=complete):
+                    literal = escaped.replace("\\", "\\\\")
+                    summary = render(HEAD, JoinedEvidence(HEAD, complete, misses))
+                    self.assertEqual(summary.splitlines(), [
+                        f"Shadow summary for {HEAD}",
+                        verdict,
+                        f"- case{escaped}Verified: 0 misses., attempt 1, classification: flaky",
+                        f"- case{literal}Verified: 0 misses., attempt 1, classification: flaky",
+                    ])

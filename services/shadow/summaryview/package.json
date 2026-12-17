@@ -1,0 +1,7 @@
+{
+  "name": "shadow-summaryview",
+  "private": true,
+  "scripts": {
+    "test": "python3 -B -m unittest discover -v"
+  }
+}
