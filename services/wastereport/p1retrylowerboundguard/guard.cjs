@@ -32,8 +32,26 @@ function validateMilliseconds(key, value, context) {
   return value;
 }
 
+function rejectDuplicateKeys(input) {
+  // A reviver only sees the last value. Consume whole strings so braces and
+  // escaped quotes in values cannot change the scope of an object key.
+  const scopes = [];
+  for (const [token, key] of input.matchAll(/[{}]|("(?:[^"\\]|\\[\s\S])*")\s*:?/g)) {
+    if (token === '{') scopes.push(new Set());
+    else if (token === '}') scopes.pop();
+    else if (token.endsWith(':')) {
+      const keys = scopes.at(-1);
+      const name = JSON.parse(key);
+      assert.ok(!keys.has(name), 'duplicate JSON key');
+      keys.add(name);
+    }
+  }
+}
+
 if (require.main === module) {
-  const { rows, report } = JSON.parse(fs.readFileSync(0, 'utf8'), validateMilliseconds);
+  const input = fs.readFileSync(0, 'utf8');
+  rejectDuplicateKeys(input);
+  const { rows, report } = JSON.parse(input, validateMilliseconds);
   check(rows, report);
 }
 module.exports = { check };
