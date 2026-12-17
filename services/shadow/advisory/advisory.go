@@ -13,7 +13,7 @@ import (
 var headID = regexp.MustCompile("^([0-9a-f]{40}|[0-9a-f]{64})$")
 
 // Comparison is stored, joined evidence for one decision. Misses contains
-// one row per distinct omitted failure, including failed retries. Delivery
+// one row per omitted failed execution, including failed retries. Delivery
 // deduplication and verification of full-suite coverage precede this boundary.
 type Comparison struct {
 	Decision adapter.Decision
@@ -36,9 +36,12 @@ func Build(decision adapter.Decision, selected, inventory uint64, evidence *Comp
 		return adapter.Summary{}, errors.New("selected count exceeds inventory")
 	}
 	summary := adapter.Summary{Decision: decision, Selected: selected, Inventory: inventory}
-	if evidence != nil && evidence.Decision == decision && evidence.Misses != nil {
-		summary.ObservedMisses = uint64(len(evidence.Misses))
-		summary.ComparisonComplete = evidence.Complete
+	if evidence != nil && evidence.Decision == decision {
+		if misses := shadow.BreakDownMisses(evidence.Misses); misses != nil {
+			// Retries add failed executions but consume only one inventory slot per ID.
+			summary.ObservedMisses = uint64(misses.Total)
+			summary.ComparisonComplete = evidence.Complete && uint64(len(misses.ByID)) <= inventory-selected
+		}
 	}
 	return summary, nil
 }
