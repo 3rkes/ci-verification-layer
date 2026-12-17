@@ -31,6 +31,35 @@ type row struct {
 	Seconds *int64 `json:"seconds"`
 }
 
+// Track presence separately so even null or zero counts as a field.
+type attemptField struct {
+	seen  bool
+	value int
+}
+
+func (a *attemptField) UnmarshalJSON(data []byte) error {
+	if a.seen {
+		return errors.New("duplicate attempt")
+	}
+	a.seen = true
+	return json.Unmarshal(data, &a.value)
+}
+
+func (r *row) UnmarshalJSON(data []byte) error {
+	// Let encoding/json match escaped and case-insensitive keys itself.
+	type plainRow row
+	var decoded struct {
+		plainRow
+		Attempt attemptField `json:"attempt"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*r = row(decoded.plainRow)
+	r.Attempt = decoded.Attempt.value
+	return nil
+}
+
 type input struct {
 	Jobs        []row `json:"jobs"`
 	Allocations []row `json:"allocations"`
