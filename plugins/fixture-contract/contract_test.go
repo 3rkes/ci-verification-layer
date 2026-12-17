@@ -6,8 +6,11 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type scope struct {
@@ -107,6 +110,22 @@ var (
 	headPattern  = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
+func validScopeIdentifier(value string) bool {
+	if !utf8.ValidString(value) || utf8.RuneCountInString(value) > 1024 {
+		return false
+	}
+	nonblank := false
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+		if !unicode.IsSpace(r) {
+			nonblank = true
+		}
+	}
+	return nonblank
+}
+
 func validBinding(v authority) bool {
 	s := v.Scope
 	switch s.Runner {
@@ -115,8 +134,8 @@ func validBinding(v authority) bool {
 		return false
 	}
 	if v.EventVersion != "test-events.v1" || s.PR < 1 ||
-		s.Repo == "" || !headPattern.MatchString(s.Head) || s.Inventory == "" ||
-		s.Decision == "" || s.Run == "" || s.Attempt == "" || len(v.Catalog) == 0 {
+		!validScopeIdentifier(s.Repo) || !headPattern.MatchString(s.Head) || s.Inventory == "" ||
+		s.Decision == "" || !validScopeIdentifier(s.Run) || !validScopeIdentifier(s.Attempt) || len(v.Catalog) == 0 {
 		return false
 	}
 	for id, partition := range v.Catalog {
@@ -474,5 +493,51 @@ func TestRunnerTimingRequiredForCompleteTotal(t *testing.T) {
 			r[2].Time = "2024-02-29T12:34:56.123Z"
 			check(t, reconcile(v, j, collected(), r), true, key{b, 2})
 		})
+	}
+}
+
+func TestRunnerScopeStringBounds(t *testing.T) {
+	for _, runner := range []string{"pytest", "jest", "vitest", "go"} {
+		for _, field := range []string{"Repo", "Run", "Attempt"} {
+			for _, tc := range []struct {
+				name, value string
+				valid       bool
+			}{
+				{"empty", "", false},
+				{"whitespace", " \u2003 ", false},
+				{"invalid_utf8", "x\xff", false},
+				{"nul", "x\x00y", false},
+				{"tab", "x\ty", false},
+				{"control", "x\x1fy", false},
+				{"del", "x\x7fy", false},
+				{"too_long", strings.Repeat("界", 1025), false},
+				{"maximum", strings.Repeat("界", 1024), true},
+				{"minimum", "界", true},
+				{"padded", " x ", true},
+			} {
+				t.Run(runner+"/"+field+"/"+tc.name, func(t *testing.T) {
+					v, j, r := trust(t), job(), rows()
+					v.Scope.Runner, j.Runner = runner, runner
+					switch field {
+					case "Repo":
+						v.Scope.Repo, j.Repo = tc.value, tc.value
+					case "Run":
+						v.Scope.Run, j.Run = tc.value, tc.value
+					case "Attempt":
+						v.Scope.Attempt, j.Attempt = tc.value, tc.value
+					}
+					for i := range r {
+						r[i].Runner = runner
+						r[i].Repo, r[i].Run, r[i].Attempt = j.Repo, j.Run, j.Attempt
+					}
+					c := reconcile(v, j, collected(), r)
+					if tc.valid {
+						check(t, c, true, key{b, 2})
+					} else {
+						check(t, c, false)
+					}
+				})
+			}
+		}
 	}
 }
