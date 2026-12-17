@@ -47,12 +47,18 @@ test('unsupported and mismatched attribution leave the confirmed miss pending', 
   const original = structuredClone(store);
   const evidence = { ...occurrence, source: 'independent-history', change_sha: culprit,
     parent_outcome: 'passed', change_outcome: 'failed' };
+  let serialized = false;
+  const alias = { toJSON() { serialized = true; return 1; } };
   for (const mismatch of [{ source: 'initial-alert' }, { parent_outcome: 'failed' },
-    { change_outcome: 'passed' }, { attempt: 2 }, { tested_sha: culprit },
+    { change_outcome: 'passed' }, { attempt: 2 }, { attempt: [1] },
+    { attempt: new Number(1) }, { attempt: alias }, { attempt: 1n }, { attempt: 1.5 }, { tested_sha: culprit },
     { run: 'night-2' }, { test: 'other' }, { repo: 'other/repo' }, { change_sha: null }]) {
     attribute(store, { ...evidence, ...mismatch }, '2026-01-02T00:01:00Z');
+    assert.equal(serialized, false);
     assert.deepEqual(store, original);
   }
+  checkResolution(JSON.parse(JSON.stringify(store)), '2026-01-01T23:59:59.999999999Z', true);
+  checkResolution(JSON.parse(JSON.stringify(store)), '2026-01-02T00:00:00Z', false);
 });
 
 const history = { ...occurrence, source: 'independent-history', change_sha: culprit,
