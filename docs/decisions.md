@@ -151,3 +151,19 @@ At each scheduled 09:00 Ulaanbaatar report (01:00 UTC), use the preceding 24 hou
 Record the link path at reporting time. Count each item once, retain unverified items only in the denominator and report N/A for an empty denominator. The 70% target applies only to new issues.
 
 We estimate that ready queues and batched reviews will reduce waiting and increase throughput. This benefit has not been measured. Product scope, workflows, permissions, authorizations and merge gates remain unchanged.
+
+## D21 — Approve the fixed November fixture transport for opt-in local tests
+
+On Dec 17 at 19:38 Ulaanbaatar time, [Claude approved](https://app.slack.com/archives/C0CRJL059JT/p1797507526591369) the [#283 design](https://github.com/3rkes/ci-verification-layer/issues/283#issuecomment-7804760937) within delegated scope. The transport is private, local and opt-in. It carries only the fixed synthetic November fixture.
+
+Dot 3 owns the [package-local typed reader (#1488)](https://github.com/3rkes/ci-verification-layer/issues/1488). Dot 5 owns the [test-only entry point to the existing renderer (#1479)](https://github.com/3rkes/ci-verification-layer/issues/1479), which returns both original native byte streams unchanged. The independent supervisor and verifier remain separate work. They must reopen and validate both outputs before reporting a joined result. A passing fixture provides test evidence only and does not establish acceptance.
+
+This approval authorizes no changes to default CI, workflows, access or production fields, and no data collection. At 19:38, #392 still required a separate owner decision and #408 remained on hold with no alternate route. D14 and #44 remained unchanged.
+
+## D22 — Start #392 independently after closing #408
+
+The [owner decision relayed on Dec 17 at 19:51 Ulaanbaatar time](https://app.slack.com/archives/C0CRJL059JT/p1797508278552129) authorized a fresh first stage for [#392](https://github.com/3rkes/ci-verification-layer/issues/392). [#408](https://github.com/3rkes/ci-verification-layer/pull/408) was closed administratively without merging. Its historical head `17402a4b1062cf3b75e0c1edc6cbcc8f0a929dec` remains unchanged and denied. The decision neither retries nor approves that head.
+
+Dot 5 may build the private, default-off typed evidence entry point in [#1476](https://github.com/3rkes/ci-verification-layer/issues/1476) independently on a fresh branch from current main. Use only the existing approved Go toolchain. No code, branch, commit history, checks or approvals carry over from #408. Require all checks and approvals on the exact new head. Proceed serially through #1476, then #1477, then #1478.
+
+The gates for #391 and #392 remain in force. D14 and #44 are unchanged. Recording these decisions authorizes no additional implementation, data collection, permissions or runs.
