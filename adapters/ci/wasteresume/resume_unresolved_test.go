@@ -1,0 +1,32 @@
+package wasteresume
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestReadRetriesUnresolvedNonterminalPage(t *testing.T) {
+	job := Row{Key{4, 1, 9}, 11, 0}
+	attempt := Row{Key{4, 2, 8}, 12, 4}
+	run := Row{Key{5, 1, 8}, 13, 2}
+	start := Page{Rows: []Row{first, job}, Next: 2}
+	middle := Page{Rows: []Row{job, attempt}}
+
+	partial := Read(scope, map[int]Page{1: start, 2: middle}, 2, nil)
+	if partial.Reason != Missing || partial.Resume == nil || !slices.Equal(partial.Rows, []Row{first, job}) {
+		t.Fatalf("unresolved page: got %+v, want Missing with only committed rows and a checkpoint", partial)
+	}
+
+	middle.Next = 3
+	end := Page{Rows: []Row{attempt, run}, Terminal: true}
+	full := Read(scope, map[int]Page{1: start, 2: middle, 3: end}, 3, nil)
+	want := []Row{first, job, attempt, run}
+	if full.Reason != Done || full.Resume != nil || !slices.Equal(full.Rows, want) {
+		t.Fatalf("uninterrupted traversal: got %+v, want Done with %v", full, want)
+	}
+
+	retry := Read(scope, map[int]Page{2: middle, 3: end}, 2, partial.Resume)
+	if retry.Reason != Done || retry.Resume != nil || !slices.Equal(retry.Rows, full.Rows) {
+		t.Fatalf("resolved retry: got %+v, want %+v", retry, full)
+	}
+}
