@@ -8,9 +8,19 @@ CULPRIT = "b" * 40
 TEST = "synthetic/test_total"
 
 
+def valid_sha(value):
+    return (isinstance(value, str)
+            and re.fullmatch(r"[0-9a-f]{40}", value)
+            and value != "0" * 40)
+
+
 def payloads(attempts, overdue_nights):
     by_occurrence = {}
-    for run, attempt, tested, test, selected, outcome, culprit in attempts:
+    for row in attempts:
+        if not isinstance(row, (tuple, list)) or len(row) != 7:
+            yield dict(kind="rejected_row", reason="invalid_occurrence")
+            continue
+        run, attempt, tested, test, selected, outcome, culprit = row
         if outcome != "failed":
             continue
         if type(selected) is not bool:
@@ -21,14 +31,16 @@ def payloads(attempts, overdue_nights):
         if type(attempt) is not int or attempt < 1:
             yield dict(kind="rejected_row", reason="invalid_attempt")
             continue
+        if not (isinstance(run, str) and run.strip()
+                and isinstance(test, str) and test.strip()
+                and valid_sha(tested)):
+            yield dict(kind="rejected_row", reason="invalid_occurrence")
+            continue
         occurrence = (run, attempt, tested, test)
         culprits = by_occurrence.setdefault(occurrence, set())
         if culprit is not None:
             # Missing evidence is neutral. Malformed evidence blocks resolution.
-            valid = (isinstance(culprit, str)
-                     and re.fullmatch(r"[0-9a-f]{40}", culprit)
-                     and culprit != "0" * 40)
-            culprits.add(culprit if valid else None)
+            culprits.add(culprit if valid_sha(culprit) else None)
 
     for (run, attempt, tested, test), culprits in by_occurrence.items():
         culprit = next(iter(culprits)) if len(culprits) == 1 else None
