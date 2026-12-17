@@ -30,14 +30,33 @@ function serialize(row) {
   }
 }
 
+function validatedJson(bytes) {
+  try {
+    if (typeof bytes !== 'string') throw new TypeError()
+    const document = JSON.parse(bytes)
+    // JSON.parse checks grammar but collapses repeated names. Walk the original
+    // tokens, consuming whole strings so punctuation inside them has no effect.
+    const scopes = []
+    for (const [token, key, colon] of bytes.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}]/g)) {
+      if (token === '{') scopes.push(new Set())
+      else if (token === '}') scopes.pop()
+      else if (colon) {
+        const name = JSON.parse(key)
+        const names = scopes.at(-1)
+        if (names.has(name)) throw new Error()
+        names.add(name)
+      }
+    }
+    return JSON.stringify(document)
+  } catch {
+    throw new Error('invalid json')
+  }
+}
+
 // A failing check identifies the sink only. Never include artifact bytes in an error.
 function inspect(sink, bytes) {
-  if (forbidden.some(id => bytes.includes(id))) throw new Error('identifier in ' + sink)
-  if (sink === 'json' && bytes) {
-    let object
-    try { object = JSON.parse(bytes) } catch { throw new Error('invalid json') }
-    if (forbidden.some(id => JSON.stringify(object).includes(id))) throw new Error('identifier in json')
-  }
+  const content = sink === 'json' ? validatedJson(bytes) : bytes
+  if (forbidden.some(id => content.includes(id))) throw new Error('identifier in ' + sink)
 }
 
 const expectedText = `Cohort: partial
@@ -65,7 +84,9 @@ test('partial capture produces independently expected text and JSON', () => {
 
 test('malformed private input yields empty views and fixed diagnostic', () => {
   const output = serialize({ ...capture, seconds: capture.job })
-  for (const [sink, bytes] of Object.entries(output)) inspect(sink, bytes)
+  // A refusal emits no JSON document.
+  inspect('text', output.text)
+  inspect('diagnostic', output.diagnostic)
   assert.deepEqual(output, { text: '', json: '', diagnostic: 'invalid duration' })
 })
 
@@ -127,4 +148,20 @@ test('accepts nested JSON with identifier near-matches', () => {
 
 test('reports malformed nested JSON with a fixed diagnostic', () => {
   checkJsonSink('{"rows":[{"label":"partial"}]', 'invalid json')
+})
+
+test('rejects ambiguous JSON with a fixed diagnostic', () => {
+  for (const json of [
+    '', '  ', '{"count":1,"count":2}',
+    '{"rows":[{"label":1,"\\u006cabel" : 2}]}',
+    '{"a":{},"a":[]}', '{} []'
+  ]) checkJsonSink(json, 'invalid json')
+})
+
+test('accepts independent JSON member scopes and quoted punctuation', () => {
+  checkJsonSink(JSON.stringify({ rows: [{ label: '"a": {}, \\' }, { label: 'partial' }] }))
+})
+
+test('detects an ordinary synthetic JSON marker', () => {
+  checkJsonSink(JSON.stringify({ label: capture.job }), 'identifier in json')
 })
