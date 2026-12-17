@@ -4,8 +4,10 @@ const runs = [
   { id: 'elm', job: 'index-check' },
   { id: 'oak', job: 'format-check' }
 ];
-const [scenario, format] = process.argv.slice(2);
-if (!['verified', 'unknown', 'unverified'].includes(scenario) ||
+const args = process.argv.slice(2);
+const [scenario, format] = args;
+if (args.length !== 2 ||
+    !['verified', 'unknown', 'unverified'].includes(scenario) ||
     !['text', 'json'].includes(format)) {
   console.error('Usage: node cue.js verified|unknown|unverified text|json');
   process.exit(1);
