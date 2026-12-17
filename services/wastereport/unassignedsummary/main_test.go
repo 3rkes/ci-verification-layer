@@ -182,3 +182,56 @@ func TestAmbiguousRetryAttemptInput(t *testing.T) {
 		})
 	}
 }
+
+func TestAmbiguousSecondsRejected(t *testing.T) {
+	const retry = `{"repository":"private-repo","run":"private-run","job":"private-job","tested_revision":"private-rev","attempt":2`
+	const measured = retry + `,"seconds":9}`
+	for _, fields := range []string{
+		`"seconds":9,"seconds":0`,
+		`"seconds":0,"seconds":9`,
+		`"seconds":null,"seconds":9`,
+		`"seconds":9,"seconds":null`,
+		`"seconds":4,"seconds":4`,
+		`"seconds":4,"SeCoNdS":9`,
+		`"sec\u006fnds":9,"seconds":4`,
+	} {
+		ambiguous := retry + `,` + fields + `}`
+		for kind, doc := range map[string]string{
+			"job":        `{"jobs":[` + ambiguous + `]}`,
+			"allocation": `{"jobs":[` + measured + `],"allocations":[` + ambiguous + `]}`,
+		} {
+			var output bytes.Buffer
+			err := report(strings.NewReader(doc), &output)
+			if err == nil || err.Error() != "expected a JSON object with a jobs array" || output.Len() != 0 {
+				t.Errorf("%s with %s: expected a generic error and no output", kind, fields)
+			}
+		}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		job      string
+		timed    int
+		measured any
+	}{
+		{"Omitted", retry + `}`, 0, nil},
+		{"Null", retry + `,"seconds":null}`, 0, nil},
+		{"Zero", retry + `,"seconds":0}`, 1, map[string]int{
+			"observed_seconds": 0, "assigned_seconds": 0, "unassigned_seconds": 0, "unassigned_retry_seconds": 0,
+		}},
+		{"PartialRetry", measured, 1, map[string]int{
+			"observed_seconds": 9, "assigned_seconds": 4, "unassigned_seconds": 5, "unassigned_retry_seconds": 5,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := `{"jobs":[` + tc.job + `],"allocations":[` + retry + `,"seconds":4}]}`
+			var output bytes.Buffer
+			if err := report(strings.NewReader(doc), &output); err != nil {
+				t.Fatal(err)
+			}
+			assertSummary(t, output.Bytes(), map[string]any{
+				"measured_subset": tc.measured, "timed_jobs": tc.timed, "untimed_jobs": 1 - tc.timed,
+			})
+		})
+	}
+}
