@@ -36,7 +36,7 @@ function hasZonedDateTime(timestamp: string): boolean {
 }
 
 export function panel(name: string, history: Page[]): string {
-  const terminal = history[history.length - 1];
+  const terminal = history.at(-1) ?? { state: 'unavailable', reason: 'unavailable: no history pages' };
   const jobs = new Map<string, Job | null>();
   for (const page of history) {
     for (const job of page.records) {

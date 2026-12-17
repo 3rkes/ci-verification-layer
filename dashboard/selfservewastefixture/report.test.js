@@ -183,3 +183,37 @@ function assertUntimed(invalid, control) {
     ]) assert.ok(lines.includes(expected), started_at + ' to ' + ended_at + ' expected ' + expected);
   }
 }
+
+test('no history pages differ from a verified empty page', () => {
+  const unavailableRows = [
+    'Conflicting attempts: 0',
+    'Observed job attempts / window attempts: 0 / unknown',
+    'Observed runtime: unknown',
+    'Timed / observed attempts: 0 / 0',
+    'Observed attempts with unknown duration: 0',
+    'Estimated runner cost: unknown',
+    'Priced / observed attempts: 0 / 0',
+    'Timed attempts excluded from estimate: unknown'
+  ];
+  assert.deepEqual(panel('weekly', []).split('\n'), [
+    'History — weekly (unavailable: no history pages)', ...unavailableRows
+  ]);
+  assert.deepEqual(panel('weekly', [
+    { records: [], state: 'complete', reason: null }
+  ]).split('\n'), [
+    'History — weekly',
+    'Conflicting attempts: 0',
+    'Observed job attempts / window attempts: 0 / 0',
+    'Observed runtime: 0 s (total)',
+    'Timed / observed attempts: 0 / 0',
+    'Observed attempts with unknown duration: 0',
+    'Estimated runner cost: USD 0.000 (total)',
+    'Priced / observed attempts: 0 / 0',
+    'Timed attempts excluded from estimate: 0 (0 s observed)'
+  ]);
+  assert.deepEqual(panel('weekly', [
+    { records: [], state: 'unavailable', reason: 'access denied' }
+  ]).split('\n'), [
+    'History — weekly (access denied)', ...unavailableRows
+  ]);
+});
