@@ -18,8 +18,13 @@ const currentProof = { run: currentRun.id, slot: today };
 
 function completeRun(run) {
   if (run.workflow !== workflow || run.sha !== sha || run.state !== 'completed') return false;
+  if (!Array.isArray(run.results) || run.results.length !== inventory.length) return false;
   const remaining = new Set(inventory);
-  for (const [attempt, outcome] of run.results) {
+  for (let i = 0; i < run.results.length; i++) {
+    if (!Object.hasOwn(run.results, i)) return false;
+    const row = run.results[i];
+    if (!Array.isArray(row) || row.length !== 2 || !Object.hasOwn(row, 0) || !Object.hasOwn(row, 1)) return false;
+    const [attempt, outcome] = row;
     if (!['pass', 'fail'].includes(outcome) || !remaining.delete(attempt)) return false;
   }
   return remaining.size === 0;
@@ -91,6 +96,40 @@ for (const allowLate of [false, true]) {
       const todayOnly = { ...neither, [today]: 'complete' };
       for (const runs of [[invalid, currentRun], [currentRun, invalid]]) {
         assert.deepEqual(slotStates(runs, [previousProof, currentProof], allowLate), todayOnly);
+      }
+    });
+  }
+}
+
+const [beta, failure, retry] = currentRun.results;
+const invalidResults = [
+  ['absent results', undefined],
+  ['null results', null],
+  ['absent row', [beta, undefined, retry]],
+  ['null row', [beta, null, retry]],
+  ['sparse results', [beta, , retry]],
+  ['sparse attempt', [beta, [, 'fail'], retry]],
+  ['sparse outcome', [beta, ['alpha/1', ,], retry]],
+  ['short row', [beta, ['alpha/1'], retry]],
+  ['extra field', [beta, [...failure, 'extra'], retry]],
+];
+
+for (const allowLate of [false, true]) {
+  test(`reordered failure and passing retry complete today's slot (allowLate=${allowLate})`, () => {
+    const run = { ...currentRun, results: [retry, beta, failure] };
+    assert.deepEqual(slotStates([run], [currentProof], allowLate), { ...neither, [today]: 'complete' });
+  });
+
+  for (const [name, results] of invalidResults) {
+    test(`${name} leaves today's slot outstanding (allowLate=${allowLate})`, () => {
+      assert.deepEqual(slotStates([{ ...currentRun, results }], [currentProof], allowLate), neither);
+    });
+
+    test(`${name} preserves a valid sibling in either order (allowLate=${allowLate})`, () => {
+      const invalid = { ...currentRun, results };
+      const valid = { ...previousRun, startedAt: yesterday + 'T23:59:00Z' };
+      for (const runs of [[invalid, valid], [valid, invalid]]) {
+        assert.deepEqual(slotStates(runs, [previousProof, currentProof], allowLate), previousOnly);
       }
     });
   }
