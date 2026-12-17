@@ -101,11 +101,22 @@ export function replay(history) {
   return report;
 }
 
+// JSON.parse can round a fraction to an integer, including underflow to zero.
+// After shifting the decimal point, only zeros may remain to its right.
+function integralMilliseconds(raw) {
+  const [mantissa, exponent = '0'] = raw.split(/[eE]/);
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = whole + fraction;
+  const places = fraction.length - Number(exponent);
+  return places <= 0 || !/[1-9]/.test(digits.slice(-places));
+}
+
 // JSON.parse validates the grammar but silently overwrites duplicate object fields.
 function readHistory(path) {
   const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
   const history = JSON.parse(source);
   const objects = [];
+  const number = /\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;
   for (const match of source.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/gs)) {
     const token = match[0];
     if (token === '{') objects.push(new Set());
@@ -115,6 +126,11 @@ function readHistory(path) {
       const fields = objects.at(-1);
       requireEvidence(!fields.has(key), 'duplicate field ' + key);
       fields.add(key);
+      if (key === 'duration_ms') {
+        number.lastIndex = match.index + token.length;
+        const value = number.exec(source);
+        if (value) requireEvidence(integralMilliseconds(value[1]), 'invalid duration_ms');
+      }
     }
   }
   return history;

@@ -28,10 +28,43 @@ test('CI replays the stored history through the CLI', () => {
   assert.deepEqual(new_misses, []);
 });
 
-test('CLI flags new misses even when total stays flat and rejects incomplete evidence', t => {
+function temporaryHistory(t) {
   const dir = mkdtempSync(join(tmpdir(), 'replay-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const path = join(dir, 'history.json');
+  return join(dir, 'history.json');
+}
+
+test('CLI rejects rounded fractional observation milliseconds', t => {
+  const path = temporaryHistory(t);
+  const data = history();
+  const record = data.runs[0];
+  record.before[0].reason = '"duration_ms": -1e-400';
+  // Both selectors run parser, so even the maximum safe value cannot overflow savings.
+  record.results.at(-1).duration_ms = 'raw';
+  const check = raw => {
+    writeFileSync(path, JSON.stringify(data).replace('"raw"', raw));
+    return run(path);
+  };
+  for (const raw of ['1.00000000000000001', '-1e-400', '9007199254740990.9', '9007199254740992']) {
+    const result = check(raw);
+    assert.equal(result.status, 2, raw);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /invalid duration_ms/);
+  }
+  for (const raw of ['1.0', '1e3', '1200e-2', '0e-400', '9007199254740991']) {
+    const result = check(raw);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).before.skips[0].reason, record.before[0].reason);
+  }
+  record.results[0].duration_ms = Number.MAX_SAFE_INTEGER;
+  const overflow = check('1');
+  assert.equal(overflow.status, 2);
+  assert.equal(overflow.stdout, '');
+  assert.match(overflow.stderr, /duration total overflow/);
+});
+
+test('CLI flags new misses even when total stays flat and rejects incomplete evidence', t => {
+  const path = temporaryHistory(t);
   const data = history();
   const record = data.runs[0];
   record.results.push({ ...record.results.at(-1), observation_id: 'retry' });
