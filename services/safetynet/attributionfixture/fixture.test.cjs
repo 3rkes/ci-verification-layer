@@ -104,3 +104,46 @@ test('interleaved retries retain annotations and order through attribution corre
     ]);
   }
 });
+
+test('caller mutations cannot rewrite attribution history across retries and corrections', () => {
+  const fixture = new MissFixture();
+  const retry = { ...miss, test_attempt: 2, flaky_classification: 'flaky' };
+  const attributedA = { status: 'attributed', commit_sha: a };
+  const attributedB = { status: 'attributed', commit_sha: b };
+
+  for (const record of [miss, retry]) {
+    const submitted = structuredClone(record);
+    fixture.observe(submitted);
+    submitted.pr = 999;
+    submitted.observed_at = '2026-11-01T11:00:00Z';
+    submitted.flaky_classification = 'changed';
+  }
+  assert.deepEqual(fixture.observedMisses, [miss, retry]);
+
+  for (const [record, candidates, first, second] of [
+    [miss, [a], attributedA, pending],
+    [retry, [b], attributedA, attributedB],
+    [miss, [a, b], pending, attributedB],
+    [miss, [b], attributedB, attributedB],
+  ]) {
+    const submitted = structuredClone(record);
+    const snapshot = { complete: true, candidates };
+    fixture.updateCandidates(submitted, snapshot);
+    submitted.pr = 999;
+    submitted.observed_at = '2026-11-01T11:00:00Z';
+    submitted.test_attempt = 3;
+    snapshot.complete = false;
+    candidates.splice(0, candidates.length, candidates[0] === a ? b : a);
+
+    const expected = [{ ...miss, attribution: first }, { ...retry, attribution: second }];
+    const read = fixture.observedMisses;
+    assert.deepEqual(read, expected);
+    for (const entry of read) {
+      entry.attribution.status = 'changed';
+      entry.attribution.commit_sha = 'changed';
+    }
+    assert.deepEqual(fixture.observedMisses, expected);
+    fixture.observe(structuredClone(record));
+    assert.deepEqual(fixture.observedMisses, expected);
+  }
+});
