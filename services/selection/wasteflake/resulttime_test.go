@@ -11,7 +11,7 @@ import (
 	wf "github.com/3rkes/ci-verification-layer/services/selection/wasteflake"
 )
 
-func duration(ms int64) *int64 { return &ms }
+func resultTimeDuration(ms int64) *int64 { return &ms }
 
 func occurrence(attempt int, result string, ms *int64) wf.Observation {
 	return wf.Observation{
@@ -20,7 +20,7 @@ func occurrence(attempt int, result string, ms *int64) wf.Observation {
 	}
 }
 
-func batches(rows ...wf.Observation) (wf.JobEvents, wf.JobClassifications) {
+func resultTimeBatches(rows ...wf.Observation) (wf.JobEvents, wf.JobClassifications) {
 	scope := wf.JobScope{Repo: "private-repo", HeadSHA: "private-head", RunID: "private-run", RunAttemptID: "private-attempt", JobID: "private-job"}
 	labels := make(map[wf.Key]string)
 	for _, row := range rows {
@@ -30,7 +30,7 @@ func batches(rows ...wf.Observation) (wf.JobEvents, wf.JobClassifications) {
 }
 
 func measured(count int, ms int64) wf.FlakyResultTime {
-	return wf.FlakyResultTime{Count: count, KnownFlakyMS: duration(ms), Status: wf.SubtotalMeasured}
+	return wf.FlakyResultTime{Count: count, KnownFlakyMS: resultTimeDuration(ms), Status: wf.SubtotalMeasured}
 }
 
 var emptyTime = wf.FlakyResultTime{Status: wf.SubtotalUnavailable}
@@ -41,7 +41,7 @@ func checkSummary(t *testing.T, events wf.JobEvents, labels wf.JobClassification
 	for i, row := range before {
 		before[i].Coverage = slices.Clone(row.Coverage)
 		if row.DurationMS != nil {
-			before[i].DurationMS = duration(*row.DurationMS)
+			before[i].DurationMS = resultTimeDuration(*row.DurationMS)
 		}
 	}
 	saved := make(map[wf.Key]string)
@@ -60,11 +60,11 @@ func checkSummary(t *testing.T, events wf.JobEvents, labels wf.JobClassification
 }
 
 func TestFlakyResultsPartition(t *testing.T) {
-	failure := occurrence(1, "failed", duration(8))
-	pass := occurrence(2, "passed", duration(5))
-	clean := occurrence(4, "failed", duration(20))
-	unknown := occurrence(5, "passed", duration(30))
-	events, labels := batches(failure, failure, pass, occurrence(3, "FAILED", duration(2)), clean, unknown)
+	failure := occurrence(1, "failed", resultTimeDuration(8))
+	pass := occurrence(2, "passed", resultTimeDuration(5))
+	clean := occurrence(4, "failed", resultTimeDuration(20))
+	unknown := occurrence(5, "passed", resultTimeDuration(30))
+	events, labels := resultTimeBatches(failure, failure, pass, occurrence(3, "FAILED", resultTimeDuration(2)), clean, unknown)
 	labels.Labels[clean.Key] = "non_flaky"
 	delete(labels.Labels, unknown.Key)
 	want := wf.FlakyResultSummary{Failed: measured(1, 8), Passed: measured(1, 5), Other: measured(1, 2), Overall: measured(3, 15), Incomplete: true}
@@ -74,15 +74,15 @@ func TestFlakyResultsPartition(t *testing.T) {
 }
 
 func TestFlakyResultsLonePass(t *testing.T) {
-	events, labels := batches(occurrence(1, "passed", duration(5)))
+	events, labels := resultTimeBatches(occurrence(1, "passed", resultTimeDuration(5)))
 	checkSummary(t, events, labels, wf.FlakyResultSummary{Failed: emptyTime, Passed: measured(1, 5), Other: emptyTime, Overall: measured(1, 5)})
 }
 
 func TestFlakyResultsConflict(t *testing.T) {
-	a := occurrence(1, "failed", duration(9))
+	a := occurrence(1, "failed", resultTimeDuration(9))
 	b := a
 	b.Result = "passed"
-	events, labels := batches(a, a, occurrence(2, "private-other", duration(3)), b)
+	events, labels := resultTimeBatches(a, a, occurrence(2, "private-other", resultTimeDuration(3)), b)
 	want := wf.FlakyResultSummary{Failed: emptyTime, Passed: emptyTime, Other: measured(1, 3), Overall: measured(1, 3), Incomplete: true}
 	checkSummary(t, events, labels, want)
 	slices.Reverse(events.Events)
@@ -90,11 +90,11 @@ func TestFlakyResultsConflict(t *testing.T) {
 }
 
 func TestFlakyResultsUntimedAndZero(t *testing.T) {
-	events, labels := batches(occurrence(1, "failed", nil), occurrence(2, "failed", duration(-1)))
+	events, labels := resultTimeBatches(occurrence(1, "failed", nil), occurrence(2, "failed", resultTimeDuration(-1)))
 	untimed := wf.FlakyResultTime{Count: 2, Untimed: 2, Status: wf.SubtotalUnavailable}
 	want := wf.FlakyResultSummary{Failed: untimed, Passed: emptyTime, Other: emptyTime, Overall: untimed, Incomplete: true}
 	checkSummary(t, events, labels, want)
-	zero := occurrence(3, "passed", duration(0))
+	zero := occurrence(3, "passed", resultTimeDuration(0))
 	events.Events = append(events.Events, zero)
 	labels.Labels[zero.Key] = "flaky"
 	want.Passed = measured(1, 0)
@@ -104,11 +104,11 @@ func TestFlakyResultsUntimedAndZero(t *testing.T) {
 }
 
 func TestFlakyResultsOverflow(t *testing.T) {
-	events, labels := batches(occurrence(1, "failed", duration(math.MaxInt64)), occurrence(2, "passed", duration(1)))
+	events, labels := resultTimeBatches(occurrence(1, "failed", resultTimeDuration(math.MaxInt64)), occurrence(2, "passed", resultTimeDuration(1)))
 	overflow := wf.FlakyResultTime{Count: 2, Status: wf.SubtotalOverflow}
 	want := wf.FlakyResultSummary{Failed: measured(1, math.MaxInt64), Passed: measured(1, 1), Other: emptyTime, Overall: overflow, Incomplete: true}
 	checkSummary(t, events, labels, want)
-	extra := occurrence(3, "failed", duration(1))
+	extra := occurrence(3, "failed", resultTimeDuration(1))
 	events.Events = append(events.Events, extra)
 	labels.Labels[extra.Key] = "flaky"
 	want.Failed = overflow
@@ -119,7 +119,7 @@ func TestFlakyResultsOverflow(t *testing.T) {
 }
 
 func TestFlakyResultsRejectForeignEvidence(t *testing.T) {
-	events, labels := batches(occurrence(1, "passed", duration(3)))
+	events, labels := resultTimeBatches(occurrence(1, "passed", resultTimeDuration(3)))
 	reject := func() {
 		t.Helper()
 		got, err := wf.SummarizeFlakyResults(events.Scope, events, labels)
@@ -127,7 +127,7 @@ func TestFlakyResultsRejectForeignEvidence(t *testing.T) {
 			t.Fatalf("expected empty summary and anonymous error, got %+v, %v", got, err)
 		}
 	}
-	foreign := occurrence(2, "failed", duration(7))
+	foreign := occurrence(2, "failed", resultTimeDuration(7))
 	foreign.Repo = "private-foreign"
 	events.Events = append(events.Events, foreign)
 	reject()
