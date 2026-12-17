@@ -229,10 +229,25 @@ func ListJobAttempts(ctx context.Context, q Query, t http.RoundTripper, retained
 			})
 		}
 	}
-	for k, v := range rows {
-		if bad[k] {
-			continue
+	// Validate in output order so the first diagnostic is deterministic.
+	keys := make([]Key, 0, len(rows))
+	for k := range rows {
+		if !bad[k] {
+			keys = append(keys, k)
 		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if a.Run != b.Run {
+			return a.Run < b.Run
+		}
+		if a.Attempt != b.Attempt {
+			return a.Attempt < b.Attempt
+		}
+		return a.Job < b.Job
+	})
+	for _, k := range keys {
+		v := rows[k]
 		j := v.Job
 		if j.Status == "not_run" && j.Start == "" && j.End == "" {
 			continue
@@ -268,16 +283,6 @@ func ListJobAttempts(ctx context.Context, q Query, t http.RoundTripper, retained
 			w.out.Records = append(w.out.Records, v)
 		}
 	}
-	sort.Slice(w.out.Records, func(i, j int) bool {
-		a, b := w.out.Records[i].Key, w.out.Records[j].Key
-		if a.Run != b.Run {
-			return a.Run < b.Run
-		}
-		if a.Attempt != b.Attempt {
-			return a.Attempt < b.Attempt
-		}
-		return a.Job < b.Job
-	})
 	if !retained {
 		w.partial("unknown_retention")
 	}
