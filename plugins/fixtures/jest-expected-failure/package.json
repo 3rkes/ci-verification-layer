@@ -1,0 +1,7 @@
+{
+  "name": "jest-expected-failure",
+  "private": true,
+  "scripts": {
+    "test": "node --test observe.test.cjs"
+  }
+}
