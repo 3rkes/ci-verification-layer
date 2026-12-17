@@ -20,6 +20,7 @@ if (recordFile) {
   const record = JSON.parse(readFileSync(recordFile, 'utf8'));
   const runs = jobs.map(({run, attempt}) => ({run, attempt}));
   if (record?.finding === 'equivalent' && typeof record.id === 'string' && record.id.trim() &&
+      !/[\r\n\v\f\u0085\u2028\u2029]/.test(record.id) &&
       (isDeepStrictEqual(record.runs, runs) || isDeepStrictEqual(record.runs, [...runs].reverse()))) {
     report.finding = `Duplicate run work established by ${record.id}.`;
   }
