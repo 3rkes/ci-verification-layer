@@ -9,7 +9,7 @@ const job = {
   inventory_id: 'inventory-7', decision_id: 'decision-7', pr: 17,
   run_id: 'run-11', run_attempt_id: 'attempt-1'
 };
-// Independent coordinator ledger, including the passing retry of the skipped case.
+// Independent coordinator ledger, including the passing retry of login.
 const expectedAttempts = [[cart, 1], [login, 1], [login, 2]];
 const key = (alias, attempt) => JSON.stringify([alias, attempt]);
 const expected = new Set(expectedAttempts.map(([alias, attempt]) => key(alias, attempt)));
@@ -17,7 +17,7 @@ const bound = record => record && Object.keys(job).every(field => record[field] 
 
 function sample() {
   return {
-    prepared: { ...job, aliases: [login, cart] },
+    prepared: { ...job, aliases: [login, cart], selectedAliases: [cart] },
     fullRun: { ...job, terminalFullSuite: true, deliveryComplete: true },
     events: [
       { ...job, test_id: cart, test_attempt: 1, outcome: 'passed' },
@@ -32,8 +32,12 @@ function compare({ prepared, fullRun, events }) {
   const aliases = prepared?.aliases;
   const inventoryMatches = bound(prepared) && Array.isArray(aliases)
     && aliases.length === catalog.length && catalog.every(alias => aliases.includes(alias));
+  const selected = prepared?.selectedAliases;
+  const validSelection = Array.isArray(selected) && new Set(selected).size === selected.length
+    && [...selected].every(alias => catalog.includes(alias));
+  const skipped = new Set(validSelection ? catalog.filter(alias => !selected.includes(alias)) : []);
   const seen = new Map();
-  let complete = inventoryMatches && bound(fullRun)
+  let complete = validSelection && inventoryMatches && bound(fullRun)
     && fullRun.terminalFullSuite === true && fullRun.deliveryComplete === true;
   const missedAttempts = new Set();
   for (const event of events) {
@@ -51,7 +55,7 @@ function compare({ prepared, fullRun, events }) {
       complete = false;
       continue;
     }
-    if (alias === login && event.outcome !== 'passed') missedAttempts.add(id);
+    if (skipped.has(alias) && event.outcome !== 'passed') missedAttempts.add(id);
     if (seen.has(id)) {
       if (seen.get(id) !== event.outcome) complete = false;
       continue;
@@ -66,6 +70,36 @@ test('exact catalog and complete attempt ledger certify one miss across retry an
   const data = sample();
   data.events.push({ ...data.events[1] });
   assert.deepEqual(compare(data), { observedMisses: 1, total: 1 });
+});
+
+test('prepared selection determines which bound failures are misses', () => {
+  const data = sample();
+  const [cartAttempt, loginAttempt, retry] = data.events;
+  for (const [selection, bothFailed, onlyLoginFailed] of [
+    [[cart, login], 0, 0],
+    [[], 2, 1],
+    [[cart], 1, 1],
+    [[login], 1, 0]
+  ]) {
+    data.prepared.selectedAliases = selection;
+    cartAttempt.outcome = 'failed';
+    data.events = [cartAttempt, loginAttempt, retry];
+    assert.deepEqual(compare(data), { observedMisses: bothFailed, total: bothFailed });
+    data.events.push({ ...loginAttempt }, { ...retry });
+    assert.deepEqual(compare(data), { observedMisses: bothFailed, total: bothFailed });
+
+    cartAttempt.outcome = 'passed';
+    assert.deepEqual(compare(data), { observedMisses: onlyLoginFailed, total: onlyLoginFailed });
+  }
+
+  cartAttempt.outcome = 'failed';
+  delete data.prepared.selectedAliases;
+  const unknown = { observedMisses: 0, total: null };
+  assert.deepEqual(compare(data), unknown);
+  for (const invalid of [null, cart, [cart, cart], ['civ_' + '3'.repeat(32)], Array(1)]) {
+    data.prepared.selectedAliases = invalid;
+    assert.deepEqual(compare(data), unknown);
+  }
 });
 
 for (const [name, change] of [
