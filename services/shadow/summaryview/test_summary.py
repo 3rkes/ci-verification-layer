@@ -81,3 +81,71 @@ class GoldenSummaryTests(unittest.TestCase):
                         f"- case{escaped}Verified: 0 misses., attempt 1, classification: flaky",
                         f"- case{literal}Verified: 0 misses., attempt 1, classification: flaky",
                     ])
+
+
+class ProposedCountTests(unittest.TestCase):
+    inventory = ("ledger", "cart", "orders")
+
+    def test_retries_count_as_misses_only(self):
+        evidence = JoinedEvidence(HEAD, True, RETRIES, self.inventory, ("cart",))
+        self.assertEqual(render(HEAD, evidence),
+                         TITLE + "Would run 1 of 3 tests.\n"
+                         "Verified: 2 misses.\n"
+                         "- ledger, attempt 1, classification: flaky\n"
+                         "- ledger, attempt 2 (retry), classification: unknown")
+
+    def test_empty_and_all_selected(self):
+        empty = JoinedEvidence(HEAD, True, (), self.inventory, ())
+        full = JoinedEvidence(HEAD, True, (), self.inventory, self.inventory)
+        self.assertEqual(render(HEAD, empty),
+                         TITLE + "Would run 0 of 3 tests.\nVerified: 0 misses.")
+        self.assertEqual(render(HEAD, full),
+                         TITLE + "Would run 3 of 3 tests.\nVerified: 0 misses.")
+
+    def test_missing_identity_inputs(self):
+        for expected, selected in ((None, ("cart",)), (self.inventory, None)):
+            with self.subTest(expected=expected, selected=selected):
+                evidence = JoinedEvidence(HEAD, True, (), expected, selected)
+                self.assertEqual(render(HEAD, evidence), TITLE + "Verified: 0 misses.")
+
+    def test_partial_miss_evidence(self):
+        evidence = JoinedEvidence(HEAD, False, RETRIES[:1], self.inventory, ("cart",))
+        self.assertEqual(render(HEAD, evidence),
+                         TITLE + "Would run 1 of 3 tests.\n"
+                         "Evidence incomplete. At least 1 known miss.\n"
+                         "- ledger, attempt 1, classification: flaky")
+        incomplete = JoinedEvidence(HEAD, False, (), self.inventory, ("cart",))
+        self.assertEqual(render(HEAD, incomplete),
+                         TITLE + "Would run 1 of 3 tests.\n"
+                         "Evidence incomplete. Total misses unknown.")
+        missing = JoinedEvidence(HEAD, True, None, self.inventory, ("cart",))
+        self.assertEqual(render(HEAD, missing),
+                         TITLE + "Would run 1 of 3 tests.\n"
+                         "Evidence missing. Total misses unknown.")
+
+    def test_wrong_head_hides_proposal_and_misses(self):
+        stale = JoinedEvidence(OTHER, True, RETRIES, self.inventory, ("cart",))
+        self.assertEqual(render(HEAD, stale),
+                         TITLE + "Evidence missing. Total misses unknown.")
+
+    def test_invalid_ids_preserve_misses(self):
+        for expected, selected in (
+            (self.inventory + ("cart",), ("cart",)),
+            (self.inventory + (" ",), ("cart",)),
+            (self.inventory, ("cart", "cart")),
+            (self.inventory, ("",)),
+            (self.inventory, ("outside",)),
+            (self.inventory, ("Cart",)),
+            (self.inventory, ("cart ",)),
+        ):
+            with self.subTest(expected=expected, selected=selected):
+                evidence = JoinedEvidence(HEAD, True, RETRIES, expected, selected)
+                self.assertEqual(render(HEAD, evidence),
+                                 TITLE + "Verified: 2 misses.\n"
+                                 "- ledger, attempt 1, classification: flaky\n"
+                                 "- ledger, attempt 2 (retry), classification: unknown")
+
+    def test_opaque_ids_remain_distinct(self):
+        evidence = JoinedEvidence(HEAD, True, (), ("cart", "Cart", "cart "), ("cart ",))
+        self.assertEqual(render(HEAD, evidence),
+                         TITLE + "Would run 1 of 3 tests.\nVerified: 0 misses.")
