@@ -88,3 +88,39 @@ test('second artifact write failure exposes no partial or stale pair', t => {
   assert.deepEqual(fs.readdirSync(root), [path.basename(prior)]);
   checkPair(prior, root, alpha, 7);
 });
+
+for (const [selection, observed] of [
+  [alpha, '2026-01-04T12:00:00.000Z'],
+  [beta, '2026-02-04T12:00:00.000Z'],
+]) {
+  const [repo, start, end] = selection;
+  test(`${repo} adjoining windows count the observation once across millisecond splits`, t => {
+    const root = temp(t);
+    const saved = new Map();
+
+    function report(args, expected) {
+      const dir = success(root, args, expected);
+      for (const [file, bytes] of saved) {
+        assert.deepEqual(fs.readFileSync(file), bytes, file);
+      }
+      const json = path.join(dir, 'report.json');
+      const text = path.join(dir, 'report.txt');
+      assert.ok(!saved.has(json), 'each invocation needs a new directory');
+      saved.set(json, fs.readFileSync(json));
+      saved.set(text, fs.readFileSync(text));
+      return {
+        json: JSON.parse(saved.get(json)).minutes,
+        text: Number(/^Subtotal: (\d+) minutes$/m.exec(saved.get(text).toString())[1]),
+      };
+    }
+
+    const whole = report(selection, 7);
+    for (const [offset, before, after] of [[-1, 0, 7], [0, 0, 7], [1, 7, 0]]) {
+      const split = new Date(Date.parse(observed) + offset).toISOString();
+      const left = report([repo, start, split], before);
+      const right = report([repo, split, end], after);
+      assert.equal(left.json + right.json, whole.json, split);
+      assert.equal(left.text + right.text, whole.text, split);
+    }
+  });
+}
