@@ -1,5 +1,8 @@
 """Offline advisory evidence. Run python3 policy_evidence.py < snapshot.json.
 
+Input is one UTF-8 JSON object up to 65,536 bytes. The fresh flag covers
+the shared snapshot. The complete flag covers Policy history only. Optional
+labels_fresh and history_fresh flags can narrow the shared freshness claim.
 See test_policy_evidence.snapshot for the exact schema. Supply expected identity
 independently. Only a reviewer who verified provenance, freshness and completeness
 outside this program can set those flags. Stdin cannot authenticate itself.
@@ -12,6 +15,7 @@ import re
 import sys
 
 REPO = "3rkes/ci-verification-layer"
+MAX_BYTES = 65536
 OWNER = r"dot-[1-5]"
 
 
@@ -35,10 +39,12 @@ def positive(n):
 
 
 def inspect_snapshot(data, report):
-    schema(data, "expected observed trusted fresh complete closes issue title_prefix declared pr_labels issue_labels runs")
-    for flag in ("trusted", "fresh", "complete"):
-        require(data[flag] is True, flag)
-    target = data["expected"]
+    allowed = ("expected observed trusted fresh complete closes issue title_prefix "
+               "declared pr_labels issue_labels runs labels_fresh history_fresh")
+    require(type(data) is dict and set(data) <= set(allowed.split()), "schema")
+    for flag in ("trusted", "fresh"):
+        require(data.get(flag) is True, flag)
+    target = data.get("expected")
     schema(target, "repo pr branch sha")
     require(target["repo"] == REPO and positive(target["pr"]), "repo/pr")
     require(re.fullmatch("[0-9a-f]{40}", target["sha"]), "sha")
@@ -50,8 +56,23 @@ def inspect_snapshot(data, report):
     def bound(value):
         return json.dumps(value, sort_keys=True) == identity
 
-    require(bound(data["observed"]), "observed")
+    require(bound(data.get("observed")), "observed")
     report["revision"] = target
+    for name, check, context in (("ownership", ownership, branch),
+                                 ("history", history, bound)):
+        try:
+            check(data, report, context)
+        except KeyError as error:
+            report[name + "_reason"] = "missing " + error.args[0]
+        except (TypeError, RecursionError, OverflowError):
+            report[name + "_reason"] = "invalid evidence"
+        except ValueError as error:
+            report[name + "_reason"] = str(error)[:120]
+
+
+def ownership(data, report, branch):
+    require(data.get("labels_fresh", True) is True, "labels_fresh")
+    target = report["revision"]
     issue = data["issue"]
     schema(issue, "repo number")
     require(issue["repo"] == REPO and positive(issue["number"])
@@ -73,6 +94,13 @@ def inspect_snapshot(data, report):
         labels[field] = values
     report.update(current_labels=labels, owners=owners, linked_issue=issue["number"],
                   branch_issue=int(branch[2]))
+    same = len(set(owners.values())) == 1 and int(branch[2]) == issue["number"]
+    report["ownership"] = "agreement" if same else "disagreement"
+
+
+def history(data, report, bound):
+    require(data.get("history_fresh", True) is True, "history_fresh")
+    require(data["complete"] is True, "complete")
     runs = data["runs"]
     require(type(runs) is list and runs, "runs")
     seen = set()
@@ -90,20 +118,32 @@ def inspect_snapshot(data, report):
         seen.add(number)
         observations.append({"url": f"https://github.com/{REPO}/actions/runs/{number}",
                              "outcome": run["outcome"]})
-    report.update(first_observed=observations[0], latest=observations[-1],
+    report.update(history=observations, first_observed=observations[0], latest=observations[-1],
                   failures=[r for r in observations if r["outcome"] == "failure"])
-    require(runs[0]["opened"], "opening unconfirmed")
-    report["opening"] = observations[0]
-    same = len(set(owners.values())) == 1 and int(branch[2]) == issue["number"]
-    report["ownership"] = "agreement" if same else "disagreement"
+    if runs[0]["opened"]:
+        report["opening"] = observations[0]
+    else:
+        report["opening_reason"] = "opening unconfirmed"
+
+
+def reject_constant(_):
+    raise ValueError("invalid JSON")
 
 
 def main():
-    report = dict.fromkeys(("ownership", "opening", "first_observed", "latest",
+    report = dict.fromkeys(("ownership", "history", "opening", "first_observed", "latest",
                             "current_labels", "failures"), "unknown")
     report["authority"] = False
+    report["freshness"] = "author-supplied, unverified"
     try:
-        inspect_snapshot(json.load(sys.stdin, object_pairs_hook=unique), report)
+        raw = sys.stdin.buffer.read(MAX_BYTES + 1)
+        require(isinstance(raw, bytes), "stdin read failed")
+        require(len(raw) <= MAX_BYTES, "input too large")
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique,
+                          parse_constant=reject_constant)
+        inspect_snapshot(data, report)
+    except OSError:
+        report["reason"] = "stdin read failed"
     except json.JSONDecodeError:
         report["reason"] = "invalid JSON"
     except (TypeError, RecursionError, UnicodeError, OverflowError):
