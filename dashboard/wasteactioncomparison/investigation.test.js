@@ -43,12 +43,23 @@ function verifyReview(t, review, finding) {
   const dir = mkdtempSync(join(tmpdir(), 'synthetic-review-'));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   const file = join(dir, 'review.json');
-  writeFileSync(file, JSON.stringify(review));
+  writeFileSync(file, Buffer.isBuffer(review) ? review : JSON.stringify(review));
   verify([file], finding);
 }
 
 const [first, second] = expected.jobs.map(({run, attempt}) => ({run, attempt}));
 const review = {id:'synthetic-review-4', finding:'equivalent', runs:[first, second]};
+
+test('invalid UTF-8 inside a review ID withholds the finding in text and JSON', t => {
+  const bytes = Buffer.from(JSON.stringify({...review, id:'synthetic-#-4'}));
+  bytes[bytes.indexOf('#')] = 0xff;
+  verifyReview(t, bytes);
+});
+
+test('valid UTF-8 U+FFFD inside a review ID survives in text and JSON', t => {
+  const id = 'synthetic-\uFFFD-4';
+  verifyReview(t, {...review, id}, `Duplicate run work established by ${id}.`);
+});
 
 test('reversed exact pair supports the finding in text and JSON', t => {
   verifyReview(t, {...review, runs:[second, first]}, 'Duplicate run work established by synthetic-review-4.');
