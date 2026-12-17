@@ -23,6 +23,20 @@ class JoinedEvidence:
     head: str
     complete: bool
     misses: tuple[Miss, ...] | None
+    expected_ids: tuple[str, ...] | None = None
+    selected_ids: tuple[str, ...] | None = None
+
+
+def _identities(ids: tuple[str, ...] | None) -> set[str] | None:
+    """Reject malformed inventories without normalizing opaque identities."""
+    if not isinstance(ids, tuple):
+        return None
+    unique = set()
+    for test in ids:
+        if not isinstance(test, str) or not test.strip() or test in unique:
+            return None
+        unique.add(test)
+    return unique
 
 
 def render(head: str, evidence: JoinedEvidence | None = None) -> str:
@@ -31,7 +45,16 @@ def render(head: str, evidence: JoinedEvidence | None = None) -> str:
         raise ValueError("expected a full lowercase commit SHA")
 
     lines = [f"Shadow summary for {head}"]
-    if evidence is None or evidence.head != head or evidence.misses is None:
+    if evidence is None or evidence.head != head:
+        lines.append("Evidence missing. Total misses unknown.")
+        return "\n".join(lines)
+
+    expected = _identities(evidence.expected_ids)
+    selected = _identities(evidence.selected_ids)
+    if expected is not None and selected is not None and selected <= expected:
+        lines.append(f"Would run {len(selected)} of {len(expected)} tests.")
+
+    if evidence.misses is None:
         lines.append("Evidence missing. Total misses unknown.")
     else:
         count = len(evidence.misses)
