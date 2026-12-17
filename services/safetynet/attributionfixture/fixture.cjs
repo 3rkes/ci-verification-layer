@@ -37,10 +37,13 @@ function attribution(snapshot) {
 }
 
 function checkProvenance(record, existing) {
-  if (record.pr == null || record.observed_at == null ||
-      (existing && (record.pr !== existing.pr || record.observed_at !== existing.observed_at))) {
+  const pr = ownValue(record, 'pr');
+  const observed_at = ownValue(record, 'observed_at');
+  if (pr == null || observed_at == null ||
+      (existing && (pr !== existing.pr || observed_at !== existing.observed_at))) {
     throw new Error('Conflicting observation for the same occurrence');
   }
+  return { pr, observed_at };
 }
 
 class MissFixture {
@@ -49,9 +52,9 @@ class MissFixture {
   observe(record) {
     const key = occurrence(record);
     const existing = this.#observed.get(key);
-    checkProvenance(record, existing);
+    const provenance = checkProvenance(record, existing);
     if (existing) return;
-    this.#observed.set(key, { ...record, attribution: { status: 'pending' } });
+    this.#observed.set(key, { ...record, ...provenance, attribution: { status: 'pending' } });
   }
 
   updateCandidates(observation, snapshot) {
