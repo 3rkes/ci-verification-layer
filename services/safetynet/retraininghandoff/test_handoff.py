@@ -5,7 +5,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from handoff import Handoff
+from handoff import Handoff, ObservationConflict
 
 
 class LocalConsumer:
@@ -31,6 +31,49 @@ class HandoffTest(unittest.TestCase):
         self.consumer_path = self.path.with_name("consumer.sqlite")
         example = Path(__file__).resolve().parents[3] / "api/examples/miss-pending.json"
         self.miss = json.loads(example.read_text())
+
+    def test_observation_conflicts_before_and_after_ack_across_reopen(self):
+        sender = Handoff(self.path)
+        key = sender.accept(self.miss)
+        retry = dict(self.miss, test_attempt=2)
+        retry_key = sender.accept(retry)
+        self.assertNotEqual(key, retry_key)
+        consumer = LocalConsumer(self.consumer_path)
+        for acknowledged in (False, True):
+            if acknowledged:
+                self.assertTrue(Handoff(self.path).deliver(key, consumer.receive))
+            for field, value in (("pr", 18), ("observed_at", "2026-11-01T10:01:00Z")):
+                with self.subTest(acknowledged=acknowledged, field=field):
+                    with self.assertRaisesRegex(ObservationConflict, field):
+                        Handoff(self.path).accept(dict(self.miss, **{field: value}))
+                    reopened = Handoff(self.path)
+                    self.assertEqual(reopened.occurrence(key), self.miss)
+                    self.assertEqual(reopened.occurrence(retry_key), retry)
+                    self.assertEqual(reopened.pending(),
+                                     [retry_key] if acknowledged else [key, retry_key])
+                    if acknowledged:
+                        self.assertFalse(reopened.deliver(key, lambda *_: self.fail("redelivery")))
+                        self.assertEqual(consumer.receipts(), {key: self.miss})
+                    else:
+                        self.assertFalse(self.consumer_path.exists())
+        self.assertTrue(Handoff(self.path).deliver(retry_key, consumer.receive))
+        self.assertEqual(consumer.receipts(), {key: self.miss, retry_key: retry})
+        self.assertEqual(Handoff(self.path).pending(), [])
+
+    def test_attribution_redelivery_keeps_original_snapshot(self):
+        example = Path(__file__).resolve().parents[3] / "api/examples/miss-attributed.json"
+        attributed = json.loads(example.read_text())
+        key = Handoff(self.path).accept(self.miss)
+        consumer = LocalConsumer(self.consumer_path)
+        for acknowledged in (False, True):
+            if acknowledged:
+                self.assertTrue(Handoff(self.path).deliver(key, consumer.receive))
+            for snapshot in (self.miss, attributed):
+                self.assertEqual(Handoff(self.path).accept(snapshot), key)
+                reopened = Handoff(self.path)
+                self.assertEqual(reopened.occurrence(key), self.miss)
+                self.assertEqual(reopened.pending(), [] if acknowledged else [key])
+        self.assertEqual(consumer.receipts(), {key: self.miss})
 
     def test_lost_ack_after_consumer_commit_and_restart(self):
         key = Handoff(self.path).accept(self.miss)

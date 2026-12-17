@@ -9,6 +9,10 @@ IDENTITY = ("decision_id", "repo", "head_sha", "runner", "run_id",
             "run_attempt_id", "test_id", "test_attempt")
 
 
+class ObservationConflict(ValueError):
+    """A durable occurrence was redelivered with different observation facts."""
+
+
 class Handoff:
     def __init__(self, path):
         self.path = path
@@ -32,9 +36,18 @@ class Handoff:
         key = json.dumps([miss[field] for field in IDENTITY], separators=(",", ":"))
         record = json.dumps(miss, sort_keys=True)
         with self._transaction() as db:
-            db.execute("""INSERT INTO occurrences (occurrence_key, record)
-                          VALUES (?, ?) ON CONFLICT(occurrence_key) DO NOTHING""",
-                       (key, record))
+            inserted = db.execute(
+                """INSERT INTO occurrences (occurrence_key, record)
+                   VALUES (?, ?) ON CONFLICT(occurrence_key) DO NOTHING""",
+                (key, record))
+            if inserted.rowcount == 0:
+                stored, = db.execute(
+                    "SELECT record FROM occurrences WHERE occurrence_key = ?",
+                    (key,)).fetchone()
+                original = json.loads(stored)
+                for field in ("pr", "observed_at"):
+                    if original[field] != miss[field]:
+                        raise ObservationConflict(f"conflicting {field} for stored occurrence")
         return key
 
     def pending(self):
