@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type report struct {
@@ -54,6 +55,10 @@ func renderIndex(args []string, out io.Writer) error {
 		return errors.New("usage: wasteexportpresentation DIRECTORY EXPECTED_CAPTURE EXPECTED_SCOPE")
 	}
 	dir, capture, scope := args[0], args[1], args[2]
+	const lineBreaks = "\r\n\v\f\u0085\u2028\u2029"
+	if strings.ContainsAny(capture, lineBreaks) || strings.ContainsAny(scope, lineBreaks) {
+		return errors.New("capture and scope must each fit on one line")
+	}
 	data, err := os.ReadFile(filepath.Join(dir, "report.json"))
 	if err != nil {
 		return errors.New("machine-readable report unavailable")
