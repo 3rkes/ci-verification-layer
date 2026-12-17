@@ -51,7 +51,11 @@ def matches_plan(jobs, plan):
 
 
 def metered_minutes(jobs):
-    return sum((job.seconds + 59) // 60 for job in jobs)
+    total = 0
+    for job in jobs:
+        minutes, remainder = divmod(job.seconds, 60)
+        total += int(minutes) + (remainder > 0)
+    return total
 
 
 @dataclass(frozen=True)
@@ -133,6 +137,26 @@ class SyntheticMeterTest(unittest.TestCase):
                 deliveries = [first, other, second, first, second]
                 self.assertEqual(summarize(deliveries), (1, 7 * 58))
                 self.assertEqual(observed_baseline_minutes(deliveries), 2 * 8 * 2)
+
+    def test_metered_minute_boundaries(self):
+        for seconds, minutes in ((0, 0), (0.25, 1), (59.75, 1),
+                                 (60, 1), (60.25, 2), (120, 2)):
+            with self.subTest(seconds=seconds):
+                job = replace(CRITICAL, tests=(("always", seconds),))
+                self.assertEqual(metered_minutes((job,)), minutes)
+
+    def test_round_once_per_job_after_summing_tests(self):
+        parallel = tuple(replace(job, tests=(("keep", 0.25),)) for job in SHARDS[:2])
+        together = replace(SHARDS[0], tests=(("keep", 0.25), ("omit", 0.25)))
+        self.assertEqual(metered_minutes(parallel), 2)
+        self.assertEqual(metered_minutes((together,)), 1)
+
+    def test_fractional_baseline_preserves_raw_omitted_seconds(self):
+        shard = replace(FULL[0], tests=(("keep", 60), ("omit", 0.25)))
+        selected = replace(shard, tests=shard.tests[:1])
+        row = Comparison(1, full=(shard,) + FULL[1:], selected=(selected,) + SELECTED[1:])
+        self.assertEqual(observed_baseline_minutes([row]), 8 * 2)
+        self.assertEqual(measured_work(row), 6 * 58 + 0.25)
 
     def test_parallel_jobs_and_meter(self):
         self.assertEqual([j.seconds for j in FULL], [119] * 7 + [120])
