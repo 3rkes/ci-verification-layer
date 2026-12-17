@@ -77,6 +77,10 @@ Start with a bounded source preflight. Admit a comparison only with a verifiable
 
 Expected benefit: determine whether existing own-repo records support a verifiable offline comparison, rather than assuming zero eligible records implies zero misses. Bound initial effort to one builder lane and stop if no source qualifies. Keep the underlying evidence private.
 
+## D15a — Defer test report uploads
+
+Uploading per-test reports could fill gaps in D15 replay evidence. In this public repository, however, artifacts could expose test details to people with access to the repository. The owner chose to accept the evidence gap and keep replay private. Continue using only existing evidence under D15. Do not upload reports or change workflows. Revisit this option only at the owner's direction.
+
 ## D16 — Public draft review of scoped design notes
 
 On December 16, 2026, we approved ordinary public draft PR review only for the sanitized internal design notes scoped in #830. Exclude secrets, customer data, external logs and internal names. D15 evidence stays private and its scope does not expand.
@@ -94,3 +98,15 @@ Waiting costs no engineering time but leaves Platform exposed to the same failur
 Before proposing a switch, verify each publisher, anonymous access and the exact manifest digest for the Linux runner architecture. Preserve the ClickHouse digest pinned in `infra/compose.yaml`. PostgreSQL uses the mutable tag `postgres:16-bookworm`. First establish its baseline digest from a successful build record or verified manifest metadata. A matching tag alone proves neither image is identical. If either match remains unverified, stop and refer any new source or pin to the owner.
 
 Only if both match may a separate implementation be proposed. Keep prior failures and all required checks. The unchanged Platform job must pass with both database suites executed. This decision authorizes no workaround, spending or permission changes.
+
+## D18 — Review ownership and Policy history read-only
+
+The owner adopted the [#1026 preflight](https://github.com/3rkes/ci-verification-layer/issues/1026) to catch ownership mismatches without granting new permissions or making writes. Use only supplied or already authorized read-only evidence. Keep the report local. For the exact repository, PR, branch and full head SHA, compare the branch and linked issue number with the PR title, declared owner and owner labels on both the PR and linked issue.
+
+Report the first and latest Policy results separately with run links. Preserve every prior failure even when a later run passes. List current labels separately because they cannot establish past labels or explain a failure. Mark stale or incomplete evidence unknown.
+
+At 09:46 Ulaanbaatar time, the owner required a case-specific approval card identifying the PR and proposed missing owner label. The proposal to write labels automatically was abandoned after refusal. Never retry a refused write or bypass it through another route.
+
+At 11:05:50 Ulaanbaatar time, the manager confirmed the owner's standing delegation for this limited case. Builders may open ordinary drafts without an owner label. On an open PR from a `dot-N/` branch with no owner label and consistent ownership evidence, only Claude may apply the matching `owner:dot-N` label through the existing owner-approved route without a separate card. If ownership is ambiguous, evidence conflicts or an owner label already exists, leave the PR unchanged for the owner.
+
+This delegation gives neither builders nor the preflight authority to write labels. It authorizes no workflow changes or label automation. A branch prefix alone cannot establish merge eligibility. Preserve opening failures and verify the latest checks and required approval against the exact current head SHA. All merge gates and holds remain in force.
