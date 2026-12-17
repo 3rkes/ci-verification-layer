@@ -59,7 +59,11 @@ def compare(rows, completed):
               and row["result"] in {"error", "failed"}}
     report = {"omitted_failure_lower_bound": len(misses)}
     expected = {(a, case, n) for a, cases in EXPECTED.items() for case, n in cases}
-    if valid and not conflicts and set(completed) == EXPECTED.keys() and seen.keys() == expected:
+    try:
+        attempts = set(completed)
+    except TypeError:
+        return misses, report
+    if valid and not conflicts and attempts == EXPECTED.keys() and seen.keys() == expected:
         report.update(comparison_prs=1, affected_prs=int(bool(misses)))
     return misses, report
 
@@ -67,6 +71,24 @@ def compare(rows, completed):
 class StoredTranscript(unittest.TestCase):
     first = ("01", OMITTED, 1)
     second = ("1", OMITTED, 1)
+
+    def test_invalid_completion_keeps_both_misses(self):
+        passed = [dict(row, result="passed") for row in TRANSCRIPT]
+        for completed in (None, 1, True, "01", ["01", "1", None],
+                          ["01", "1", []], [{"attempt": "01"}, "1"],
+                          ["01", ["1"]], ["1", "1"], ["01", 1]):
+            with self.subTest(completed=completed):
+                self.assertEqual(compare(TRANSCRIPT, completed),
+                                 ({self.first, self.second},
+                                  {"omitted_failure_lower_bound": 2}))
+                self.assertEqual(compare(passed, completed),
+                                 (set(), {"omitted_failure_lower_bound": 0}))
+
+    def test_reordered_completion_preserves_opaque_ids(self):
+        self.assertEqual(compare(TRANSCRIPT, ["1", "01", "1"]),
+                         ({self.first, self.second},
+                          {"omitted_failure_lower_bound": 2,
+                           "comparison_prs": 1, "affected_prs": 1}))
 
     def test_malformed_rows_preserve_only_independent_failures(self):
         malformed = [None, [], "failed", 1, {}, dict(ERROR, version="test-events.v2"),
