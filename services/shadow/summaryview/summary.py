@@ -41,7 +41,8 @@ def _identities(ids: tuple[str, ...] | None) -> set[str] | None:
 
 def render(head: str, evidence: JoinedEvidence | None = None) -> str:
     """Render a joined, delivery-deduplicated comparison for the requested head."""
-    if len(head) not in (40, 64) or any(c not in "0123456789abcdef" for c in head):
+    if (type(head) is not str or len(head) not in (40, 64)
+            or any(c not in "0123456789abcdef" for c in head)):
         raise ValueError("expected a full lowercase commit SHA")
 
     lines = [f"Shadow summary for {head}"]
