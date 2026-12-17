@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"time"
 )
 
 type scope struct {
@@ -101,6 +102,7 @@ type comparison struct {
 }
 
 var (
+	utcPattern   = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$`)
 	aliasPattern = regexp.MustCompile(`^civ_[0-9a-f]{32}$`)
 	headPattern  = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
@@ -194,6 +196,10 @@ func reconcile(v authority, j scope, catalog map[string]string, events []event) 
 		if !ok || result != e.Result {
 			complete = false
 			continue
+		}
+		// Bad timing prevents certification but cannot erase a corroborated failure.
+		if _, err := time.Parse(time.RFC3339, e.Time); err != nil || e.Duration < 0 || !utcPattern.MatchString(e.Time) {
+			complete = false
 		}
 		matched[e.key] = true
 		if catalog[e.ID] == "skipped" && (result == "failed" || result == "error") {
@@ -431,5 +437,42 @@ func TestRejectedEventCannotCompleteLedger(t *testing.T) {
 		r := rows()
 		change(&r[2])
 		check(t, reconcile(trust(t), job(), collected(), r), false)
+	}
+}
+
+func TestRunnerTimingRequiredForCompleteTotal(t *testing.T) {
+	for _, runner := range []string{"pytest", "jest", "vitest", "go"} {
+		t.Run(runner, func(t *testing.T) {
+			v, j := trust(t), job()
+			v.Scope.Runner, j.Runner = runner, runner
+			fresh := func() []event {
+				r := rows()
+				for i := range r {
+					r[i].Runner = runner
+				}
+				return r
+			}
+			for name, change := range map[string]func(*event){
+				"negative":   func(e *event) { e.Duration = -1 },
+				"blank":      func(e *event) { e.Time = "" },
+				"impossible": func(e *event) { e.Time = "2026-02-29T00:00:00Z" },
+				"offset":     func(e *event) { e.Time = "2026-01-01T00:00:00+00:00" },
+			} {
+				for label, i := range map[string]int{"pass": 0, "failed_retry": 2} {
+					t.Run(name+"/"+label, func(t *testing.T) {
+						r := fresh()
+						valid := r[i]
+						change(&r[i])
+						check(t, reconcile(v, j, collected(), r), false, key{b, 2})
+						check(t, reconcile(v, j, collected(), append(r, valid)), false, key{b, 2})
+						check(t, reconcile(v, j, collected(), append([]event{valid}, r...)), false, key{b, 2})
+					})
+				}
+			}
+			r := fresh()
+			r[2].Duration = 0
+			r[2].Time = "2024-02-29T12:34:56.123Z"
+			check(t, reconcile(v, j, collected(), r), true, key{b, 2})
+		})
 	}
 }
