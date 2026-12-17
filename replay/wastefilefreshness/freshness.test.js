@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmod, link, mkdir, mkdtemp, open, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 
 const roles = ['text', 'json'];
@@ -10,8 +10,8 @@ const limit = 1024 * 1024;
 const reports = { text: 'Observed 12 s\n', json: '{"observed":12}\n' };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
-async function withFile(path, flags, use) {
-  const file = await open(path, flags, 0o600);
+async function withFile(path, flags, use, openFile = open) {
+  const file = await openFile(path, flags, 0o600);
   try {
     return await use(file);
   } finally {
@@ -33,7 +33,7 @@ async function descriptor(file) {
 }
 
 // Keep the original reader alive even when its directory entry is replaced.
-async function fixture(t, invocation, supplied = reports) {
+async function fixture(t, invocation, supplied = reports, { order = roles, openFile = open, receipts = [] } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'report-freshness-'));
   const pins = [];
   t.after(async () => {
@@ -46,23 +46,23 @@ async function fixture(t, invocation, supplied = reports) {
   const dir = join(root, invocation);
   await mkdir(dir, { mode: 0o700 });
   const files = {};
-  for (const role of roles) {
+  for (const role of order) {
     const path = join(dir, role);
     const bytes = Buffer.from(supplied[role]);
     files[role] = await withFile(path, 'wx', async writer => {
       const original = await descriptor(writer);
-      const pin = await open(path, 'r');
+      const pin = await openFile(path, 'r');
       pins.push(pin);
       assert.deepEqual(await descriptor(pin), original);
       await writer.writeFile(bytes);
       await writer.chmod(0o400);
       await writer.sync();
       return { path, pin, original, bytes };
-    });
+    }, openFile);
   }
   assert.notDeepEqual(files.text.original, files.json.original);
   for (const directory of [dir, root]) {
-    await withFile(directory, 'r', file => file.sync());
+    await withFile(directory, 'r', file => file.sync(), openFile);
   }
   // Issue only after both writers have closed and directory syncs succeeded.
   for (const role of roles) {
@@ -70,6 +70,7 @@ async function fixture(t, invocation, supplied = reports) {
     files[role].receipt = Object.freeze({
       invocation, role, ...original, length: bytes.length, sha256: digest(bytes),
     });
+    receipts.push(files[role].receipt);
   }
   return { invocation, files };
 }
@@ -247,13 +248,9 @@ function fixedStreams() {
   };
 }
 
-function observedWriter(t) {
+function observedWriter(t, options = {}) {
   const receipts = [];
-  const write = t.mock.fn(async supplied => {
-    const run = await fixture(t, 'streams', supplied);
-    for (const role of roles) receipts.push(run.files[role].receipt);
-    return run;
-  });
+  const write = t.mock.fn(supplied => fixture(t, 'streams', supplied, { ...options, receipts }));
   return { write, receipts };
 }
 
@@ -307,4 +304,84 @@ test('late failed completion after both EOFs publishes no receipts', async t => 
   assert.equal(complete.mock.callCount(), 1);
   assert.equal(write.mock.callCount(), 0);
   assert.deepEqual(receipts, []);
+});
+
+test('pair publication waits for both writer closes and both directory syncs', async t => {
+  for (const order of [roles, [...roles].reverse()]) {
+    const [first, second] = order;
+    const stages = [
+      ...order.flatMap(role => ['writeFile', 'sync', 'close'].map(op => role + '.' + op)),
+      'invocation.sync', 'parent.sync',
+    ];
+    for (const fault of stages) {
+      const handles = [];
+      await t.test(first + ' first, no receipts on ' + fault, async t => {
+        const failure = new Error(fault);
+        const seen = [];
+        let firstWriter;
+        const { write, receipts } = observedWriter(t, { order, openFile });
+        async function openFile(path, flags, mode) {
+          const file = await open(path, flags, mode);
+          handles.push(file);
+          const name = basename(path);
+          if (name === first && flags === 'wx') firstWriter = file;
+          if (flags === 'r' && roles.includes(name)) return file; // Live pin.
+          const target = flags === 'wx' ? name : name === 'streams' ? 'invocation' : 'parent';
+          for (const op of flags === 'wx' ? ['writeFile', 'sync', 'close'] : ['sync']) {
+            const perform = file[op].bind(file);
+            file[op] = async (...args) => {
+              const stage = target + '.' + op;
+              seen.push(stage);
+              assert.deepEqual(receipts, []);
+              if (target !== first) assert.equal(firstWriter.fd, -1);
+              // Model a delayed close error after releasing the real descriptor.
+              if (op === 'close') await perform();
+              if (stage === fault) throw failure;
+              if (op !== 'close') return perform(...args);
+            };
+          }
+          return file;
+        }
+        await assert.rejects(intake(fixedStreams(), () => 0, write), error => error === failure);
+        const expected = stages.slice(0, stages.indexOf(fault) + 1);
+        const [target, operation] = fault.split('.');
+        if (roles.includes(target) && operation !== 'close') {
+          expected.push(target + '.close');
+        }
+        assert.deepEqual(seen, expected);
+        assert.deepEqual(receipts, []);
+      });
+      // The subtest's cleanup hook has now released the pins as well.
+      const leaked = handles.filter(file => file.fd !== -1);
+      await Promise.all(leaked.map(file => file.close()));
+      assert.equal(leaked.length, 0, fault);
+    }
+
+    for (const cause of ['missing file', 'lost pin', 'changed bytes']) {
+      await t.test(first + ' first, two receipts survive rejection for ' + second + ' ' + cause, async t => {
+        const { write, receipts } = observedWriter(t, { order });
+        const run = await intake(fixedStreams(), () => 0, write);
+        const pair = roles.map(role => run.files[role].receipt);
+        assert.deepEqual(receipts, pair);
+        assert.ok(pair.every(Object.isFrozen));
+        await verify(run);
+        const { path, pin, bytes } = run.files[second];
+        let reason;
+        if (cause === 'missing file') {
+          await unlink(path);
+          reason = { code: 'ENOENT' };
+        } else if (cause === 'lost pin') {
+          await pin.close();
+          reason = { code: 'EBADF' };
+        } else {
+          await chmod(path, 0o600);
+          await writeFile(path, Buffer.alloc(bytes.length, 32));
+          reason = { message: 'digest mismatch' };
+        }
+        await verifyRole(run.invocation, first, run.files[first]);
+        await assert.rejects(verify(run), reason);
+        assert.deepEqual(receipts, pair);
+      });
+    }
+  }
 });
