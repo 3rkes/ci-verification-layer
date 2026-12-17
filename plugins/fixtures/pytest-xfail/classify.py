@@ -1,4 +1,4 @@
-"""Offline classification of synthetic pytest call reports."""
+"""Offline classification of synthetic pytest phase reports."""
 
 from collections import Counter
 from dataclasses import dataclass
@@ -26,5 +26,19 @@ def classify(report):
 
 
 def tally(reports, native_exit):
-    counts = Counter(classify(report).category for report in reports)
-    return {"native_exit": native_exit, "counts": dict(counts)}
+    counts = Counter()
+    unresolved_phases = Counter()
+    for report in reports:
+        phase = getattr(report, "when", None)
+        if phase == "call":
+            counts[classify(report).category] += 1
+        elif phase in ("setup", "teardown"):
+            if getattr(report, "outcome", None) != "passed":
+                unresolved_phases[phase] += 1
+        else:
+            unresolved_phases["unknown"] += 1
+
+    summary = {"native_exit": native_exit, "counts": dict(counts)}
+    if unresolved_phases:
+        summary["unresolved_phases"] = dict(unresolved_phases)
+    return summary

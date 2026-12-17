@@ -48,3 +48,38 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(tally([report, report], 0),
                          {"native_exit": 0, "counts": {"xpass": 2}})
         self.assertEqual(tally([], 5), {"native_exit": 5, "counts": {}})
+
+    def test_three_phases_count_only_the_call(self):
+        for alias, report, _, category in CASES:
+            with self.subTest(case=alias):
+                reports = [SimpleNamespace(when="setup", outcome="passed"),
+                           report,
+                           SimpleNamespace(when="teardown", outcome="passed")]
+                self.assertEqual(tally(reports, 1),
+                                 {"native_exit": 1, "counts": {category: 1}})
+
+    def test_failed_setup_without_call(self):
+        reports = [SimpleNamespace(when="setup", outcome="failed"),
+                   SimpleNamespace(when="teardown", outcome="passed")]
+        self.assertEqual(tally(reports, 1), {
+            "native_exit": 1, "counts": {}, "unresolved_phases": {"setup": 1},
+        })
+
+    def test_failed_call_and_failed_teardown_are_both_retained(self):
+        reports = [call("failed"), SimpleNamespace(
+            when="teardown", outcome="failed", nodeid="NODE_SENTINEL",
+            longrepr="TRACE_SENTINEL", wasxfail="REASON_SENTINEL")]
+        self.assertEqual(tally(iter(reports), 1), {
+            "native_exit": 1, "counts": {"failed": 1},
+            "unresolved_phases": {"teardown": 1},
+        })
+
+    def test_unclear_phases_are_unresolved_without_private_details(self):
+        reports = [SimpleNamespace(outcome="passed"),
+                   SimpleNamespace(when="PRIVATE_PHASE", outcome="failed"),
+                   SimpleNamespace(when="setup", outcome="unknown"),
+                   SimpleNamespace(when="teardown")]
+        self.assertEqual(tally(reports, 3), {
+            "native_exit": 3, "counts": {},
+            "unresolved_phases": {"unknown": 2, "setup": 1, "teardown": 1},
+        })
