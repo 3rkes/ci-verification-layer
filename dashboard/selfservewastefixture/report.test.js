@@ -47,6 +47,10 @@ function complete(records) {
 }
 
 for (const [label, changed] of [
+  ['workflow', { ...first, workflow_id: 'another-workflow' }],
+  ['start time', { ...first, started_at: '2026-11-01T00:00:10Z' }],
+  ['end time', { ...first, ended_at: '2026-11-01T00:01:15Z' }],
+  ['known runner', { ...first, runner_category: 'windows' }],
   ['timing', { ...first, ended_at: other.ended_at }],
   ['terminal status', { ...first, status: 'not_run' }]
 ]) {
@@ -75,6 +79,12 @@ test('identical replay and compatible terminal updates preserve exact evidence',
 });
 
 const unknownFirst = { ...first, runner_category: 'unknown' };
+test('compatible runner enrichment survives A/B/A and B/A/B replay', () => {
+  const baseline = complete([first, other]);
+  assert.equal(complete([unknownFirst, other, first, unknownFirst]), baseline);
+  assert.equal(complete([first, other, unknownFirst, first]), baseline);
+});
+
 const unknownOther = { ...other, runner_category: 'unknown' };
 
 for (const [name, records, priced, cost] of [
