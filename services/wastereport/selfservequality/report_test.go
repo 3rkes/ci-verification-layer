@@ -114,8 +114,8 @@ func TestVerifiedEmptyWithExcludedCandidates(t *testing.T) {
 	rows := []record{
 		{Repo: "other", Status: "completed"},
 		{Repo: "r", Status: "not_run"},
-		{Repo: "r", Run: "old", Status: "completed"},
-		{Repo: "r", Run: "old", Status: "completed", Start: &w.To},
+		{Repo: "r", Run: "old", Attempt: "1", Job: "build", Status: "completed"},
+		{Repo: "r", Run: "old", Attempt: "1", Job: "build", Status: "completed", Start: &w.To},
 	}
 	got := summarize(w, []page{{State: "complete", Records: rows}})
 	if got.State != "complete" || got.Reason != nil || got.WindowJobs == nil || *got.WindowJobs != 0 || got.WindowRuns == nil || *got.WindowRuns != 0 {
@@ -176,5 +176,53 @@ func TestMalformedEndRetainsObservedJobs(t *testing.T) {
 	var p page
 	if err := json.Unmarshal([]byte(prefix+`}]}`), &p); err == nil {
 		t.Error("accepted invalid JSON with no end value")
+	}
+}
+
+func TestIncompleteIdentityWithholdsWindowCounts(t *testing.T) {
+	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	w := window{"r", start, start.Add(time.Hour)}
+	known := record{"r", "run", "1", "build", "completed", &start, nil}
+	cursor := "next"
+	for _, field := range []string{"run_id", "run_attempt_id", "job_id"} {
+		for _, value := range []string{"absent", "", " \t "} {
+			fields := map[string]string{
+				"repo_id": "r", "run_id": "run", "run_attempt_id": "1", "job_id": "test",
+				"status": "completed", "started_at": start.Format(time.RFC3339),
+			}
+			if value == "absent" {
+				delete(fields, field)
+			} else {
+				fields[field] = value
+			}
+			data, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var row record
+			if err := json.Unmarshal(data, &row); err != nil {
+				t.Fatal(err)
+			}
+			first := page{State: "complete", Cursor: &cursor, Records: []record{row, known}}
+			got := summarize(w, []page{first})
+			if got.State != "more" || got.Reason != nil || got.WindowRuns != nil || got.WindowJobs != nil ||
+				got.Runs != 1 || got.Jobs != 1 {
+				t.Errorf("%s=%q with cursor: %+v", field, value, got)
+			}
+			got = summarize(w, []page{first, {State: "complete"}})
+			if got.State != "partial" || got.Reason == nil || *got.Reason != "incomplete_identity" ||
+				got.WindowRuns != nil || got.WindowJobs != nil || got.Runs != 1 || got.Jobs != 1 ||
+				got.UnknownDuration != 1 || got.MissingTests != 1 || got.UncertainAgent != 1 {
+				t.Errorf("%s=%q after final page: %+v", field, value, got)
+			}
+		}
+	}
+
+	unknown := record{Repo: "r", Run: "old", Status: "completed"}
+	out := unknown
+	out.Start = &w.To
+	got := summarize(w, []page{{State: "complete", Records: []record{unknown, out}}})
+	if got.State != "partial" || got.WindowRuns != nil || got.WindowJobs != nil || got.Jobs != 0 || got.Runs != 0 {
+		t.Fatalf("unidentified deliveries certified an empty window: %+v", got)
 	}
 }
