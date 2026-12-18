@@ -1,0 +1,22 @@
+{
+  "run": {
+    "repository": {"id": 51, "name": "NAME_CANARY"},
+    "id": 9007199254740993,
+    "run_attempt": 2,
+    "head_sha": "0123456789abcdef0123456789abcdef01234567",
+    "actor": {"login": "LOGIN_CANARY"},
+    "head_commit": {"message": "MESSAGE_CANARY"}
+  },
+  "job": {
+    "id": 64,
+    "run_id": 9007199254740993,
+    "run_attempt": 2,
+    "head_sha": "0123456789abcdef0123456789abcdef01234567",
+    "started_at": "2026-01-02T03:04:05Z",
+    "completed_at": "2026-01-02T03:06:07Z",
+    "labels": ["ubuntu-latest", "LABEL_CANARY"],
+    "name": "JOB_CANARY",
+    "logs": "LOG_CANARY"
+  },
+  "raw_response": "RAW_CANARY"
+}
