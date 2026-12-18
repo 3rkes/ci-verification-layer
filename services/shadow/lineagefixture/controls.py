@@ -24,6 +24,10 @@ def positive_identity(value):
     return type(value) is int and value > 0
 
 
+def valid_test_name(value):
+    return type(value) is str and bool(value.strip())
+
+
 def valid_scope(scope):
     return (isinstance(scope, Scope) and positive_identity(scope.run_attempt)
             and all(type(value) is str and value.strip()
@@ -47,7 +51,7 @@ def compare_evidence(expected, selected, rows, complete) -> Union[set, LowerBoun
     """Return an exact set, a nonempty lower bound, or None if unknown."""
     if rows is None or type(selected) not in (set, frozenset, list, tuple):
         return None
-    if any(type(test) is not str or not test for test in selected):
+    if any(not valid_test_name(test) for test in selected):
         return None
     if not valid_scope(expected):
         return None
@@ -55,7 +59,7 @@ def compare_evidence(expected, selected, rows, complete) -> Union[set, LowerBoun
     conflicts = set()
     for row in rows:
         if (not isinstance(row, Row) or not valid_scope(row.scope) or row.scope != expected
-                or not isinstance(row.test, str) or not row.test
+                or not valid_test_name(row.test)
                 or not positive_identity(row.retry) or row.outcome not in ("passed", "failed")):
             complete = False
             continue
@@ -140,6 +144,25 @@ def main():
 
     class StrSubclass(str):
         pass
+
+    class UnhashableStr(str):
+        __hash__ = None
+
+    for value in ("", " \t", None, StrSubclass(first.test), UnhashableStr(first.test)):
+        label = f"{type(value).__name__} {value!r}"
+        check(f"invalid selection {label}", compare_evidence(scope, [longer, value], failures, True), None)
+        malformed = replace(first, test=value, outcome="passed")
+        check(f"invalid test alone {label}", compare_evidence(scope, set(), [malformed], True), None)
+        for order, rows in (("first", [malformed, first, retry]),
+                            ("last", [first, retry, malformed])):
+            check(f"invalid test names preserve independent failed retries {label} {order}",
+                  compare_evidence(scope, set(), rows, True), LowerBound({one, two}))
+            check(f"projection invalid test {label} {order}", compare(scope, set(), rows, True), None)
+
+    check("opaque selection matches only literal ID",
+          compare_evidence(scope, {opaque.test}, [first, opaque], True), {one})
+    check("opaque failure retains padding",
+          compare_evidence(scope, {first.test}, [opaque], True), {(scope, opaque.test, 1)})
 
     for field in ("repo", "decision", "head", "run"):
         literal = getattr(scope, field)
