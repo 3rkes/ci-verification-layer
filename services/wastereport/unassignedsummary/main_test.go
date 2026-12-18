@@ -235,3 +235,47 @@ func TestAmbiguousSecondsRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestAmbiguousAccountingArraysRejected(t *testing.T) {
+	const rows = `[{"repository":"demo","run":"r","job":"j","tested_revision":"rev","attempt":1,"seconds":9}]`
+	for _, tc := range []struct {
+		prefix string
+		key    string
+		alias  string
+	}{
+		{`{`, `"jobs"`, `"j\u006fbs"`},
+		{`{`, `"jobs"`, `"JOBS"`},
+		{`{`, `"jobs"`, `"jobs"`},
+		{`{"jobs":` + rows + `,`, `"allocations"`, `"alloc\u0061tions"`},
+		{`{"jobs":` + rows + `,`, `"allocations"`, `"ALLOCATIONS"`},
+		{`{"jobs":` + rows + `,`, `"allocations"`, `"allocations"`},
+	} {
+		full, empty := tc.key+`:`+rows, tc.alias+`:[]`
+		for _, fields := range []string{full + "," + empty, empty + "," + full} {
+			var output bytes.Buffer
+			err := report(strings.NewReader(tc.prefix+fields+"}"), &output)
+			if err == nil || err.Error() != "expected a JSON object with a jobs array" || output.Len() != 0 {
+				t.Errorf("%s: expected the fixed diagnostic and no output", fields)
+			}
+		}
+	}
+
+	for _, tc := range []struct {
+		jobs     string
+		timed    int
+		measured any
+	}{
+		{"[]", 0, nil},
+		{rows, 1, map[string]int{
+			"observed_seconds": 9, "assigned_seconds": 0, "unassigned_seconds": 9, "unassigned_retry_seconds": 0,
+		}},
+	} {
+		var output bytes.Buffer
+		if err := report(strings.NewReader(`{"jobs":`+tc.jobs+`}`), &output); err != nil {
+			t.Fatal(err)
+		}
+		assertSummary(t, output.Bytes(), map[string]any{
+			"measured_subset": tc.measured, "timed_jobs": tc.timed, "untimed_jobs": 0,
+		})
+	}
+}

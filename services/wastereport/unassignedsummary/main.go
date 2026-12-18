@@ -39,7 +39,7 @@ type singleField[T any] struct {
 
 func (f *singleField[T]) UnmarshalJSON(data []byte) error {
 	if f.seen {
-		return errors.New("duplicate row field")
+		return errors.New("duplicate field")
 	}
 	f.seen = true
 	return json.Unmarshal(data, &f.value)
@@ -65,6 +65,19 @@ func (r *row) UnmarshalJSON(data []byte) error {
 type input struct {
 	Jobs        []row `json:"jobs"`
 	Allocations []row `json:"allocations"`
+}
+
+func (in *input) UnmarshalJSON(data []byte) error {
+	var decoded struct {
+		Jobs        singleField[[]row] `json:"jobs"`
+		Allocations singleField[[]row] `json:"allocations"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	in.Jobs = decoded.Jobs.value
+	in.Allocations = decoded.Allocations.value
+	return nil
 }
 
 type measuredSeconds struct {
