@@ -113,10 +113,47 @@ func (f fixture) attempt(ctx context.Context, send exchange) (outcome, error) {
 		return failed, err
 	}
 	var got any
-	if len(body) > limit || json.Unmarshal(body, &got) != nil || !reflect.DeepEqual(got, f.expected) {
+	if len(body) > limit || json.Unmarshal(body, &got) != nil {
+		return invalid, nil
+	}
+	if !uniqueMembers(json.NewDecoder(bytes.NewReader(body))) || !reflect.DeepEqual(got, f.expected) {
 		return invalid, nil
 	}
 	return completed, nil
+}
+
+// Scan one value in the original JSON because unmarshaling into a map
+// discards earlier occurrences of a key. Token decodes escaped names.
+func uniqueMembers(dec *json.Decoder) bool {
+	token, err := dec.Token()
+	if err != nil {
+		return false
+	}
+	switch token {
+	case json.Delim('{'):
+		seen := make(map[string]bool)
+		for dec.More() {
+			key, err := dec.Token()
+			name, ok := key.(string)
+			if err != nil || !ok || seen[name] {
+				return false
+			}
+			seen[name] = true
+			if !uniqueMembers(dec) {
+				return false
+			}
+		}
+	case json.Delim('['):
+		for dec.More() {
+			if !uniqueMembers(dec) {
+				return false
+			}
+		}
+	default:
+		return true
+	}
+	_, err = dec.Token()
+	return err == nil
 }
 
 type report struct {
