@@ -5,7 +5,7 @@ import test from 'node:test';
 // Synthetic only. Each case expects attempts 1 and 2 of one job lane.
 // Attempt number gives execution order. Runner and matrix are canonical keys.
 const failure = {
-  attempt: 1, testedSha: 'a'.repeat(40), workflow: 'checks', jobKey: 'unit',
+  runId: 'run-a', attempt: 1, testedSha: 'a'.repeat(40), workflow: 'checks', jobKey: 'unit',
   runner: 'linux-x64', matrix: 'node=22', unambiguous: true,
   verified: true, terminal: true, outcome: 'failure',
 };
@@ -29,7 +29,7 @@ function compare(deliveries) {
       return 'unknown';
     }
   }
-  const keys = ['testedSha', 'workflow', 'jobKey', 'runner', 'matrix'];
+  const keys = ['runId', 'testedSha', 'workflow', 'jobKey', 'runner', 'matrix'];
   for (const key of keys) {
     if ([first, second].some(row => typeof row[key] !== 'string' || !row[key].trim())) {
       return 'unknown';
@@ -95,4 +95,15 @@ test('counts comparable pairs once and retains incomplete evidence', () => {
   });
   assert.equal(audit([[failure, success]]).complete, true);
   assert.equal(audit([]).complete, false);
+});
+
+test('TestComparableJobRecovery', () => {
+  assert.equal(compare([failure, success]), 'observedJobRecovery', 'same run');
+  const crossRun = [failure, { ...success, runId: 'run-b' }];
+  assert.equal(compare(crossRun), 'incomparable', 'only the run ID differs');
+  assert.equal(audit([crossRun]).comparablePairs, 0);
+  assert.equal(compare([{ ...failure, runId: undefined }, success]), 'unknown', 'missing run');
+  assert.equal(compare([failure, { ...success, runId: ' ' }]), 'unknown', 'blank run');
+  assert.equal(compare([failure, { ...success, runId: ['run-a', 'run-b'] }]),
+    'unknown', 'ambiguous run');
 });
