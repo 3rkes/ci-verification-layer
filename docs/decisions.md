@@ -179,3 +179,13 @@ The [owner decision relayed on Dec 17 at 19:51 Ulaanbaatar time](https://app.sla
 Dot 5 may build the private, default-off typed evidence entry point in [#1476](https://github.com/3rkes/ci-verification-layer/issues/1476) independently on a fresh branch from current main. Use only the existing approved Go toolchain. No code, branch, commit history, checks or approvals carry over from #408. Require all checks and approvals on the exact new head. Proceed serially through #1476, then #1477, then #1478.
 
 The gates for #391 and #392 remain in force. D14 and #44 are unchanged. Recording these decisions authorizes no additional implementation, data collection, permissions or runs.
+
+## D23 — Bound the anonymous CI audit
+
+On Dec 19 at 00:57 Ulaanbaatar time, the owner approved a limited audit of public CI metadata. This exception permits anonymous, read-only GET requests to public Actions and pull request endpoints only. It grants no new application permissions. Never use credentials, fetch source code, commits, logs or artifacts, or execute customer code.
+
+Before one pilot, verify the team-only destination, shared request ledger and coverage plan for pagination, time boundaries and earlier parents. Count every attempted repository against the approved cap. Enforce the strictest applicable limits across workers, reserve 20% of the provider quota and stop if coverage or budget cannot be verified. Never route around limits. Review the pilot before expanding.
+
+Discard response bodies in memory after extracting approved normalized fields. Exclude human logins, commit messages, raw branch names and other response prose from all outputs. Keep attributable structured bot or app evidence separate from a boolean branch clue and unknown evidence. Leave actual billing and human wait unknown without direct measurements. Keep subjects and findings private. Use synthetic examples only in public work.
+
+See #2080 and #2081 for offline checks. Existing product permissions and merge gates remain unchanged.
