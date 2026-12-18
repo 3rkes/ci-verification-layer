@@ -112,3 +112,28 @@ test('zero observed minutes retain units alongside fractional estimates', () => 
     ['Estimated savings', '3.125 min']
   ]);
 });
+
+test('inherited optional values cannot fill missing report evidence', () => {
+  for (const agentPercent of [37.5, -1, 101, NaN, Infinity]) {
+    const report = Object.assign(Object.create({ ...fixedMinutes, agentPercent }), { observedMinutes: 9.5 });
+    assert.deepEqual(rows(renderReport(report)), [
+      ['Observed CI time', '9.5 min'],
+      ...fields.map(([, label]) => [label, 'Unavailable'])
+    ]);
+  }
+});
+
+test('own zero and fractional values override inherited report defaults', () => {
+  const defaults = { unrelatedMinutes: 8, agentPercent: 101, flakyMinutes: 6, estimatedSavingsMinutes: 4 };
+  for (const prototype of [defaults, null]) {
+    for (const [key, , amount, fractional, zero] of fields) {
+      for (const [input, expected] of [[0, zero], [amount, fractional]] as const) {
+        const report = Object.assign(Object.create(prototype), { observedMinutes: 12.75, [key]: input });
+        assert.deepEqual(rows(renderReport(report)), [
+          ['Observed CI time', '12.75 min'],
+          ...fields.map(([field, label]) => [label, field === key ? expected : 'Unavailable'])
+        ]);
+      }
+    }
+  }
+});

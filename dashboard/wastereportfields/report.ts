@@ -12,16 +12,20 @@ function value(amount: number | undefined, unit: string): string {
 }
 
 export function renderReport(report: Report): string {
-  const { agentPercent } = report;
+  function optional(key: Exclude<keyof Report, 'observedMinutes'>) {
+    return Object.hasOwn(report, key) ? report[key] : undefined;
+  }
+
+  const agentPercent = optional('agentPercent');
   if (agentPercent !== undefined && (!Number.isFinite(agentPercent) || agentPercent < 0 || agentPercent > 100)) {
     throw new RangeError('agentPercent must be a finite number between 0 and 100');
   }
 
   return `<dl>
 <dt>Observed CI time</dt><dd>${value(report.observedMinutes, ' min')}</dd>
-<dt>Unrelated-change time</dt><dd>${value(report.unrelatedMinutes, ' min')}</dd>
+<dt>Unrelated-change time</dt><dd>${value(optional('unrelatedMinutes'), ' min')}</dd>
 <dt>Authored-by-agent share</dt><dd>${value(agentPercent, '%')}</dd>
-<dt>Flaky time</dt><dd>${value(report.flakyMinutes, ' min')}</dd>
-<dt>Estimated savings</dt><dd>${value(report.estimatedSavingsMinutes, ' min')}</dd>
+<dt>Flaky time</dt><dd>${value(optional('flakyMinutes'), ' min')}</dd>
+<dt>Estimated savings</dt><dd>${value(optional('estimatedSavingsMinutes'), ' min')}</dd>
 </dl>`;
 }
