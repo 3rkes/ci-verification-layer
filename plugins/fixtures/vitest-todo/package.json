@@ -1,0 +1,7 @@
+{
+  "name": "vitest-todo-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test observe.test.cjs"
+  }
+}
