@@ -10,43 +10,68 @@ type Delivery struct {
 
 // SummarizeDistinct counts each occurrence once. Conflicts are a subset of
 // unassigned occurrences, even when a later delivery repeats the first one.
-func SummarizeDistinct(rows []Delivery, jobWallMS *int64) (report Report, conflicts int, err error) {
+func SummarizeDistinct(rows []Delivery, jobWallMS *int64) (Report, int, error) {
+	summary, err := SummarizeDistinctTiming(rows, jobWallMS)
+	return summary.Report, summary.Conflicts, err
+}
+
+// DistinctTiming partitions unassigned occurrences into endpoint gaps and conflicts.
+type DistinctTiming struct {
+	Report
+	Gaps      EndpointGaps
+	Conflicts int
+	Wall      WallVerdict
+}
+
+// SummarizeDistinctTiming excludes conflicting occurrences from both timing checks.
+func SummarizeDistinctTiming(rows []Delivery, jobWallMS *int64) (DistinctTiming, error) {
+	conflicts := 0
 	index := make(map[string]int)
-	var tests []Interval
 	for i, row := range rows {
 		id, interval := row.OccurrenceID, row.Interval
 		if id == "" {
-			return Report{}, 0, fmt.Errorf("missing occurrence ID at delivery %d", i)
+			return DistinctTiming{}, fmt.Errorf("missing occurrence ID at delivery %d", i)
 		}
 		start, end := interval.StartMS, interval.EndMS
 		if (start != nil && *start < 0) || (end != nil && *end < 0) {
-			return Report{}, 0, fmt.Errorf("negative offset at delivery %d", i)
+			return DistinctTiming{}, fmt.Errorf("negative offset at delivery %d", i)
 		}
 		if start != nil && end != nil && *end < *start {
-			return Report{}, 0, fmt.Errorf("reversed interval at delivery %d", i)
+			return DistinctTiming{}, fmt.Errorf("reversed interval at delivery %d", i)
 		}
 
 		j, seen := index[id]
 		if !seen {
-			index[id] = len(tests)
-			tests = append(tests, interval)
+			index[id] = i
 			continue
 		}
 		if j < 0 { // Already counted as conflicting.
 			continue
 		}
-		prev := tests[j]
+		prev := rows[j].Interval
 		if !sameOffset(prev.StartMS, start) || !sameOffset(prev.EndMS, end) {
-			tests[j] = Interval{}
 			index[id] = -1
 			conflicts++
 		}
 	}
-	report, err = Summarize(tests, jobWallMS)
-	if err != nil {
-		return Report{}, 0, err
+
+	// Keep first deliveries in input order. A quarantined ID has no matching index.
+	tests := make([]Interval, 0, len(index)-conflicts)
+	for i, row := range rows {
+		if index[row.OccurrenceID] == i {
+			tests = append(tests, row.Interval)
+		}
 	}
-	return report, conflicts, nil
+	report, gaps, err := SummarizeWithGaps(tests, jobWallMS)
+	if err != nil {
+		return DistinctTiming{}, err
+	}
+	_, wall, err := SummarizeWithWallCheck(tests, jobWallMS)
+	if err != nil {
+		return DistinctTiming{}, err
+	}
+	report.Unassigned += conflicts
+	return DistinctTiming{Report: report, Gaps: gaps, Conflicts: conflicts, Wall: wall}, nil
 }
 
 func sameOffset(a, b *int64) bool {
