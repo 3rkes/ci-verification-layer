@@ -1,0 +1,11 @@
+{
+  "name": "auditframe",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "index.cjs",
+  "scripts": {
+    "test": "node --test fixture.test.cjs",
+    "test:singleRecordBytes": "node --test --test-name-pattern=singleRecordBytes fixture.test.cjs"
+  }
+}
