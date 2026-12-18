@@ -97,3 +97,29 @@ func TestDuplicateRetryIdentityRedacted(t *testing.T) {
 	checkTotals(t, rows, total.RatString(), retry.RatString(), retry.RatString())
 	checkCoverage(t, rows, false, true, Coverage{Observed: total, ObservedRetry: retry, RetryLower: retry})
 }
+
+func TestInvalidUTF8IdentityRejectsSample(t *testing.T) {
+	first := Row{"工程", First, big.NewRat(1, 2)}
+	for name, bad := range map[string]Row{
+		"measured": {"private\xff", Retry, big.NewRat(1, 3)},
+		"untimed":  {"private\xe2\x82", Unknown, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rows := []Row{first, bad}
+			const want = "row 1: invalid identity"
+			if got, err := Reconcile(rows); got != nil || err == nil || err.Error() != want {
+				t.Errorf("Reconcile: expected nil result and %q", want)
+			}
+			if got, err := DisplayCoverage(rows, false, true); got != nil || err == nil || err.Error() != want {
+				t.Errorf("DisplayCoverage: expected nil result and %q", want)
+			}
+		})
+	}
+
+	untimed := Row{"待機", Unknown, nil}
+	rows := []Row{first, {"再試行\uFFFD", Retry, big.NewRat(1, 3)}, untimed}
+	got := checkTotals(t, rows, "5/6", "1/3", "1/3")
+	if !reflect.DeepEqual(got.Untimed, []Row{untimed}) {
+		t.Error("expected the untimed Unicode identity to be preserved")
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"unicode/utf8"
 )
 
 // Witness describes the available evidence about a job's attempt.
@@ -43,7 +44,7 @@ func Reconcile(rows []Row) (*Result, error) {
 	seen := make(map[string]struct{}, len(rows))
 	exact := true
 	for i, row := range rows {
-		if row.ID == "" || strings.TrimSpace(row.ID) != row.ID {
+		if row.ID == "" || !utf8.ValidString(row.ID) || strings.TrimSpace(row.ID) != row.ID {
 			return nil, fmt.Errorf("row %d: invalid identity", i)
 		}
 		if _, exists := seen[row.ID]; exists {
