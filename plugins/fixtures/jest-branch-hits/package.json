@@ -1,0 +1,7 @@
+{
+  "name": "jest-branch-hits",
+  "private": true,
+  "scripts": {
+    "test": "node --test observe.test.cjs"
+  }
+}
