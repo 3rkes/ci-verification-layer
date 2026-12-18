@@ -1,0 +1,6 @@
+{
+  "name": "recovery-episodes",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test episodes.test.js" }
+}
