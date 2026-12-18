@@ -2,6 +2,6 @@
   "name": "jest-statement-hits",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node --test observe.test.cjs verify-map.test.cjs"
   }
 }
