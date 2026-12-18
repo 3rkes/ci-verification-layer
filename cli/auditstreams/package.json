@@ -1,0 +1,10 @@
+{
+  "name": "auditstreams",
+  "private": true,
+  "type": "commonjs",
+  "main": "index.cjs",
+  "scripts": {
+    "test": "node --test fixture.test.cjs",
+    "test:isolatedSinks": "node --test --test-name-pattern=isolatedSinks fixture.test.cjs"
+  }
+}
