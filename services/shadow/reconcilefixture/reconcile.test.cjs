@@ -64,11 +64,12 @@ function reconcile(left, right) {
     }
   }
   const [leftPRs, rightPRs] = lanes.map(snapshotInventory);
+  const inventoriesComplete = leftPRs !== null && rightPRs !== null;
   return {
     occurrences: [...misses.values()],
     // Keep confirmed misses, but require complete evidence to report zero.
-    count: incomplete && !misses.size ? null : misses.size,
-    denominator: leftPRs && rightPRs
+    count: misses.size > 0 || (!incomplete && inventoriesComplete) ? misses.size : null,
+    denominator: inventoriesComplete
       ? new Set([...leftPRs, ...rightPRs]).size
       : null,
   };
@@ -274,4 +275,21 @@ test('absent lane leaves the reporting window outstanding', () => {
     }
   }
   check(empty, structuredClone(empty), { occurrences: [], count: 0, denominator: 0 });
+});
+
+test('empty misses require explicit completeness on both reporting lanes', () => {
+  const empty = { ...target, prs: [], misses: [] };
+  const complete = { ...empty, complete: true };
+  const unknown = { occurrences: [], count: null, denominator: null };
+  const confirmed = { occurrences: [shared, retry], count: 2, denominator: null };
+
+  const uncertain = [false, null, undefined, 'true', 1].map(value => ({ ...empty, complete: value }));
+  for (const lane of [empty, ...uncertain]) {
+    assert.deepEqual(reconcile(lane, complete), unknown);
+    assert.deepEqual(reconcile(complete, lane), unknown);
+    assert.deepEqual(reconcile(lane, shadow), confirmed);
+    assert.deepEqual(reconcile(shadow, lane), confirmed);
+  }
+  assert.deepEqual(reconcile(empty, empty), unknown);
+  assert.deepEqual(reconcile(complete, complete), { occurrences: [], count: 0, denominator: 0 });
 });
