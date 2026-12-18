@@ -1,5 +1,6 @@
 """Offline D23 rehearsal. Only the scripts below can supply responses."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -116,6 +117,26 @@ def project(repo, ledger):
     raise Stop("truncated")
 
 
+def create_output(target):
+    """Verify the opened directory and create only relative to that descriptor."""
+    if (sys.platform != "linux" or os.open not in os.supports_dir_fd
+            or not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW")
+            or target.name in ("", "..")):
+        raise ValueError
+    directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        # Require a verifiable kernel path for the directory we actually opened.
+        parent = Path(f"/proc/self/fd/{directory}").resolve(strict=True)
+        if (parent.is_relative_to(ROOT)
+                or not os.path.samestat(os.fstat(directory), parent.stat())):
+            raise ValueError
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        fd = os.open(target.name, flags, 0o600, dir_fd=directory)
+        return os.fdopen(fd, "w", encoding="ascii")
+    finally:
+        os.close(directory)
+
+
 def main(args, transport=script):
     if (len(args) != 4 or args[0] != "--fixture" or args[1] not in CASES):
         print("fixture_required", file=sys.stderr)
@@ -132,11 +153,7 @@ def main(args, transport=script):
         if len(candidates) != 1 or not candidates <= PUBLIC:
             raise ValueError
         repo = candidates.pop()
-        target = Path(args[3])
-        parent = target.parent.resolve(strict=True)
-        if parent.is_relative_to(ROOT) or target.name in ("", ".."):
-            raise ValueError
-        with (parent / target.name).open("x", encoding="ascii") as output:
+        with create_output(Path(args[3])) as output:
             ledger = Ledger(transport(repo, args[1]))
             try:
                 inputs = project(repo, ledger)

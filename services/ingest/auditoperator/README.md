@@ -1,7 +1,9 @@
 # Offline audit rehearsal
 
 Run from this directory with Python 3.12 and a private temporary directory
-outside the checkout. No installation or authentication is needed.
+outside the checkout. Output requires Linux with accessible /proc/self/fd
+and descriptor-relative creation. Use a directory directly, without a
+final symlink. An unverifiable directory stops the run before dispatch. No installation or authentication is needed.
 
 ```sh
 folder=$(mktemp -d)

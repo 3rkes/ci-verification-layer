@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import audit
 
@@ -93,6 +93,15 @@ class Operator(unittest.TestCase):
         self.assertEqual(self.check("sample", "complete", 3), dict(runs=1, runs_with_retries=1))
         self.assertEqual(self.check("empty", "empty", 3), dict(runs=0, runs_with_retries=None))
         self.check("missing", "missing", 2)
+        args = ["--fixture", "sample", self.source, self.target]
+        for unavailable in (patch.object(audit.os, "supports_dir_fd", set()),
+                            patch.object(audit.os.path, "samestat", return_value=False)):
+            with unavailable, contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(audit.main(args), 2)
+            self.assertEqual(errors.getvalue(), "invalid_local_input_or_output\n")
+            self.assertFalse(self.target.exists())
+        self.cli(*args[:-1], self.folder / "missing" / "result")
+        self.assertFalse((self.folder / "missing").exists())
         self.target.write_text("preserve")
         self.cli("--fixture", "sample", self.source, self.target)
         self.assertEqual(self.target.read_text(), "preserve")
@@ -109,7 +118,7 @@ class Operator(unittest.TestCase):
                 modules.update(alias.name for alias in node.names)
             if isinstance(node, ast.ImportFrom):
                 modules.add(node.module)
-        self.assertEqual(modules, {"json", "sys", "pathlib"})
+        self.assertEqual(modules, {"json", "os", "sys", "pathlib"})
         forbidden = Mock(side_effect=AssertionError)
         for args in ([], ["--live", "sample", self.source, self.target],
                      ["--fixture", "discard", self.source, self.target],
