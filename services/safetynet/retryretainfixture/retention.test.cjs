@@ -44,12 +44,13 @@ function reconcile(events, updates = []) {
     const miss = misses.find(row => row.attempt === update.attempt);
     if (!miss || disputed.has(miss)) continue;
     if (typeof update.culprit !== 'string' || !update.culprit.trim() ||
-        typeof update.attributedAt !== 'string') {
+        typeof update.attributedAt !== 'string' || typeof miss.observedAt !== 'string') {
       incomplete = true;
       continue;
     }
     const attributedAt = Date.parse(update.attributedAt);
-    if (!Number.isFinite(attributedAt) || attributedAt < Date.parse(miss.observedAt)) {
+    const observedAt = Date.parse(miss.observedAt);
+    if (!Number.isFinite(attributedAt) || !Number.isFinite(observedAt) || attributedAt < observedAt) {
       incomplete = true;
       continue;
     }
@@ -305,3 +306,23 @@ test('an unparseable annotation cannot resolve or dispute a retained failure', (
     });
   }
 });
+
+for (const [reason, clock] of [
+  ['missing', {}],
+  ['unparsable', { observedAt: 'not-a-timestamp' }],
+  ['non-string', { observedAt: 0 }]
+]) {
+  test(`${reason} observedAt leaves attribution pending while a valid sibling resolves`, () => {
+    const original = { attempt: 1, outcome: 'failed', ...clock };
+    const sibling = { attempt: 3, outcome: 'errored', observedAt: '2026-01-02T00:04:00Z' };
+    const independent = { ...attribution, attempt: 3, culprit: 'sibling-change' };
+    assert.deepEqual(reconcile([original, retry, sibling], [attribution, independent]), {
+      history: [original, retry, sibling],
+      misses: [
+        { ...original, culprit: null, attributedAt: null },
+        { ...sibling, ...independent }
+      ],
+      incomplete: true
+    });
+  });
+}
