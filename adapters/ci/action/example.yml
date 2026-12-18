@@ -1,0 +1,22 @@
+name: Repository-owned advisory fixture example
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: github.repository == '3rkes/ci-verification-layer' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the advisory Action
+        uses: ./adapters/ci/action
+        continue-on-error: true
+        with:
+          head: ${{ github.event.pull_request.head.sha }}
+          decision_id: fixture-decision-1
+          cli_fixture: matched
+      - name: Ordinary fixture suite
+        if: always()
+        run: python3 -I adapters/ci/action/fixture_suite.py
