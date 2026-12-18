@@ -44,16 +44,20 @@ function hasRunId(record, key) {
 
 function slotStates(runs, proofs, allowLate) {
   const states = { [yesterday]: 'outstanding', [today]: 'outstanding' };
-  const startsById = new Map();
+  const receiptsById = new Map();
   for (const run of runs) {
     if (!hasRunId(run, 'id') || !completeRun(run) || !validUtcStart(run.startedAt)) continue;
-    if (!startsById.has(run.id)) startsById.set(run.id, new Set());
-    startsById.get(run.id).add(run.startedAt);
+    const prior = receiptsById.get(run.id);
+    if (!prior) {
+      receiptsById.set(run.id, { startedAt: run.startedAt, outcomes: new Map(run.results) });
+    } else if (prior.startedAt !== run.startedAt ||
+        run.results.some(([attempt, outcome]) => prior.outcomes.get(attempt) !== outcome)) {
+      // A later duplicate cannot resolve contradictory complete receipts.
+      prior.disputed = true;
+    }
   }
-  // Resolve conflicting starts before applying the late policy.
-  for (const [id, starts] of startsById) {
-    if (starts.size !== 1) continue;
-    const [startedAt] = starts;
+  for (const [id, { startedAt, disputed }] of receiptsById) {
+    if (disputed) continue;
     const slots = new Set(proofs
       .filter(proof => hasRunId(proof, 'run') && proof.run === id)
       .map(proof => Object.hasOwn(proof, 'slot') ? proof.slot : undefined));
@@ -202,3 +206,23 @@ test('conflicting complete starts quarantine only the disputed run', () => {
     }
   }
 });
+
+for (const allowLate of [false, true]) {
+  const sibling = { ...previousRun, startedAt: yesterday + 'T23:59:00Z' };
+  const proofs = [previousProof, currentProof];
+  const allPassing = { ...currentRun, results: [beta, ['alpha/1', 'pass'], retry] };
+  for (const [order, runs] of [
+    ['fail then pass', [currentRun, allPassing]],
+    ['pass then fail', [allPassing, currentRun]],
+  ]) {
+    test(`contradictory alpha/1 receipts (${order}) leave only the sibling complete (allowLate=${allowLate})`, () => {
+      assert.deepEqual(slotStates(runs, [currentProof], allowLate), neither);
+      assert.deepEqual(slotStates([...runs, sibling, runs[0]], proofs, allowLate), previousOnly);
+    });
+  }
+
+  test(`reordered identical receipts complete both proven slots (allowLate=${allowLate})`, () => {
+    const reordered = { ...currentRun, results: [retry, beta, failure] };
+    assert.deepEqual(slotStates([currentRun, sibling, reordered], proofs, allowLate), both);
+  });
+}
