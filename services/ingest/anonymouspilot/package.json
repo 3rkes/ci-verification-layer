@@ -1,0 +1,5 @@
+{
+  "name": "anonymouspilot",
+  "private": true,
+  "scripts": { "test": "node --test pilot.test.mjs" }
+}
