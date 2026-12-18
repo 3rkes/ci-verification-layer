@@ -1,0 +1,8 @@
+{
+  "name": "auditfixture",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test fixture.test.cjs"
+  }
+}
