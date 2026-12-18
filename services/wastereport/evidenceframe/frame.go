@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"strconv"
 	"unicode/utf8"
 )
@@ -17,11 +18,23 @@ type readerError struct {
 func (e *readerError) Error() string        { return "failed to read object" }
 func (e *readerError) Is(target error) bool { return errors.Is(e.cause, target) }
 
+func absentReader(r io.Reader) bool {
+	v := reflect.ValueOf(r)
+	switch v.Kind() {
+	case reflect.Invalid:
+		return true
+	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
 // ReadObject returns the original bytes, including JSON whitespace, only after
 // observing EOF within maxBytes. The caller owns the limit and the schema.
 // Reader failures display a fixed message and remain matchable with errors.Is.
 func ReadObject(r io.Reader, maxBytes int64) ([]byte, error) {
-	if r == nil || maxBytes <= 0 {
+	if absentReader(r) || maxBytes <= 0 {
 		return nil, errors.New("expected a reader and positive byte limit")
 	}
 	var data bytes.Buffer
