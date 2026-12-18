@@ -27,8 +27,9 @@ function BuildFindingInput(normalizedEvidence = {}) {
   // unattributed. Only a matching exact subtotal can certify retry time.
   const lower = retry?.lower_ms;
   const exact = retry?.exact_ms;
-  const boundKnown = scope !== 'missing' && valid(lower);
   const durationComplete = accounting?.complete === true && valid(accounting.jobMs);
+  const boundKnown = scope !== 'missing' && valid(lower)
+    && (!durationComplete || lower <= accounting.jobMs);
   const estimate = accounting?.estimatedCents;
 
   return {
@@ -38,10 +39,10 @@ function BuildFindingInput(normalizedEvidence = {}) {
     queueTime: total(queue?.ms, queue?.complete === true),
     retryLowerBound: boundKnown
       ? field('lower_bound', 'ms', lower) : field('unknown', 'ms'),
-    retryTime: boundKnown && exact === null
-      ? field('incomplete', 'ms')
-      : total(exact, durationComplete && boundKnown && exact === lower),
-    observedCost: valid(estimate)
+    retryTime: !boundKnown || exact === null
+      ? field(boundKnown ? 'incomplete' : 'unknown', 'ms')
+      : total(exact, durationComplete && exact === lower),
+    observedCost: scope !== 'missing' && valid(estimate)
       ? field('estimated', 'USD cents', estimate) : field('unknown', 'USD cents'),
     // No billing evidence exists in this local contract.
     actualBilled: field('unknown', 'USD cents'),

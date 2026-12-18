@@ -48,6 +48,27 @@ test('TestFindingInputKnownness', async t => {
     });
   });
 
+  await t.test('retry time cannot exceed complete job time', () => {
+    const report = ms => BuildFindingInput({
+      ...complete,
+      accounting: { complete: true, jobMs: 1000 },
+      retry: { lower_ms: ms, exact_ms: ms },
+    });
+    const equal = report(1000);
+    assert.deepEqual(equal.retryTime, { state: 'measured', unit: 'ms', value: 1000 });
+    assert.deepEqual(equal.retryLowerBound, { state: 'lower_bound', unit: 'ms', value: 1000 });
+
+    const impossible = report(1001);
+    assert.deepEqual(impossible.retryTime, unknownMs);
+    assert.deepEqual(impossible.retryLowerBound, unknownMs);
+  });
+
+  await t.test('an estimate requires attribution scope', () => {
+    const result = BuildFindingInput({ accounting: complete.accounting });
+    assert.equal(result.scope, 'missing');
+    assert.deepEqual(result.observedCost, unknownCost);
+  });
+
   await t.test('missing evidence preserves units', () => {
     assert.deepEqual(BuildFindingInput({}), {
       scope: 'missing',
