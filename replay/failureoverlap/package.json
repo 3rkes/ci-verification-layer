@@ -1,0 +1,7 @@
+{
+  "name": "replay-failureoverlap",
+  "private": true,
+  "scripts": {
+    "test": "node --test fixture.test.cjs"
+  }
+}
