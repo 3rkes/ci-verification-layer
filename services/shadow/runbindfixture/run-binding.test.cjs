@@ -33,7 +33,11 @@ function compare({ prepared, fullRun, events }) {
   const inventoryMatches = bound(prepared) && Array.isArray(aliases)
     && aliases.length === catalog.length && catalog.every(alias => aliases.includes(alias));
   const selected = prepared?.selectedAliases;
-  const validSelection = Array.isArray(selected) && new Set(selected).size === selected.length
+  // Inventory completeness gates totals, but attribution still needs the prepared job.
+  const decisionMatches = Object.keys(job).every(field =>
+    field === 'inventory_id' || prepared?.[field] === job[field]);
+  const validSelection = decisionMatches && Array.isArray(selected)
+    && new Set(selected).size === selected.length
     && [...selected].every(alias => catalog.includes(alias));
   const skipped = new Set(validSelection ? catalog.filter(alias => !selected.includes(alias)) : []);
   const seen = new Map();
@@ -70,6 +74,24 @@ test('exact catalog and complete attempt ledger certify one miss across retry an
   const data = sample();
   data.events.push({ ...data.events[1] });
   assert.deepEqual(compare(data), { observedMisses: 1, total: 1 });
+});
+
+for (const [field, foreign] of [['decision_id', 'decision-8'], ['head_sha', 'b'.repeat(40)]]) {
+  test(`foreign or missing prepared ${field} cannot attribute misses or certify totals`, () => {
+    const data = sample();
+    data.prepared[field] = foreign;
+    assert.deepEqual(compare(data), { observedMisses: 0, total: null });
+    delete data.prepared[field];
+    assert.deepEqual(compare(data), { observedMisses: 0, total: null });
+  });
+}
+
+test('matching decision retains a failed omission without a complete inventory', () => {
+  const data = sample();
+  data.prepared.aliases = [cart];
+  assert.deepEqual(compare(data), { observedMisses: 1, total: null });
+  delete data.prepared.aliases;
+  assert.deepEqual(compare(data), { observedMisses: 1, total: null });
 });
 
 test('prepared selection determines which bound failures are misses', () => {
