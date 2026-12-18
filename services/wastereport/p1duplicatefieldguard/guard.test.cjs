@@ -16,15 +16,19 @@ const cases = [
   ['mixed-case alias alongside canonical', '"coverage":"partial","Coverage":"complete"', 'invalid projection fields'],
 ];
 
+function assertEnvelope(input, error, output = '') {
+  const run = spawnSync('python3', ['-I', '-B', 'guard.py'], {
+    cwd: __dirname, encoding: 'utf8', input
+  });
+  if (run.error) throw run.error;
+  assert.equal(run.status, error === null ? 0 : 1);
+  assert.equal(run.stdout, output);
+  assert.equal(run.stderr, error === null ? '' : error + '\n');
+}
+
 function testEnvelope(name, input, error, output = '') {
   test(`synthetic: ${name}`, () => {
-    const run = spawnSync('python3', ['-I', '-B', 'guard.py'], {
-      cwd: __dirname, encoding: 'utf8', input
-    });
-    if (run.error) throw run.error;
-    assert.equal(run.status, error === null ? 0 : 1);
-    assert.equal(run.stdout, output);
-    assert.equal(run.stderr, error === null ? '' : error + '\n');
+    assertEnvelope(input, error, output);
   });
 }
 
@@ -108,3 +112,10 @@ for (const [spelling, key] of [
     `{"version":"synthetic-v1","projection":{${projection}},"verification":{${projection},${duplicates}}}`,
     'duplicate field');
 }
+
+test('deeply nested coverage input fails without traceback', () => {
+  for (const [open, close] of [['[', ']'], ['{"nested":', '}']]) {
+    const value = open.repeat(10000) + '"partial"' + close.repeat(10000);
+    assertEnvelope(envelope(`"coverage":${value}`), 'coverage input too deeply nested');
+  }
+});

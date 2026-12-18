@@ -35,6 +35,8 @@ def accept(raw):
 if __name__ == "__main__":
     try:
         coverage = accept(sys.stdin.read())
+    except RecursionError:
+        sys.exit("coverage input too deeply nested")
     except ValueError as error:
         sys.exit(str(error))
     print(f"Synthetic coverage: {coverage}")
