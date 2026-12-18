@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-// Synthetic job attempts only. UTC epoch milliseconds, [00:00, 01:00).
-const from = Date.UTC(2026, 0, 1)
-const minute = 60_000
-const until = from + 60 * minute
-const at = minutes => from + minutes * minute
+// Synthetic job attempts only. UTC epoch seconds, [00:00Z, next 00:00Z).
+const from = Date.UTC(2026, 0, 1) / 1000
+const until = Date.UTC(2026, 0, 2) / 1000
+const at = seconds => from + seconds
 const job = (start, end) => [at(start), at(end)]
-const valid = value => Number.isSafeInteger(value) && Math.abs(value) <= 8.64e15
+const valid = value => Number.isSafeInteger(value) && Math.abs(value) <= 8.64e12
 
 // Runner time is raw execution, without billing rules or queue time.
 function observe(jobs) {
@@ -23,22 +22,33 @@ function observe(jobs) {
     if (left < right) intervals.push([left, right])
   }
 
-  const known = { unionMs: 0, runnerMs: 0 }
+  const known = { unionSeconds: 0, runnerSeconds: 0 }
   let coveredUntil = from
   for (const [start, end] of intervals.sort(([a], [b]) => a - b)) {
-    known.runnerMs += end - start
-    known.unionMs += Math.max(0, end - Math.max(start, coveredUntil))
+    known.runnerSeconds += end - start
+    known.unionSeconds += Math.max(0, end - Math.max(start, coveredUntil))
     coveredUntil = Math.max(coveredUntil, end)
   }
-  return { known, total: complete ? known : null, queueWaitMs: null, developerWaitMs: null }
+  return { known, total: complete ? known : null, queueWaitSeconds: null, billing: null, developerWaitSeconds: null }
 }
 
 function check(jobs, union, runner, complete = true) {
-  const known = { unionMs: union * minute, runnerMs: runner * minute }
+  const known = { unionSeconds: union, runnerSeconds: runner }
   assert.deepEqual(observe(jobs), {
-    known, total: complete ? known : null, queueWaitMs: null, developerWaitMs: null,
+    known, total: complete ? known : null, queueWaitSeconds: null, billing: null, developerWaitSeconds: null,
   })
 }
+
+test('TestObservedIntervalUnion', () => {
+  // Offsets in seconds from midnight. PR B overlaps both attempts of PR A.
+  const prA = job(-10, 20)
+  const prB = job(10, 40)
+  const prARetry = job(20, 47)
+  const afterGap = job(86_390, 86_405)
+  check([prA, prB], 40, 50)
+  check([prA, prB, prARetry], 47, 77)
+  check([afterGap, prA, prB, prARetry], 57, 87)
+})
 
 test('overlap counts nested and parallel execution once in the union', () => {
   check([job(8, 15), job(0, 10), job(1, 3)], 15, 19)
@@ -53,13 +63,14 @@ test('retry adds only its uncovered tail while another job runs', () => {
 })
 
 test('exact boundaries exclude outside contacts and clip crossing jobs', () => {
-  check([job(-5, 0), job(60, 65)], 0, 0)
-  check([job(-5, 5), job(55, 65)], 10, 10)
-  check([job(0, 60), job(30, 30)], 60, 60)
+  check([job(-5, 0), job(86_400, 86_405)], 0, 0)
+  check([job(-5, 5), job(86_395, 86_405)], 10, 10)
+  check([job(0, 86_400), job(30, 30)], 86_400, 86_400)
 })
 
 test('missing end preserves known time and leaves totals unknown', () => {
   check([job(0, 5), [at(3)]], 5, 5, false)
+  check([[undefined, at(5)]], 0, 0, false)
   check([[at(3), null]], 0, 0, false)
 })
 
