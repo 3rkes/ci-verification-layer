@@ -78,9 +78,21 @@ def measured_work(comparison):
 
 
 def observed_baseline_minutes(comparisons):
-    by_pr = {row.pr: metered_minutes(row.full) for row in comparisons
-             if matches_plan(row.full, FULL_PLAN)}
-    return sum(by_pr.values())
+    first_by_pr = {}
+    minutes = {}
+    for row in comparisons:
+        if not matches_plan(row.full, FULL_PLAN):
+            continue
+        # Compare raw evidence independent of report order and selection.
+        durations = {(job.name, test): seconds for job in row.full
+                     for test, seconds in job.tests}
+        if row.pr not in first_by_pr:
+            first_by_pr[row.pr] = durations
+            minutes[row.pr] = metered_minutes(row.full)
+        elif first_by_pr[row.pr] != durations:
+            # Keep the first report so retries cannot restore a conflict.
+            minutes.pop(row.pr, None)
+    return sum(minutes.values())
 
 
 def summarize(comparisons):
@@ -137,6 +149,21 @@ class SyntheticMeterTest(unittest.TestCase):
                 deliveries = [first, other, second, first, second]
                 self.assertEqual(summarize(deliveries), (1, 7 * 58))
                 self.assertEqual(observed_baseline_minutes(deliveries), 2 * 8 * 2)
+
+    def test_conflicting_full_reports_stay_out_of_baseline(self):
+        original = Comparison(1)
+        sibling = Comparison(2)
+        # Include a changed test split with the same raw job total.
+        for keep, omit, minutes in ((61, 60, 17), (61, 59, 16), (62, 57, 16)):
+            shard = replace(FULL[0], tests=(("keep", keep), ("omit", omit)))
+            changed = Comparison(1, full=(shard,) + FULL[1:])
+            self.assertEqual(observed_baseline_minutes([changed, changed]), minutes)
+            for first, second in ((original, changed), (changed, original)):
+                with self.subTest(keep=keep, omit=omit, original_first=first == original):
+                    self.assertEqual(observed_baseline_minutes([first, second]), 0)
+                    for retry in (first, second):
+                        rows = [first, sibling, second, retry]
+                        self.assertEqual(observed_baseline_minutes(rows), 16)
 
     def test_metered_minute_boundaries(self):
         for seconds, minutes in ((0, 0), (0.25, 1), (59.75, 1),
