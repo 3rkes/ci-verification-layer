@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"flag"
 	"io"
-	"math"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -77,8 +78,12 @@ func chooseWithContext(ctx context.Context, args []string, in io.Reader) decisio
 	f.StringVar(&q.Runner, "runner", "", "runner name")
 	inventory := f.String("inventory", "", "complete local discovery JSON for runner formatting")
 	endpoint := f.String("api", "", "selection endpoint")
-	threshold := f.Float64("min-confidence", math.NaN(), "required threshold")
-	if f.Parse(args) != nil || f.NArg() != 0 || !(0 < *threshold && *threshold <= 1) {
+	minimum := f.String("min-confidence", "", "required threshold")
+	if f.Parse(args) != nil || f.NArg() != 0 {
+		return full
+	}
+	threshold := exactConfidence(*minimum)
+	if threshold == 0 {
 		return full
 	}
 	seen := map[string]bool{}
@@ -147,7 +152,7 @@ func chooseWithContext(ctx context.Context, args []string, in io.Reader) decisio
 	if !ok {
 		return full
 	}
-	result := parse(body, *threshold)
+	result := parse(body, threshold)
 	if seen["inventory"] && !result.Full {
 		result = formatInventory(q.Runner, *inventory, result)
 	}
@@ -155,6 +160,27 @@ func chooseWithContext(ctx context.Context, args []string, in io.Reader) decisio
 		return full
 	}
 	return result
+}
+
+// Bound both the input and the exponent before constructing a rational.
+var decimalConfidence = regexp.MustCompile(`^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]{1,3})?$`)
+
+// Only support decimals that survive the CLI's float64 text round trip.
+// Distinct accepted decimals therefore cannot compare equal after conversion.
+func exactConfidence(raw string) float64 {
+	if len(raw) > 64 || !decimalConfidence.MatchString(raw) {
+		return 0
+	}
+	value, ok := new(big.Rat).SetString(raw)
+	if !ok || value.Sign() <= 0 || value.Cmp(big.NewRat(1, 1)) > 0 {
+		return 0
+	}
+	f, _ := value.Float64()
+	back, ok := new(big.Rat).SetString(strconv.FormatFloat(f, 'g', -1, 64))
+	if !ok || value.Cmp(back) != 0 {
+		return 0
+	}
+	return f
 }
 
 // Read exact field names once. Struct unmarshalling alone accepts duplicates
@@ -168,7 +194,7 @@ func parse(body []byte, threshold float64) decision {
 	}
 	var reasons map[string]string
 	var tests []string
-	var confidence *float64
+	var confidence json.RawMessage
 	var flag *bool
 	seen := map[string]bool{}
 	for d.More() {
@@ -201,7 +227,11 @@ func parse(body []byte, threshold float64) decision {
 	if err != nil || tok != json.Delim('}') {
 		return full
 	}
-	if _, err = d.Token(); err != io.EOF || flag == nil || *flag || confidence == nil || *confidence < threshold || *confidence > 1 || len(tests) == 0 || len(reasons) == 0 {
+	if _, err = d.Token(); err != io.EOF || flag == nil || *flag || len(tests) == 0 || len(reasons) == 0 {
+		return full
+	}
+	score := exactConfidence(string(confidence))
+	if !(0 < threshold && threshold <= score) {
 		return full
 	}
 	sort.Strings(tests)
