@@ -1,0 +1,7 @@
+{
+  "name": "synthetic-audit-input",
+  "version": "0.0.0",
+  "private": true,
+  "main": "finding.cjs",
+  "scripts": { "test": "node --test finding.test.cjs" }
+}
