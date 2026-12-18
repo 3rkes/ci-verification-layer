@@ -169,3 +169,29 @@ test('unknown duration tag cannot certify a window', () => {
     }
   }
 });
+
+test('unsupported coverage evidence cannot render a report', () => {
+  const error = { name: 'TypeError', message: 'Unsupported coverage evidence' };
+  for (const summary of [fixtures['Partial, measured runs'], fixtures['Confirmed empty roster']]) {
+    const reject = (evidence: unknown) =>
+      assert.throws(() => render(evidence as Summary), error);
+    reject({ ...summary, coverage: 'unexpected' });
+    for (const reasons of [null, undefined, 'roster_gap', new Set(['roster_gap'])]) {
+      reject({ ...summary, reasons });
+    }
+    for (const bad of ['unexpected', 'constructor', '__proto__', 'toString', ['roster_gap']]) {
+      for (const reasons of [[bad], [bad, 'roster_gap'], ['roster_gap', bad]]) {
+        reject({ ...summary, reasons });
+      }
+    }
+  }
+
+  assert.equal(render({
+    ...fixtures['Partial, measured runs'],
+    reasons: ['roster_gap', 'roster_gap']
+  }), `Coverage: Partial
+The list of CI runs is incomplete.
+Observed runs: 3
+Observed CI minutes (subtotal): 17.5
+Whole-window CI minutes (total): Unknown`);
+});
