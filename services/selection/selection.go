@@ -64,10 +64,10 @@ func Select(input Input) (Result, error) {
 	selected := make(map[string]bool, len(input.Tests))
 	for _, id := range input.Tests {
 		if strings.TrimSpace(id) == "" || !utf8.ValidString(id) || strings.ContainsFunc(id, unicode.IsControl) {
-			return Result{}, fmt.Errorf("selection: invalid test ID %q", id)
+			return Result{}, fmt.Errorf("selection: invalid test ID")
 		}
 		if _, exists := selected[id]; exists {
-			return Result{}, fmt.Errorf("selection: duplicate test ID %q", id)
+			return Result{}, fmt.Errorf("selection: duplicate test ID")
 		}
 		selected[id] = false
 	}
@@ -79,7 +79,7 @@ func Select(input Input) (Result, error) {
 		}
 		for _, id := range ids {
 			if _, exists := selected[id]; !exists {
-				return Result{}, fmt.Errorf("selection: coverage for %q names unknown test %q", file, id)
+				return Result{}, fmt.Errorf("selection: coverage names unknown test")
 			}
 			observed[id] = true
 		}
@@ -156,7 +156,7 @@ func Select(input Input) (Result, error) {
 
 func validatePath(file string) error {
 	if file == "." || !fs.ValidPath(file) || strings.ContainsAny(file, "\\:") || strings.ContainsFunc(file, unicode.IsControl) {
-		return fmt.Errorf("selection: path %q is not a canonical repository-relative file path", file)
+		return fmt.Errorf("selection: invalid repository-relative file path")
 	}
 	return nil
 }
