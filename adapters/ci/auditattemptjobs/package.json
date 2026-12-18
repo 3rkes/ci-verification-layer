@@ -1,0 +1,5 @@
+{
+  "name": "audit-attempt-jobs",
+  "private": true,
+  "scripts": { "test": "node --test jobs.test.mjs" }
+}
