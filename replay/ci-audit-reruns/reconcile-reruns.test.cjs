@@ -97,3 +97,24 @@ test('later first starts qualify only when executed again on a subsequent attemp
   assert.deepEqual(reconcile('r', 3, [third, first, second]),
     { repeatedIds: ['a2', 'a3', 'c3'], repeatedSeconds: 20 })
 })
+
+test('TestVerifiedRepeatedExecutions', () => {
+  const requested = [first]
+  assert.deepEqual(reconcile('r', 2, requested),
+    { repeatedIds: [], repeatedSeconds: null }, 'request alone supplies no execution')
+
+  const partial = [first, second, second]
+  assert.deepEqual(reconcile('r', 2, partial),
+    { repeatedIds: ['a2'], repeatedSeconds: 7 }, 'only a2 repeats, c2 first starts and b never reruns')
+
+  const reused = inventory(2, start('a1', 'a', 10))
+  assert.deepEqual(reconcile('r', 2, [first, reused]),
+    { repeatedIds: [], repeatedSeconds: null }, 'reused execution ID cannot prove a distinct start')
+
+  const third = inventory(3, start('a3', 'a', 9), start('c3', 'c', 4))
+  const observed = [...partial, third]
+  assert.deepEqual(reconcile('r', 3, observed),
+    { repeatedIds: ['a2', 'a3', 'c3'], repeatedSeconds: 20 }, 'each distinct later match counts once')
+  assert.deepEqual(reconcile('r', 4, observed),
+    { repeatedIds: ['a2', 'a3', 'c3'], repeatedSeconds: null }, 'missing inventory preserves verified repeats')
+})
