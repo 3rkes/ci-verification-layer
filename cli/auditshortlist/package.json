@@ -1,0 +1,7 @@
+{
+  "name": "auditshortlist",
+  "private": true,
+  "scripts": {
+    "test": "node --test fixture.test.cjs"
+  }
+}
