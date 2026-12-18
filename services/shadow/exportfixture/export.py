@@ -9,6 +9,9 @@ RECORDS = (
 
 
 def evidence():
+    if not isinstance(RECORDS, (list, tuple)):
+        raise ValueError("records must be a list or tuple")
+
     for row in RECORDS:
         if not isinstance(row, dict) or not all(
             isinstance(row.get(field), bool) for field in ("selected", "failed")
