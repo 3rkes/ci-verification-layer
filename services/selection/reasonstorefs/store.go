@@ -66,7 +66,7 @@ func (s *Store) Save(id ev.DecisionID, omitted []ev.TestID, reasons map[ev.TestI
 	sum := sha256.Sum256(body)
 	record := append(sum[:], body...)
 	if err := s.publish(s.path(id), record); err != nil {
-		return fmt.Errorf("%w: publish batch: %v", ev.ErrFullSuite, err)
+		return fmt.Errorf("%w: publish batch", ev.ErrFullSuite)
 	}
 	return nil
 }
@@ -123,7 +123,7 @@ func (s *Store) publish(path string, record []byte) error {
 func (s *Store) Lookup(id ev.DecisionID, test ev.TestID) (ev.Reason, error) {
 	record, err := os.ReadFile(s.path(id))
 	if err != nil {
-		return ev.Reason{}, fmt.Errorf("%w: read batch: %v", ev.ErrFullSuite, err)
+		return ev.Reason{}, fmt.Errorf("%w: read batch", ev.ErrFullSuite)
 	}
 	if len(record) < sha256.Size {
 		return ev.Reason{}, fmt.Errorf("%w: truncated batch", ev.ErrFullSuite)
