@@ -129,9 +129,17 @@ func measured(start time.Time, rows []record) bool {
 
 func summarize(w window, pages []page) summary {
 	jobs := make(map[[4]string][]record)
+	incomplete := false
 	for _, p := range pages {
 		for _, row := range p.Records {
 			if row.Repo == w.Repo {
+				if strings.TrimSpace(row.Run) == "" || strings.TrimSpace(row.Attempt) == "" || strings.TrimSpace(row.Job) == "" {
+					// Unidentified deliveries cannot resolve one another's missing starts.
+					if membership, _ := locate(w, []record{row}); membership != outside {
+						incomplete = true
+					}
+					continue
+				}
 				key := [4]string{row.Repo, row.Run, row.Attempt, row.Job}
 				jobs[key] = append(jobs[key], row)
 			}
@@ -160,6 +168,9 @@ func summarize(w window, pages []page) summary {
 		if last.State == "complete" {
 			if last.Cursor != nil {
 				s.State = "more"
+			} else if incomplete {
+				reason := "incomplete_identity"
+				s.State, s.Reason = "partial", &reason
 			} else if uncertain {
 				reason := "unknown_start"
 				s.State, s.Reason = "partial", &reason
