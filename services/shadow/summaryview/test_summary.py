@@ -140,6 +140,22 @@ class GoldenSummaryTests(unittest.TestCase):
         self.assertEqual(render(HEAD, evidence),
                          TITLE + "Evidence missing. Total misses unknown.")
 
+    def test_null_revision_cannot_certify_shadow_totals(self):
+        for length in (40, 64):
+            null = "0" * length
+            head = null[:-1] + "1"
+            for evidence in (None, JoinedEvidence(null, True, ()),
+                             JoinedEvidence(null, True, RETRIES, ("ledger",), ())):
+                with self.subTest(length=length, evidence=evidence):
+                    with self.assertRaises(ValueError):
+                        render(null, evidence)
+                    self.assertEqual(render(head, evidence),
+                                     f"Shadow summary for {head}\n"
+                                     "Evidence missing. Total misses unknown.")
+            with self.subTest(valid_head=head):
+                self.assertEqual(render(head, JoinedEvidence(head, True, ())),
+                                 f"Shadow summary for {head}\nVerified: 0 misses.")
+
     def test_abbreviated_target(self):
         with self.assertRaises(ValueError):
             render(HEAD[:7])
