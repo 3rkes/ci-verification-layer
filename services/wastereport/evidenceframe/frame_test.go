@@ -11,6 +11,21 @@ import (
 	"github.com/3rkes/ci-verification-layer/services/wastereport/evidenceframe"
 )
 
+func TestReadObjectTypedNilReader(t *testing.T) {
+	var absent *strings.Reader
+	var r io.Reader = absent
+	got, err := evidenceframe.ReadObject(r, 2)
+	if got != nil || err == nil || err.Error() != "expected a reader and positive byte limit" {
+		t.Fatalf("absent reader returned %q, %v", got, err)
+	}
+
+	r = strings.NewReader("{}")
+	got, err = evidenceframe.ReadObject(r, 2)
+	if err != nil || string(got) != "{}" {
+		t.Fatalf("valid reader returned %q, %v", got, err)
+	}
+}
+
 func TestExactByteBoundary(t *testing.T) {
 	const raw = " \n" + `{"é":[{"k":1e999},{"k":null}],"k":{}}` + "\t"
 	for name, r := range map[string]io.Reader{
