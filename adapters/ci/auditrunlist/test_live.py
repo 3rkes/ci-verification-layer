@@ -156,3 +156,72 @@ class Transport(unittest.TestCase):
             before=[60, 50, RESET], after=[60, 49, RESET], attempts=2,
             primary_debits_observed=1, inputs=dict(runs=1, runs_with_retries=1),
             complete=True, code="complete"))
+
+    def rejected(self, code, *responses):
+        result = self.invoke(*responses)
+        self.assertEqual(result["code"], code)
+        self.assertFalse(result["complete"])
+        self.assertEqual(self.connect.return_value.request.call_count, len(responses))
+        if len(responses) == 2:
+            self.assertIsNone(result["after"])
+            self.assertIsNone(result["primary_debits_observed"])
+        self.assertNotIn("discard", json.dumps(result))
+        return result
+
+    def test_missing_and_duplicate_quota_headers(self):
+        for field in ("Resource", "Limit", "Remaining", "Reset"):
+            key = "X-RateLimit-" + field
+            with self.subTest(field=field, problem="missing"):
+                bad = page()
+                del bad.headers[key]
+                self.rejected("quota_header_missing", opening(), bad)
+            with self.subTest(field=field, problem="duplicate"):
+                bad = page()
+                bad.headers[key.lower()] = bad.headers[key]
+                self.rejected("quota_header_duplicate", opening(), bad)
+
+    def test_non_core_resource(self):
+        bad = page()
+        bad.headers.replace_header("X-RateLimit-Resource", "discard")
+        self.rejected("quota_non_core", opening(), bad)
+
+    def test_malformed_quota_headers(self):
+        for field, value in (("Resource", "core, core"), ("Limit", "discard"),
+                             ("Remaining", "-1"), ("Reset", "1" * 13)):
+            with self.subTest(field=field):
+                bad = page()
+                bad.headers.replace_header("X-RateLimit-" + field, value)
+                self.rejected("quota_header_malformed", opening(), bad)
+
+    def test_full_opening_first_page_forward_reset(self):
+        bad = page(total=101)
+        bad.headers.replace_header("X-RateLimit-Remaining", "59")
+        bad.headers.replace_header("X-RateLimit-Reset", str(RESET + 1))
+        self.rejected("quota_first_reset_forward", opening(60), bad)
+
+    def test_reset_rollback(self):
+        bad = page()
+        bad.headers.replace_header("X-RateLimit-Reset", str(RESET - 1))
+        self.rejected("quota_reset_rollback", opening(), bad)
+
+    def test_changed_limit(self):
+        bad = page()
+        bad.headers.replace_header("X-RateLimit-Limit", "61")
+        self.rejected("quota_limit_changed", opening(), bad)
+
+    def test_unchanged_and_increasing_remaining(self):
+        for left in (50, 51):
+            with self.subTest(left=left):
+                bad = page()
+                bad.headers.replace_header("X-RateLimit-Remaining", str(left))
+                self.rejected("quota_remaining_nondecreasing", opening(), bad)
+
+    def test_later_reset_drift(self):
+        bad = page(2, 201)
+        bad.headers.replace_header("X-RateLimit-Reset", str(RESET + 1))
+        result = self.rejected("quota_reset_drift", opening(), page(total=201), bad)
+        self.assertEqual(result["after"], [60, 49, RESET])
+        self.assertEqual(result["primary_debits_observed"], 1)
+
+    def test_unlisted_provider_reason_is_redacted(self):
+        self.rejected("error", opening(), audit.Stop("quota_discard"))
