@@ -86,7 +86,7 @@ class Ledger:
         return payload
 
 
-def project(repo, ledger):
+def project(repo, ledger, *, closing_request=True):
     ledger.dispatch(QUOTA)
     seen = set()
     retries = 0
@@ -112,12 +112,13 @@ def project(repo, ledger):
         if more != (len(seen) < total):
             raise Stop("pagination")
         if not more:
-            ledger.dispatch(QUOTA)
+            if closing_request:
+                ledger.dispatch(QUOTA)
             return {"runs": total, "runs_with_retries": retries if total else None}
     raise Stop("truncated")
 
 
-def create_output(target):
+def create_output(target, *, private=False):
     """Verify the opened directory and create only relative to that descriptor."""
     if (sys.platform != "linux" or os.open not in os.supports_dir_fd
             or not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW")
@@ -125,6 +126,9 @@ def create_output(target):
         raise ValueError
     directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
+        info = os.fstat(directory)
+        if private and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
+            raise ValueError
         # Require a verifiable kernel path for the directory we actually opened.
         parent = Path(f"/proc/self/fd/{directory}").resolve(strict=True)
         if (parent.is_relative_to(ROOT)
