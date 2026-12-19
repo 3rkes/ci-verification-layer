@@ -83,8 +83,8 @@ traversal for the November scope and explicit unpriced status for each of
 the four keys above. Infer neither fact from the other, missing duration,
 missing pricing or retry proof. Withhold each claim until every fact it
 depends on is independently admitted and bound to this exact repository,
-UTC window and four-key roster. Existing offline fixtures demonstrate
-complementary parts only. They do not establish both in one invocation.
+UTC window and four-key roster. The #1782 test supplies both in one synthetic invocation.
+It does not demonstrate a shared handoff to #1562.
 
 Expect 63 observed seconds including 2 verified retry
 seconds, four known jobs, 2/4 timed and 0/4 priced. Traversal is partial.
@@ -144,3 +144,159 @@ successful exit and bounded EOF. Ordinary hosted results cannot establish that
 opt-in proof. This document authorizes no setup, runs, collection, permissions,
 spending, activation, publication, merge or release. #391/#392 readiness,
 D14 and #44 remain unchanged.
+
+## Proposed private envelope for #1810
+
+**Draft, synthetic only, default off.** Awaiting Dot 3 and Dot 5 feedback,
+Lead design approval and Claude review. The review above applies to #1560
+only. Record both areas' feedback and resolve differences on #1810 or its
+PR before acceptance. Require green checks and `CLAUDE-APPROVED <head-sha>`
+on the exact head. Shared work requires Lead approval, a merged spec and
+separately authorized issues with cross-area-approved PRs. #1811 and #1812
+remain independent test-local exercises. Neither defines a shared format.
+
+### Inputs and authority
+
+These are private in-memory records. Every field is required unless marked
+`?` (absent or one value). Brackets denote lists preserving duplicates.
+`str` means a nonblank, case-sensitive string compared byte for byte.
+`utc` means a nonzero UTC instant at whole-second precision. No coercion.
+
+```text
+Envelope    {version:uint8, candidate:Candidate, expectation:Expectation,
+             traversal:Traversal?, pricing:Pricing?}
+Scope       {invocation:str, repository:str, from:utc, until:utc}
+Key         {repository:str, run:str, attempt:str, job:str}
+Member      {key:Key, start:utc}
+Candidate   {scope:Scope, resolutionSeconds:int64, rows:[Row]}
+Row         {key:Key, seconds:int64?, class:str?}
+Expectation {scope:Scope, roster:[Member], retry:Retry?}
+Retry       {scope:Scope, classes:[Class]}
+Class       {key:Key, class:str}
+Traversal   {scope:Scope, roster:[Member], status:str}
+Pricing     {scope:Scope, labels:[Label]}
+Label       {key:Key, status:str}
+```
+
+Only version 1 and resolutionSeconds 1 are admitted. A trusted synthetic
+test harness fixes the request and a fresh invocation token before assembly.
+It pins the expectation's members, starts and retry classes independently
+from the witness table. Never copy or infer these from the candidate, even
+for untimed jobs. The producer supplies observations alone. Separate fixture
+records attest traversal and keyed statuses. Admit each input only from
+its designated source in that invocation. Matching strings alone cannot
+authenticate replayed evidence. Keep the token private and discard it on
+return. Nested entries inherit their containing scope.
+
+### Validate before writing any bytes
+
+1. Reject an absent or invalid common input (envelope, candidate or required
+   expectation), unsupported version or resolution, or any mismatch between
+   request, expectation and candidate on invocation, repository, from or
+   until. Require from < until. Require a nonempty trusted roster, each
+   start in [from, until), and identical complete key sets in roster and
+   rows, including untimed keys. Check repository and every key component.
+   Reject missing, extra, duplicate or substituted keys before arithmetic.
+   In every list check uniqueness by full key before indexing, even for
+   identical entries or different starts. Order is immaterial.
+2. Before projecting any source observation into a `Row`, the trusted reader
+   checks start presence against the original input, including untimed jobs.
+   Bind by full key to the independent trusted start. An absent source start
+   is allowed. A supplied start must be a valid `utc` exactly equal to that
+   trusted start. Reject the entire input if the check is skipped, presence
+   cannot be determined, or the value is invalid or differs. Only then may
+   projection discard the source start. Always use the trusted start for
+   membership and the checkpoint. Apply the checked duration rules above.
+   Missing seconds stay untimed. Reject malformed,
+   negative, lossy or overflowing values. With no timed rows observed time
+   is unknown. Count all known keys in the denominator.
+3. Evaluate each proof separately against the same trusted scope and keys.
+   Absence means unavailable. A supplied invalid proof fails its own check
+   and yields the same unknown display value. Distinguish absent from
+   invalid in test assertions. Reject the entire affected proof on stale
+   scope, malformed fields, duplicate, missing or foreign keys, or unsupported
+   values. Never repair one proof with another or discard valid siblings.
+   - Retry requires one independent class per key and a matching candidate
+     class for each, either `original` or `retry`. Missing or changed claims
+     invalidate retry alone. Version 1 displays only exact known-roster
+     `retry_s`. With complete matching proof, sum all retries only if every
+     retry is timed. Any untimed retry leaves `retry_s=?`. Retain any
+     measured subset as internal evidence only. Never emit a subtotal field
+     or substitute that subset for the exact total. Verified zero requires
+     separate, complete proof of an all-original roster or fully timed
+     retries summing to zero.
+   - Traversal requires status `partial` and exact key **and start** equality
+     for every member. Untimed rows cannot establish partial traversal.
+   - Pricing requires exactly one explicit `unpriced` label per key, including
+     untimed jobs. Only this supports synthetic zero priced out of the known
+     count. No absence or unsupported status proves zero.
+4. Stage the complete diagnostic privately after validation. Any common
+   rejection, checkpoint error or output bound failure leaves zero bytes,
+   including no header or newline. Never stream a prefix.
+
+The [#1782 test](../adapters/ci/wastehistoryfetch/november_evidence_test.go)
+checks `partial` and `allUnpriced` independently. Its November assertion
+requires matching classes for that positive case. Here a class mismatch
+leaves timing valid. The [#1562 checkpoint](../services/wastereport/exactdurationrender/typed_evidence.go)
+takes scope without invocation and membership without trusted starts.
+Check both externally first. For `assessEvidence`, project whole-second
+rows with trusted starts and candidate classes (zero enum for missing or
+unsupported), and pass independent memberships only for valid retry proof,
+otherwise an empty proof. Preserve nil totals as unknown. The checkpoint
+cannot establish traversal or label coverage. The earlier November projection
+alone still lacks these proofs. #1782 combines synthetic inputs in one test
+only, without demonstrating an end-to-end handoff.
+
+### Independent diagnostic witnesses
+
+These hand-written expectations precede any shared implementation. Never
+derive them from a producer, renderer, snapshot or actual bytes. Each line
+below is one complete independent buffer in the order listed, UTF-8 without
+BOM, exactly one ASCII space between fields, no trailing space, one final
+LF then EOF. Limit each to 256 bytes including LF. Compare length and every
+byte. Use unsigned decimal without padding, literal `?` for unknown and
+the exact field order shown. Only the synthetic repository and window below
+are displayed. Omit invocation, execution IDs, paths and row contents.
+
+Use invocation `november` in an isolated positive fixture with the four
+literal keys, classes and November 2 starts above. Supply 61 and 2 seconds,
+absent seconds for missing and reversed, matching partial traversal and
+four explicit unpriced labels. For each independent variation bind fresh
+inputs together before mutating only the stated fact.
+
+1. Positive match, 63 seconds already includes the 2 retry seconds. Expect
+   this same line with source starts absent (bind from trust) or supplied
+   exactly as pinned.
+2. Omit traversal. Also expect this line for traversal invocation `other`
+   or one traversal start shifted by one second.
+3. Omit pricing. Also expect this line for pricing until
+   `2026-12-02T00:00:00Z`, a repeated label or status `unknown`.
+4. Omit both, or combine the two scope faults above.
+5. Change only second/build to original in the candidate, or omit retry proof.
+   Also expect this line with valid proof in a separate fixture where both
+   the independent roster of classes and the candidate classify first/missing
+   as a retry. Its absent duration keeps the exact total unknown despite
+   the two measured retry seconds from second/build.
+6. Use the separate seven-second verified-zero witness above with invocation
+   `fresh`, matching original class, and no traversal or pricing proof.
+
+```text
+synthetic r [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z) observed_s=63 retry_s=2 timed=2/4 priced=0/4 traversal=partial full_s=? billing=?
+synthetic r [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z) observed_s=63 retry_s=2 timed=2/4 priced=0/4 traversal=? full_s=? billing=?
+synthetic r [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z) observed_s=63 retry_s=2 timed=2/4 priced=? traversal=partial full_s=? billing=?
+synthetic r [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z) observed_s=63 retry_s=2 timed=2/4 priced=? traversal=? full_s=? billing=?
+synthetic r [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z) observed_s=63 retry_s=? timed=2/4 priced=0/4 traversal=partial full_s=? billing=?
+synthetic r [2026-11-01T00:00:00Z,2026-12-01T00:00:00Z) observed_s=7 retry_s=0 timed=1/1 priced=? traversal=? full_s=? billing=?
+```
+
+For candidate invocation `other`, repository `x`, either endpoint shifted
+by one second, or a missing trusted start, each expected buffer is `b""`
+(empty, immediate EOF), even with intact optional proofs. Expect the same
+common rejection if the source start for first/missing differs by one
+second within the window, or if source start validation was skipped.
+
+#1477 remains STOP and #1478 remains held. These bytes select no native
+JSON or text, binary, public or production API, #283 wire or caller. They
+establish no actual pricing, costs, savings, full duration or billing and
+authorize no real or recorded data, runs, workflow or service changes.
+All existing gates remain in force.
