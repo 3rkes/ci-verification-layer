@@ -43,15 +43,27 @@ def read_body(response):
     return body.decode("utf8")
 
 
+def quota_header(headers, field):
+    items = headers.get_all("X-RateLimit-" + field, [])
+    if not items:
+        raise audit.Stop("quota_header_missing")
+    if len(items) != 1:
+        raise audit.Stop("quota_header_duplicate")
+    return items[0]
+
+
 def receipt(headers):
-    if headers.get_all("X-RateLimit-Resource") != ["core"]:
-        raise audit.Stop("quota_unknown")
+    resource = quota_header(headers, "Resource")
+    if not re.fullmatch("[a-zA-Z0-9_-]+", resource):
+        raise audit.Stop("quota_header_malformed")
+    if resource != "core":
+        raise audit.Stop("quota_non_core")
     values = []
     for field in ("Limit", "Remaining", "Reset"):
-        items = headers.get_all("X-RateLimit-" + field, [])
-        if len(items) != 1 or not re.fullmatch("[0-9]{1,12}", items[0]):
-            raise audit.Stop("quota_unknown")
-        values.append(int(items[0]))
+        value = quota_header(headers, field)
+        if not re.fullmatch("[0-9]{1,12}", value):
+            raise audit.Stop("quota_header_malformed")
+        values.append(int(value))
     return tuple(values)
 
 

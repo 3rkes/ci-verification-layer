@@ -33,8 +33,16 @@ class Budget:
             raise audit.Stop("quota_unknown")
         previous = self.after or self.before
         if previous:
-            if limit != previous[0] or reset != previous[2] or left >= previous[1]:
-                raise audit.Stop("quota_unknown")
+            if limit != previous[0]:
+                raise audit.Stop("quota_limit_changed")
+            if reset < previous[2]:
+                raise audit.Stop("quota_reset_rollback")
+            if reset > previous[2]:
+                if self.after is None:
+                    raise audit.Stop("quota_first_reset_forward")
+                raise audit.Stop("quota_reset_drift")
+            if left >= previous[1]:
+                raise audit.Stop("quota_remaining_nondecreasing")
             self.after = quota
         else:
             self.before = quota
@@ -68,7 +76,12 @@ def run(repo, destination, fetch_run_pages):
                 inputs = dict(runs=None, runs_with_retries=None)
                 code = str(stop)
                 if code not in {"budget", "reserve", "quota_unknown", "scope", "pagination",
-                                "missing", "truncated", "denied", "throttle", "error"}:
+                                "missing", "truncated", "denied", "throttle", "error",
+                                "quota_header_missing", "quota_header_duplicate",
+                                "quota_header_malformed", "quota_non_core",
+                                "quota_limit_changed", "quota_reset_rollback",
+                                "quota_first_reset_forward", "quota_reset_drift",
+                                "quota_remaining_nondecreasing"}:
                     code = "error"
             complete = code in ("empty", "complete")
             # A shared bucket delta can include other clients.
