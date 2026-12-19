@@ -86,13 +86,20 @@ class Ledger:
         return payload
 
 
-def project(repo, ledger, *, closing_request=True):
+def project(repo, ledger):
     ledger.dispatch(QUOTA)
+    pages = (ledger.dispatch(request(repo, page)) for page in range(1, 7))
+    inputs = project_pages(repo, pages)
+    ledger.dispatch(QUOTA)
+    return inputs
+
+
+def project_pages(repo, pages):
+    """Consume each normalized page before permitting the next dispatch."""
     seen = set()
     retries = 0
     expected = None
-    for page in range(1, 7):
-        total, more, rows = ledger.dispatch(request(repo, page))
+    for total, more, rows in pages:
         if (type(total) != int or total < 0 or type(more) != bool
                 or expected is not None and total != expected
                 or len(rows) != min(100, total - len(seen))):
@@ -112,8 +119,6 @@ def project(repo, ledger, *, closing_request=True):
         if more != (len(seen) < total):
             raise Stop("pagination")
         if not more:
-            if closing_request:
-                ledger.dispatch(QUOTA)
             return {"runs": total, "runs_with_retries": retries if total else None}
     raise Stop("truncated")
 

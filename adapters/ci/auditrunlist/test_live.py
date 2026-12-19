@@ -11,8 +11,10 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-import audit
-import live
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from services.ingest.auditoperator import audit, live
+from adapters.ci.auditrunlist import cli
 
 CLOCK = 1900000000
 RESET = CLOCK + 1200
@@ -96,6 +98,13 @@ class Transport(unittest.TestCase):
         bad = page(total=101)
         bad.headers.replace_header("Link", '<https://example.invalid/>; rel="next"')
         self.invoke(opening(), bad)
+        rewritten = page(total=101)
+        rewritten.headers.replace_header("Link", rewritten.headers["Link"].replace(
+            "/repos/synthetic/test/", "/repositories/123/"))
+        partial = self.invoke(opening(), rewritten)
+        self.assertEqual(partial["code"], "scope")
+        self.assertFalse(partial["complete"])
+        self.assertEqual(partial["after"], [60, 49, RESET])
         missing = page(total=101)
         del missing.headers["Link"]
         self.invoke(opening(), missing)
@@ -132,7 +141,7 @@ class Transport(unittest.TestCase):
 
     def test_live_projection_and_default_off(self):
         for args in ([], ["--live"], ["--fixture", "sample", REPO, "unused"]):
-            self.assertEqual(live.main(args), 2)
+            self.assertEqual(cli.main(args), 2)
         self.connect.assert_not_called()
         proc = subprocess.run([sys.executable, "-I", "-B", live.__file__],
                               capture_output=True, timeout=3)

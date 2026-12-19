@@ -40,13 +40,20 @@ is `python3 -I -B live.py --live --approved-public OWNER/REPO OUTPUT`.
 Both flags attest to approval. The parent must also be owner-only and
 owned by the current user. Neither stream prints the receipt.
 
-The opening core snapshot and up to six pages consume at most seven
-attempts. GitHub's inclusive whole-second filter ends at 16:54:59Z.
+The opening quota snapshot and up to six pages consume at most seven
+attempts. The fixed interval is unchanged.
 Each returned timestamp must also pass the half-open check. The private
-before and after arrays give core limit, remaining and reset epoch.
+before and after arrays give quota limit, remaining and reset epoch.
 After records the last verified page quota, possibly preceding a failure.
 Missing snapshots are null. primary_debits_observed measures the shared
 bucket decrease through that snapshot, including possible unrelated usage.
 It does not attribute debits. Exit 1 means incomplete, 2 invalid invocation
 or local failure. List counts cannot establish billing, queue wait,
 authorship, earlier attempt coverage or cohort results.
+
+
+The compatibility launcher delegates to `adapters/ci/auditrunlist/cli.py`.
+The adapter implements `fetch_run_pages(scope, budget)`. It records opening
+and page receipts on the budget and yields normalized pages one at a time.
+Private file creation precedes the call. Projection validates each page
+before requesting another. A rewritten pagination path stops the run.
