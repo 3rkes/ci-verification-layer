@@ -31,5 +31,29 @@ absence, or replace sample with truncated, scope, unknown or no-post
 to see an incomplete receipt (exit 1, null inputs). quota_known describes
 the latest receipt independently of coverage.
 
-There is no live mode. A pilot requires separate owner approval of the
-route and a D23 amendment. These fixtures establish no live findings.
+## Separate anonymous entry point
+
+No collection is authorized by this change. Before use, require an amended
+D23 route, separate operator approval for one public target, a verified
+private destination and shared budget and coverage review. The interface
+is `python3 -I -B live.py --live --approved-public OWNER/REPO OUTPUT`.
+Both flags attest to approval. The parent must also be owner-only and
+owned by the current user. Neither stream prints the receipt.
+
+The opening quota snapshot and up to six pages consume at most seven
+attempts. The fixed interval is unchanged.
+Each returned timestamp must also pass the half-open check. The private
+before and after arrays give quota limit, remaining and reset epoch.
+After records the last verified page quota, possibly preceding a failure.
+Missing snapshots are null. primary_debits_observed measures the shared
+bucket decrease through that snapshot, including possible unrelated usage.
+It does not attribute debits. Exit 1 means incomplete, 2 invalid invocation
+or local failure. List counts cannot establish billing, queue wait,
+authorship, earlier attempt coverage or cohort results.
+
+
+The compatibility launcher delegates to `adapters/ci/auditrunlist/cli.py`.
+The adapter implements `fetch_run_pages(scope, budget)`. It records opening
+and page receipts on the budget and yields normalized pages one at a time.
+Private file creation precedes the call. Projection validates each page
+before requesting another. A rewritten pagination path stops the run.
