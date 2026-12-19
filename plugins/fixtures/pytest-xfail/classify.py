@@ -22,7 +22,7 @@ class Result:
 
 
 def classify(report):
-    return Result(report.outcome, hasattr(report, "wasxfail"))
+    return Result(getattr(report, "outcome", ""), hasattr(report, "wasxfail"))
 
 
 def tally(reports, native_exit):
