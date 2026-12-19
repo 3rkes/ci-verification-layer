@@ -83,6 +83,21 @@ for (const cost of costs) {
   }
 }
 
+test('partial pricing requires a matching observed minute basis', () => {
+  const withheldCost = { input: costs[1].input, output: 'Unknown' };
+  const withheldSavings = { input: savings[1].input, output: 'Unknown' };
+
+  for (const basis of ['Unknown', '0 min', '30 min']) {
+    checkPricing(basis, '12 min', withheldCost, savings[1]);
+  }
+  for (const basis of ['Unknown', '0 min', '10 min']) {
+    checkPricing('60 min', basis, costs[1], withheldSavings);
+  }
+  checkPricing('Unknown', 'Unknown', withheldCost, withheldSavings);
+  checkPricing('60 min', '12 min', { input: '$0.40 partial (61/60 min priced)', output: 'Unknown' }, savings[1]);
+  checkPricing('60 min', '12 min', costs[1], { input: '$0.08 partial (13/12 min priced)', output: 'Unknown' });
+});
+
 test('unknown minute basis cannot certify full pricing', () => {
   const withheldCost = { input: costs[2].input, output: 'Unknown' };
   const withheldSavings = { input: savings[2].input, output: 'Unknown' };
