@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-go@v5
         with: {go-version: '1.23'}
       - uses: actions/setup-python@v5
@@ -22,3 +23,56 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: .github/scripts/run-area-tests.sh cli plugins githubapp adapters
+      - name: Run repository fixture suites
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git cat-file -e "${BASE_SHA}^{commit}"
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+
+          run_suite() {
+            local name=$1 producer=$2 branch=$3 entry=$4
+            shift 4
+            if [[ ! -f "$entry" ]]; then
+              if [[ "$PR_NUMBER" == "$producer" || "$HEAD_BRANCH" == "$branch" ]] ||
+                 git cat-file -e "$BASE_SHA:$entry" 2>/dev/null; then
+                echo "::error::Missing expected $name suite at $entry"
+                return 1
+              fi
+              echo "$name: not present ($entry)"
+              return
+            fi
+
+            echo "::group::$name"
+            "$@" 2>&1 | tee "$log"
+            # Some runners exit successfully when they discover zero tests.
+            case "$name" in
+              comparison) grep -Eq -- '--- PASS: TestShared/comparison/[^ ]+' "$log" ;;
+              cli)
+                for scenario in timely malformed late; do
+                  grep -Fxq "$scenario: PASS" "$log"
+                done ;;
+              *) grep -Eq '^Ran [1-9][0-9]* tests? in ' "$log" && grep -Fxq OK "$log" || return 1 ;;
+            esac
+            echo "::endgroup::"
+          }
+
+          run_suite history 136 dot-3/64-job-attempt-history adapters/ci/history/test_history.py \
+            python3 -m unittest discover -s adapters/ci/history -p test_history.py -v
+          run_suite shared-history 136 dot-3/64-job-attempt-history api/history/test_history.py \
+            python3 api/history/test_history.py -v
+          run_suite comparison 138 dot-3/94-revision-bound-pr-diff adapters/ci/diff/comparison_test.go \
+            go -C adapters/ci/diff test -count=1 -tags comparison -run '^TestShared$/^comparison$' -v
+          run_suite page-budget 143 dot-3/118-adapter-page-budgets adapters/ci/pagefixture/test_page_budget.py \
+            python3 -B adapters/ci/pagefixture/test_page_budget.py -v
+          run_suite sink-failure 146 dot-3/116-fake-runner-sink-failure plugins/fixturecheck/test_sink_failure.py \
+            python3 -I plugins/fixturecheck/test_sink_failure.py -v
+          run_suite cli 147 dot-3/120-cli-fallback-golden cli/fixturecheck/check.py \
+            python3 cli/fixturecheck/check.py
+          run_suite inventory 148 dot-3/123-runner-inventory-completeness plugins/inventoryfixture/test_inventory.py \
+            python3 -B -m unittest discover -s plugins/inventoryfixture -p test_inventory.py -v
