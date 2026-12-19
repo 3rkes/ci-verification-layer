@@ -189,3 +189,13 @@ Before one pilot, verify the team-only destination, shared request ledger and co
 Discard response bodies in memory after extracting approved normalized fields. Exclude human logins, commit messages, raw branch names and other response prose from all outputs. Keep attributable structured bot or app evidence separate from a boolean branch clue and unknown evidence. Leave actual billing and human wait unknown without direct measurements. Keep subjects and findings private. Use synthetic examples only in public work.
 
 See #2080 and #2081 for offline checks. Existing product permissions and merge gates remain unchanged.
+
+## D23a — Limit the anonymous audit to one pilot
+
+At 16:42 Ulaanbaatar time, the owner narrowed D23 to one public repository for one pilot. Only the owner-approved operator may run it, once, from the owner-controlled laptop after this amendment and Dot 5’s collector transport (#2104) both ship. Verify the approved private destination, shared request ledger and D23 coverage plan first. Use the fixed 30-day creation window `[2026-11-18T16:55:00Z, 2026-12-18T16:55:00Z)`.
+
+Allow only direct anonymous HTTPS GETs to `api.github.com`. Make one initial `/rate_limit` request followed by at most six pages of `/repos/{owner}/{repo}/actions/runs` for the exact selected public repository. Count every dispatch against the limit of seven. Use the last verified run-list response’s core quota headers from the same quota window as the closing balance. Never make a second quota call. Preserve a 20% reserve and stop on any error, throttling, unverified route or quota, or incomplete results. No credentials, shared proxy, alternate egress, redirects, retries or fallback are allowed. Exclude the retiring usage endpoint.
+
+Verify pagination and creation boundaries before marking the parent run roster complete. That roster cannot establish coverage of all attempts, including reruns of earlier parents. Report actual billing, elapsed time and authorship as unknown. Never count missing evidence as zero. Apply D23’s data minimization rules and report only approved normalized outputs in the approved private channel. Never commit subjects, identities, targets, outreach plans, findings or collected data.
+
+Stop after the pilot. The Lead must review it and explicitly clear a bounded next stage before any expansion. Count the pilot and all incomplete repositories toward the overall cap of 20 attempted repositories. Freeze unrelated features and PRs until 20 findings are accepted or the owner changes scope. Only this decision, the collector transport and collector fixes justified by pilot evidence may proceed. Existing product rules, permissions and merge gates remain unchanged.
