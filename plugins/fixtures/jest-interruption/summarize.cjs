@@ -24,11 +24,12 @@ function reconcileAssertions(result, diagnostics) {
 }
 
 function summarize(result, nativeExit) {
-  const total = count(result?.numTotalTestSuites);
-  const passed = count(result?.numPassedTestSuites);
-  const failed = count(result?.numFailedTestSuites);
-  const pending = count(result?.numPendingTestSuites);
-  const interrupted = result?.wasInterrupted;
+  const field = key => Object.hasOwn(result ?? {}, key) ? result[key] : undefined;
+  const total = count(field('numTotalTestSuites'));
+  const passed = count(field('numPassedTestSuites'));
+  const failed = count(field('numFailedTestSuites'));
+  const pending = count(field('numPendingTestSuites'));
+  const interrupted = field('wasInterrupted');
   const diagnostics = [];
 
   if (interrupted === true) diagnostics.push('interrupted');

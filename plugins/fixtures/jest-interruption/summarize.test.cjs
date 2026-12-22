@@ -27,6 +27,34 @@ test('identical counts require explicit false', () => {
   check({ wasInterrupted: 'false' }, ['unknown-interruption']);
 });
 
+const ordinaryFailure = {
+  ...balanced, numPassedTestSuites: 2, numFailedTestSuites: 1, wasInterrupted: false,
+};
+
+test('explicit balanced suite counts preserve an ordinary failure', () => {
+  assert.deepEqual(check(ordinaryFailure, [], 1), { total: 3, passed: 2, failed: 1, pending: 0 });
+});
+
+for (const presence of ['absent', 'inherited']) {
+  for (const key of Object.keys(ordinaryFailure)) {
+    test(`${presence} ${key} cannot certify suite completion`, () => {
+      const fields = { ...ordinaryFailure };
+      delete fields[key];
+      if (presence === 'inherited') {
+        Object.setPrototypeOf(fields, { [key]: ordinaryFailure[key] });
+      }
+
+      const summary = summarize(fields, 1);
+      assert.deepEqual(summary.diagnostics,
+        [key === 'wasInterrupted' ? 'unknown-interruption' : 'invalid-suite-count']);
+      assert.equal(summary.interruptionCheckPassed, false);
+      assert.equal(summary.suites.failed, key === 'numFailedTestSuites' ? null : 1);
+      assert.equal(summary.nativeExit, 1);
+      assert.equal(summary.inventoryComplete, null);
+    });
+  }
+}
+
 test('shortfall and interruption are independent', () => {
   const partial = { numPassedTestSuites: 2 };
   check({ ...partial, wasInterrupted: false }, ['suite-shortfall']);
