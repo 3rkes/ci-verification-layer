@@ -1,0 +1,7 @@
+{
+  "name": "wastehistorydiagnostic",
+  "private": true,
+  "scripts": {
+    "test": "go test -race -v -count=1 ."
+  }
+}
