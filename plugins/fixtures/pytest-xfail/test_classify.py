@@ -83,3 +83,24 @@ class ClassificationTests(unittest.TestCase):
             "native_exit": 3, "counts": {},
             "unresolved_phases": {"unknown": 2, "setup": 1, "teardown": 1},
         })
+
+    def test_missing_call_outcome_preserves_failures(self):
+        for fields in ({}, {"wasxfail": "REASON_SENTINEL"}):
+            with self.subTest(marked=bool(fields)):
+                missing = SimpleNamespace(when="call", nodeid="NODE_SENTINEL",
+                                          **fields)
+                reports = [
+                    missing, call("failed"), call("passed"), missing,
+                    call("skipped"), call("skipped", wasxfail=""),
+                    call("passed", wasxfail="REASON_SENTINEL"),
+                    SimpleNamespace(when="teardown", outcome="failed"),
+                ]
+                summary = tally(iter(reports), native_exit=3)
+                self.assertEqual(summary, {
+                    "native_exit": 3,
+                    "counts": {"unresolved": 2, "failed": 1, "passed": 1,
+                               "skipped": 1, "xfail": 1, "xpass": 1},
+                    "unresolved_phases": {"teardown": 1},
+                })
+                for sentinel in ("NODE_SENTINEL", "REASON_SENTINEL"):
+                    self.assertNotIn(sentinel, json.dumps(summary))
