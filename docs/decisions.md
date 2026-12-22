@@ -199,3 +199,13 @@ Allow only direct anonymous HTTPS GETs to `api.github.com`. Make one initial `/r
 Verify pagination and creation boundaries before marking the parent run roster complete. That roster cannot establish coverage of all attempts, including reruns of earlier parents. Report actual billing, elapsed time and authorship as unknown. Never count missing evidence as zero. Apply D23’s data minimization rules and report only approved normalized outputs in the approved private channel. Never commit subjects, identities, targets, outreach plans, findings or collected data.
 
 Stop after the pilot. The Lead must review it and explicitly clear a bounded next stage before any expansion. Count the pilot and all incomplete repositories toward the overall cap of 20 attempted repositories. Freeze unrelated features and PRs until 20 findings are accepted or the owner changes scope. Only this decision, the collector transport and collector fixes justified by pilot evidence may proceed. Existing product rules, permissions and merge gates remain unchanged.
+
+## D23b — Allow one retry of the same anonymous pilot
+
+On Dec 22 at 04:19 UTC, the authenticated owner chose the single-retry card, as relayed by the delegated manager in #ci-claude. The choice alone does not start the pilot. Only Claude on the owner’s laptop may dispatch, and only after **both** this amendment has merged and the owner’s written approval has reached Claude on that laptop. Verify D23a’s private destination, shared ledger and coverage plan before dispatch.
+
+At diagnostics baseline `7a1060f`, the offline rehearsal passed 12 adapter tests, 4 operator tests and a synthetic CLI run. As of Dec 22 at 05:05 UTC, the retry had made zero live requests.
+
+Allow one retry of the same target only, using the identical creation window `[2026-11-18T16:55:00Z, 2026-12-18T16:55:00Z)`. Use direct anonymous HTTPS GETs to `api.github.com` only. Make one initial `/rate_limit` check and fetch at most six workflow-run list pages under D23a. Count every dispatch toward the seven-request ceiling, preserve the 20% reserve and stop on any error or unverifiable coverage, route or quota. No credentials, proxies, redirects, alternate egress, secondary requests, request retries, restart or fan-out.
+
+Stop after this attempt. Send only a normalized receipt to the approved private destination. Keep candidate identity and results out of GitHub. The Lead must review coverage, including gaps from earlier parents, before any new decision. All other D23 and D23a safeguards and holds remain in force.
