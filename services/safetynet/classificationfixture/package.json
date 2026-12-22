@@ -1,0 +1,7 @@
+{
+  "name": "safetynet-classification-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test classification.test.cjs"
+  }
+}
